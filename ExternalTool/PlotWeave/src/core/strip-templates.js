@@ -20,6 +20,7 @@ import {
   STRIP_CELLS_MAX,
   STRIP_CELLS_MIN,
   STRIP_ROLE_IDS,
+  baseBiomeOfRegionType,
   clamp,
   isHexColor,
 } from './constants.js';
@@ -90,6 +91,10 @@ export function normalizeCellTypes(rawList) {
   if (!seen.has('empty')) {
     result.unshift(normalizeCellType(DEFAULT_CELL_TYPES[0], 0));
   }
+  if (!seen.has('teleport')) {
+    const tpDef = DEFAULT_CELL_TYPES.find((ct) => ct.id === 'teleport');
+    if (tpDef) result.push(normalizeCellType(tpDef, result.length));
+  }
   // 平滑迁移旧版默认图标（普通战斗 ⚔ -> 🗡 单剑，精英 ★ -> ⚔ 双剑）
   const combat = result.find((ct) => ct.id === 'combat');
   const elite = result.find((ct) => ct.id === 'elite');
@@ -120,7 +125,7 @@ export function normalizeCellTypePool(rawPool, typeMap) {
   for (const raw of rawPool) {
     if (!isObject(raw)) continue;
     const type = String(raw.type || '').trim();
-    if (!type || type === 'spawn' || !typeMap.has(type)) continue;
+    if (!type || type === 'spawn' || type === 'teleport' || !typeMap.has(type)) continue;
     const weight = Math.max(0.01, Math.round(asNum(raw.weight, 1) * 100) / 100);
     const previous = merged.get(type);
     if (previous) previous.weight = Math.round((previous.weight + weight) * 100) / 100;
@@ -153,7 +158,7 @@ export function normalizeStripCell(raw, typeMap) {
   const source = isObject(raw) ? raw : {};
   const rawType = String(source.type || 'empty').trim();
   let typeDef = typeMap.get(rawType) || typeMap.get('empty') || DEFAULT_CELL_TYPES[0];
-  const pool = typeDef.id === 'spawn' ? [] : normalizeCellTypePool(source.typePool, typeMap);
+  const pool = typeDef.id === 'spawn' || typeDef.id === 'teleport' ? [] : normalizeCellTypePool(source.typePool, typeMap);
   const primary = pool.find((entry) => entry.type === typeDef.id) || pool[0];
   if (primary) typeDef = typeMap.get(primary.type) || typeDef;
   const supportsOffset = typeDef.supportsOffset || pool.some((entry) => typeMap.get(entry.type)?.supportsOffset);
@@ -390,7 +395,11 @@ export function computeTemplateMetrics(template, cellTypes = DEFAULT_CELL_TYPES)
 export function templateMatchesRegion(template, regionId) {
   if (!template) return false;
   if (!Array.isArray(template.regionIds) || template.regionIds.length === 0) return true;
-  return template.regionIds.includes(regionId);
+  if (template.regionIds.includes(regionId)) return true;
+  // 兼容旧模板：未带阶数后缀的生态 ID（如 city）可匹配同生态各阶（city_1 / city_2）
+  const biome = baseBiomeOfRegionType(regionId);
+  if (biome && biome !== regionId && template.regionIds.includes(biome)) return true;
+  return false;
 }
 
 export function validateStripTemplate(template, cellTypes = DEFAULT_CELL_TYPES, validRegionIds = null) {
@@ -1184,5 +1193,96 @@ export function parseTemplateLibrary(text, fallbackCellTypes = DEFAULT_CELL_TYPE
     templateGroups: normalizeTemplateGroups(rawTemplateGroups),
     errors,
     warnings,
+  };
+}
+
+/**
+ * 将工作目录下的多份 .patterns.json 文件合并为一份模板库，按文件名自动建立顶层文件夹，
+ * 并对重名模板 ID / 文件夹 ID / parentTemplateId 做无损重映射，便于在编辑器中集中查看全部远程模板。
+ */
+export function mergePatternLibraryFiles(files, fallbackCellTypes = DEFAULT_CELL_TYPES) {
+  const list = Array.isArray(files) ? files : [];
+  const mergedCellTypes = normalizeCellTypes(fallbackCellTypes);
+  const cellTypeById = new Map(mergedCellTypes.map((ct) => [ct.id, ct]));
+
+  const allGroups = [];
+  const allTemplates = [];
+  const usedGroupIds = new Set();
+  const usedTemplateIds = new Set();
+
+  const allocId = (set, preferred) => {
+    let id = preferred;
+    if (set.has(id)) {
+      let s = 2;
+      while (set.has(`${preferred}_${s}`)) s += 1;
+      id = `${preferred}_${s}`;
+    }
+    set.add(id);
+    return id;
+  };
+
+  list.forEach((file, fileIdx) => {
+    const fileId = String(file?.id || `library_${fileIdx + 1}`).trim() || `library_${fileIdx + 1}`;
+    const data = file?.data;
+    if (!isObject(data) || !Array.isArray(data.stripTemplates) || data.stripTemplates.length === 0) return;
+
+    if (Array.isArray(data.cellTypes)) {
+      for (const rawCt of data.cellTypes) {
+        const ct = normalizeCellType(rawCt, mergedCellTypes.length);
+        if (ct.id && !cellTypeById.has(ct.id)) {
+          cellTypeById.set(ct.id, ct);
+          mergedCellTypes.push(ct);
+        }
+      }
+    }
+
+    const rootFolderId = allocId(usedGroupIds, `patdir_${fileId}`);
+    allGroups.push({
+      id: rootFolderId,
+      name: `${fileId} (${data.stripTemplates.length})`,
+      parentGroupId: '',
+      order: fileIdx,
+    });
+
+    const rawGroups = normalizeTemplateGroups(data.templateGroups || []);
+    const groupMap = new Map();
+    for (const g of rawGroups) {
+      const mappedId = allocId(usedGroupIds, `${fileId}__${g.id}`);
+      groupMap.set(g.id, mappedId);
+    }
+    for (const g of rawGroups) {
+      allGroups.push({
+        id: groupMap.get(g.id),
+        name: g.name,
+        parentGroupId: g.parentGroupId && groupMap.has(g.parentGroupId) ? groupMap.get(g.parentGroupId) : rootFolderId,
+        order: g.order,
+      });
+    }
+
+    const normalizedTemplates = data.stripTemplates.map((t, idx) => normalizeStripTemplate(t, mergedCellTypes, idx));
+    const idMap = new Map();
+    for (const tpl of normalizedTemplates) {
+      const nextId = allocId(usedTemplateIds, usedTemplateIds.has(tpl.id) ? `${fileId}__${tpl.id}` : tpl.id);
+      idMap.set(tpl.id, nextId);
+    }
+
+    for (const tpl of normalizedTemplates) {
+      const next = { ...tpl, id: idMap.get(tpl.id) };
+      if (next.parentTemplateId && idMap.has(next.parentTemplateId)) {
+        next.parentTemplateId = idMap.get(next.parentTemplateId);
+      }
+      if (next.folderId && groupMap.has(next.folderId)) {
+        next.folderId = groupMap.get(next.folderId);
+      } else {
+        next.folderId = rootFolderId;
+      }
+      allTemplates.push(next);
+    }
+  });
+
+  return {
+    cellTypes: mergedCellTypes,
+    templateGroups: allGroups,
+    stripTemplates: allTemplates,
   };
 }

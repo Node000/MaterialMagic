@@ -116,25 +116,38 @@ test('指定出生点区域（A/B/C）与留空全区随机均正确生效并重
   assert.ok(seenSlots.size >= 2, `随机出生区域未覆盖多区：${[...seenSlots].join(',')}`);
 });
 
-test('完整地图四等级池：分栏结构、指定/随机抽取、四级生成与单份 JSON 导出导入往返', () => {
+test('完整地图三级池：5区K3,2(1级)、单区3入口(2级)、太空(3级)、保底与单向传送及旧4级迁移', () => {
   const cellTypes = defaultCellTypes();
   const stripTemplates = createDefaultStripTemplates(cellTypes);
   const wp = createDefaultWorldPools();
-  assert.equal(wp.pools.length, WORLD_TIER_COUNT);
+  assert.equal(WORLD_TIER_COUNT, 3);
+  assert.equal(wp.pools.length, 3);
   assert.deepEqual(validateWorldPools(wp), []);
 
-  // 给等级 1 追加第二个配置并设更高权重
+  // 验证 1级默认 5区6桥，2级默认 1区3入口，3级默认 3区全太空(三角3桥)
+  assert.equal(wp.pools[0].entries[0].regions.length, 5);
+  assert.equal(wp.pools[0].entries[0].regionLinks.length, 6);
+  assert.equal(wp.pools[0].entries[0].teleportsOut.length, 5);
+  assert.equal(wp.pools[1].entries[0].regions.length, 1);
+  assert.equal(wp.pools[1].entries[0].entryPoints.length, 3);
+  assert.equal(wp.pools[1].entries[0].teleportsOut.length, 1);
+  assert.equal(wp.pools[2].entries[0].regions.length, 3);
+  assert.equal(wp.pools[2].entries[0].regionLinks.length, 3);
+  assert.ok(wp.pools[2].entries[0].regions.every((r) => r.regionTypeId === 'space_3'));
+  assert.equal(wp.pools[2].entries[0].entryPoints.length, 3);
+
+  // 给 1级追加第二个配置并设更高权重
   const second = createWorldMapEntry(0, wp.pools[0].entries, {
-    id: 'tier1_heavy',
-    name: '等级 1 密集工厂图',
+    id: 'level1_heavy',
+    name: '1级变体配置',
     weight: 4,
     spawnRegionSlot: 1,
   });
   wp.pools[0].entries.push(second);
 
   // 指定条目必命中
-  const fixed = selectWorldEntry(wp.pools[0], { entryId: 'tier1_heavy', seed: 'PICK-1' });
-  assert.equal(fixed.entry.id, 'tier1_heavy');
+  const fixed = selectWorldEntry(wp.pools[0], { entryId: 'level1_heavy', seed: 'PICK-1' });
+  assert.equal(fixed.entry.id, 'level1_heavy');
   assert.equal(fixed.pickedRandomly, false);
 
   // 留空时按权重随机抽取
@@ -146,30 +159,65 @@ test('完整地图四等级池：分栏结构、指定/随机抽取、四级生�
   }
   assert.equal(hits.size, 2);
 
-  // 一键生成四张（分别测试 4 个等级）
-  for (let tierIdx = 0; tierIdx < WORLD_TIER_COUNT; tierIdx += 1) {
+  // 一键生成三张（1级 5区6桥 + 2级单区3入口 + 3级太空）
+  for (let levelIdx = 0; levelIdx < WORLD_TIER_COUNT; levelIdx += 1) {
     const res = generateWorldTierMap({
       worldPools: wp,
-      tierIndex: tierIdx,
+      tierIndex: levelIdx,
       entryId: '',
-      seed: `WORLD-T${tierIdx + 1}`,
+      seed: `WORLD-L${levelIdx + 1}`,
       stripTemplates,
       cellTypes,
     });
-    assert.equal(res.tier, tierIdx + 1);
-    assert.equal(validateFloorMap(res.map).ok, true);
+    assert.equal(res.tier, levelIdx + 1);
+    const val = validateFloorMap(res.map);
+    assert.equal(val.ok, true, `Level ${levelIdx + 1} errors: ${val.errors.map((e) => e.message).join('; ')}`);
     assert.ok(res.map.stats.minCycleLength >= 4);
+    assert.ok(res.map.stats.shopCount >= (res.map.guarantees?.shopMin || 1), '商店保底必须达标');
+    assert.ok(res.map.stats.restCount >= (res.map.guarantees?.restMin || 1), '休整保底必须达标');
+    if (levelIdx === 0) {
+      assert.equal(res.map.regions.length, 5);
+      assert.equal(res.map.stats.bridges, 6);
+      assert.equal(res.map.teleports.length, 5);
+    } else if (levelIdx === 1) {
+      assert.equal(res.map.regions.length, 1);
+      assert.equal(res.map.stats.bridges, 0);
+      assert.equal(res.map.entryPoints.length, 3);
+      assert.equal(res.map.teleports.length, 1);
+    } else if (levelIdx === 2) {
+      assert.equal(res.map.regions.length, 3);
+      assert.equal(res.map.stats.bridges, 3);
+      assert.equal(res.map.entryPoints.length, 3);
+    }
   }
 
   // 导出单份 JSON -> 重新导入往返保持完全一致
   const jsonText = serializeWorldPools(wp);
   const parsed = parseWorldPools(jsonText);
   assert.equal(parsed.ok, true);
-  assert.equal(parsed.worldPools.pools.length, 4);
+  assert.equal(parsed.worldPools.pools.length, 3);
   assert.equal(parsed.worldPools.pools[0].entries.length, 2);
   assert.equal(parsed.worldPools.pools[0].entries[1].spawnRegionSlot, 1);
   assert.equal(parsed.worldPools.pools[0].entries[0].spawnRegionSlot, 'random');
   assert.equal(parsed.worldPools.pools[0].entries[0].topology.minCycleLength, 4);
+  assert.equal(parsed.worldPools.pools[0].entries[0].guarantees.shopMin, 2);
+
+  // 旧 4 级 JSON 自动迁移合并为 3 级（1+2合并为1级，3->2级，4->3级）
+  const legacy4 = {
+    kind: 'plotweave-map-pools',
+    schemaVersion: 1,
+    pools: [
+      { id: 'level-1', name: '等级 1', tier: 1, entries: [{ id: 'old_1', name: '旧1' }] },
+      { id: 'level-2', name: '等级 2', tier: 2, entries: [{ id: 'old_2', name: '旧2' }] },
+      { id: 'level-3', name: '等级 3', tier: 3, entries: [{ id: 'old_3', name: '旧3' }] },
+      { id: 'level-4', name: '等级 4', tier: 4, entries: [{ id: 'old_4', name: '旧4' }] },
+    ],
+  };
+  const migrated = normalizeWorldPools(legacy4);
+  assert.equal(migrated.pools.length, 3);
+  assert.deepEqual(migrated.pools[0].entries.map((e) => e.id), ['old_1', 'old_2']);
+  assert.deepEqual(migrated.pools[1].entries.map((e) => e.id), ['old_3']);
+  assert.deepEqual(migrated.pools[2].entries.map((e) => e.id), ['old_4']);
 
   // 校验非法最小环长度（大于区域最少条带数）
   const bad = normalizeWorldPools(wp);

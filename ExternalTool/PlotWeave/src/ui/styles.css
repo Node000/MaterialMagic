@@ -4184,8 +4184,8 @@ html[data-theme="light"] .tpl-edge { background: rgba(42, 37, 29, 0.76); }
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
   gap: 10px;
   padding: 10px;
   background: var(--bg);
@@ -4317,7 +4317,7 @@ html[data-theme="light"] .tpl-edge { background: rgba(42, 37, 29, 0.76); }
   }
   .world-preview-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: repeat(4, minmax(220px, 1fr));
+    grid-template-rows: repeat(3, minmax(220px, 1fr));
     overflow-y: auto;
   }
 }

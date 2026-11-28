@@ -80,6 +80,44 @@ public sealed class SecondFloorWorldPoolsTests
         Assert.That(seen.Count, Is.GreaterThanOrEqualTo(2));
     }
 
+    [Test]
+    public void ThreeLevelDefaultPoolGeneratesK32Level1SingleRegionLevel2With3EntriesAndSpaceLevel3()
+    {
+        var samplePatterns = Resources.Load<TextAsset>("Data/Maps/Patterns/Sample.patterns");
+        var poolAsset = Resources.Load<TextAsset>(SecondFloorMapPools.ResourcePath);
+        Assert.That(samplePatterns, Is.Not.Null);
+        Assert.That(poolAsset, Is.Not.Null);
+
+        var pools = SecondFloorMapPools.Read(poolAsset.text);
+        Assert.That(pools.Pools.Count, Is.EqualTo(3));
+
+        // 1级地图：5区 6桥，5个单向传送，至少2商店2休整
+        var lv1 = pools.GenerateForTier(1, 2026, samplePatterns);
+        Assert.That(lv1.StripCounts.Count, Is.EqualTo(5));
+        Assert.That(lv1.Strips.Count(s => s.Slot < 0), Is.EqualTo(6));
+        Assert.That(lv1.Map.Teleports.Count, Is.EqualTo(5));
+        Assert.That(lv1.Map.Tiles.Count(t => t.Type == "shop"), Is.GreaterThanOrEqualTo(2));
+        Assert.That(lv1.Map.Tiles.Count(t => t.Type == "rest"), Is.GreaterThanOrEqualTo(2));
+
+        // 2级地图：1区 0桥，3个对应入口点，1个通往3级太空的传送，至少1商店1休整
+        var lv2 = pools.GenerateForTier(2, 2027, samplePatterns);
+        Assert.That(lv2.StripCounts.Count, Is.EqualTo(1));
+        Assert.That(lv2.Strips.Count(s => s.Slot < 0), Is.EqualTo(0));
+        Assert.That(lv2.Map.EntryPoints.Count, Is.EqualTo(3));
+        Assert.That(lv2.Map.Teleports.Count, Is.EqualTo(1));
+        Assert.That(lv2.Map.Teleports[0].TargetLevel, Is.EqualTo(3));
+        Assert.That(lv2.Map.Tiles.Count(t => t.Type == "shop"), Is.GreaterThanOrEqualTo(1));
+        Assert.That(lv2.Map.Tiles.Count(t => t.Type == "rest"), Is.GreaterThanOrEqualTo(1));
+
+        // 3级地图：3区全太空（三角3桥），3个对应入口点，至少2商店2休整
+        var lv3 = pools.GenerateForTier(3, 2028, samplePatterns);
+        Assert.That(lv3.StripCounts.Count, Is.EqualTo(3));
+        Assert.That(lv3.Strips.Count(s => s.Slot < 0), Is.EqualTo(3));
+        Assert.That(lv3.Map.EntryPoints.Count, Is.EqualTo(3));
+        Assert.That(lv3.Map.Tiles.Count(t => t.Type == "shop"), Is.GreaterThanOrEqualTo(2));
+        Assert.That(lv3.Map.Tiles.Count(t => t.Type == "rest"), Is.GreaterThanOrEqualTo(2));
+    }
+
     private static string BuildFourTierJson()
     {
         var tiers = new JArray();

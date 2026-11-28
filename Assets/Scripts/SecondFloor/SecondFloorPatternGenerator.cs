@@ -11,6 +11,7 @@ internal static partial class SecondFloorPatternGenerator
 {
     private static readonly Vector2Int[] Directions = { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
     private const int LayoutAttempts = 20;
+    private const int MultiRegionLayoutAttempts = 32;
     private const int RegionAttempts = 6;
     private const int PlacementProbes = 2000;
 
@@ -31,15 +32,31 @@ internal static partial class SecondFloorPatternGenerator
         public readonly int MinCycleLength;
         public readonly double ExtraLoopChance;
         public readonly bool LocalClustering;
+        public readonly IReadOnlyList<(int From, int To)> RegionLinks;
+        public readonly SecondFloorMapPools.GuaranteeSettings Guarantees;
+        public readonly IReadOnlyList<SecondFloorMapPools.TeleportOutSpec> TeleportsOut;
+        public readonly IReadOnlyList<SecondFloorMapPools.EntryPointSpec> EntryPoints;
 
         public static readonly TopologyOptions Legacy = new TopologyOptions(0, 3, 0d, false);
 
         public TopologyOptions(int? spawnRegionSlot, int minCycleLength, double extraLoopChance, bool localClustering)
+            : this(spawnRegionSlot, minCycleLength, extraLoopChance, localClustering, null, SecondFloorMapPools.GuaranteeSettings.None, null, null)
+        {
+        }
+
+        public TopologyOptions(int? spawnRegionSlot, int minCycleLength, double extraLoopChance, bool localClustering,
+            IReadOnlyList<(int From, int To)> regionLinks, SecondFloorMapPools.GuaranteeSettings guarantees,
+            IReadOnlyList<SecondFloorMapPools.TeleportOutSpec> teleportsOut,
+            IReadOnlyList<SecondFloorMapPools.EntryPointSpec> entryPoints)
         {
             SpawnRegionSlot = spawnRegionSlot;
             MinCycleLength = Math.Max(3, minCycleLength);
             ExtraLoopChance = Math.Max(0d, Math.Min(1d, extraLoopChance));
             LocalClustering = localClustering;
+            RegionLinks = regionLinks;
+            Guarantees = guarantees;
+            TeleportsOut = teleportsOut;
+            EntryPoints = entryPoints;
         }
     }
 
@@ -105,18 +122,20 @@ internal static partial class SecondFloorPatternGenerator
         SecondFloorMapPools.RingSpacing spacing, TopologyOptions topology)
     {
         if (library == null) throw new ArgumentNullException(nameof(library));
-        if (slots == null || slots.Count != 3) throw new ArgumentException("Expected exactly three ordered region slots (A/B/C).", nameof(slots));
+        if (slots == null || slots.Count < 1 || slots.Count > 12) throw new ArgumentException("Expected 1 to 12 ordered region slots.", nameof(slots));
         if (baseLevel < 1 || maxLevel < baseLevel || levelPerHop < 0 || float.IsNaN(levelPerHop) || float.IsInfinity(levelPerHop))
             throw new ArgumentException("Invalid floor level progression.");
 
+        int regionCount = slots.Count;
+        var regionLinks = topology.RegionLinks ?? SecondFloorMapPools.DefaultRegionLinks(regionCount);
         int minCycleLength = Math.Max(3, topology.MinCycleLength);
-        var pools = new Template[3][];
-        var spawnsBySlot = new Template[3][];
-        for (int i = 0; i < 3; i++)
+        var pools = new Template[regionCount][];
+        var spawnsBySlot = new Template[regionCount][];
+        for (int i = 0; i < regionCount; i++)
         {
             var setting = slots[i];
-            if (string.IsNullOrWhiteSpace(setting.RegionTypeId) || setting.StripCount < 3 || setting.StripCount > 20 || setting.MaxNoLoop < 0)
-                throw new ArgumentException($"Invalid settings for region slot {(char)('A' + i)}.", nameof(slots));
+            if (string.IsNullOrWhiteSpace(setting.RegionTypeId) || setting.StripCount < 3 || setting.StripCount > 24 || setting.MaxNoLoop < 0)
+                throw new ArgumentException($"Invalid settings for region slot {i}.", nameof(slots));
             pools[i] = library.FamilyRoots.Where(t => t.Role == "normal" && Capacity(t) > 0 && t.MatchesRegion(setting.RegionTypeId)).ToArray();
             spawnsBySlot[i] = pools[i].Where(t => t.SpawnEligible).ToArray();
         }
@@ -125,18 +144,23 @@ internal static partial class SecondFloorPatternGenerator
         if (topology.SpawnRegionSlot.HasValue)
         {
             spawnSlot = topology.SpawnRegionSlot.Value;
-            if (spawnSlot < 0 || spawnSlot > 2)
+            if (spawnSlot < 0 || spawnSlot >= regionCount)
                 throw new ArgumentException($"Invalid spawn region slot {spawnSlot}.", nameof(topology));
         }
         else
         {
-            var eligibleSpawnSlots = Enumerable.Range(0, 3).Where(i => spawnsBySlot[i].Length > 0).ToArray();
+            var tier1Eligible = Enumerable.Range(0, regionCount)
+                .Where(i => spawnsBySlot[i].Length > 0 && !slots[i].RegionTypeId.EndsWith("_2", StringComparison.Ordinal) && !slots[i].RegionTypeId.EndsWith("_3", StringComparison.Ordinal))
+                .ToArray();
+            var eligibleSpawnSlots = tier1Eligible.Length > 0
+                ? tier1Eligible
+                : Enumerable.Range(0, regionCount).Where(i => spawnsBySlot[i].Length > 0).ToArray();
             if (eligibleSpawnSlots.Length == 0)
                 throw new InvalidOperationException("No region slot has an eligible spawn pattern.");
             spawnSlot = eligibleSpawnSlots[new Random(seed ^ 0x5350574E).Next(eligibleSpawnSlots.Length)];
         }
 
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < regionCount; i++)
         {
             if (pools[i].Sum(t => t.SpawnEligible || t.NoLoop ? 0 : Capacity(t)) < (i == spawnSlot ? 2 : 3))
                 throw new InvalidOperationException($"Region {slots[i].RegionTypeId} has insufficient normal patterns to make a ring.");
@@ -147,15 +171,16 @@ internal static partial class SecondFloorPatternGenerator
             if (template.Variants[0].Cells.Count(c => c.Type == "spawn") != 1)
                 throw new InvalidOperationException($"Spawn pattern '{template.Id}' must contain exactly one spawn cell.");
         var bridges = library.FamilyRoots.Where(t => t.Role == "bridge" && Capacity(t) > 0).ToArray();
-        for (int i = 0; i < 3; i++)
+        foreach (var (u, v) in regionLinks)
         {
-            var a = slots[i].RegionTypeId;
-            var b = slots[(i + 1) % 3].RegionTypeId;
+            var a = slots[u].RegionTypeId;
+            var b = slots[v].RegionTypeId;
             if (!bridges.Any(t => t.MatchesRegion(a) && t.MatchesRegion(b)))
                 throw new InvalidOperationException($"No eligible bridge patterns for {a} ↔ {b}.");
         }
 
-        var normalizedTopology = new TopologyOptions(spawnSlot, minCycleLength, topology.ExtraLoopChance, topology.LocalClustering);
+        var normalizedTopology = new TopologyOptions(spawnSlot, minCycleLength, topology.ExtraLoopChance, topology.LocalClustering,
+            regionLinks, topology.Guarantees, topology.TeleportsOut, topology.EntryPoints);
         var random = new Random(seed);
         // Content choices must not perturb the seeded root ordering or geometry search.
         var versionRandom = new Random(seed ^ 0x56455253);
@@ -166,27 +191,29 @@ internal static partial class SecondFloorPatternGenerator
         double closestContact = double.PositiveInfinity;
         bool improveSpacing = spacing != SecondFloorMapPools.RingSpacing.Legacy;
         int spacingSamples = 0;
-        for (int attempt = 0; attempt < LayoutAttempts; attempt++)
+        int maxAttempts = regionCount >= 4 ? MultiRegionLayoutAttempts : LayoutAttempts;
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
         {
-            var regions = new Region[3];
+            var regions = new Region[regionCount];
             var counts = new Dictionary<string, int>();
             int nextIndex = 0;
-            for (int i = 0; i < 3; i++)
+            bool allBuilt = true;
+            for (int i = 0; i < regionCount; i++)
             {
                 for (int retry = 0; retry < RegionAttempts && regions[i] == null; retry++)
                     regions[i] = TryBuildRegion(slots[i], i, i == spawnSlot, nextIndex, pools[i], spawns, counts, random, versionRandom,
                         retry < RegionAttempts - 1 ? spacing : SecondFloorMapPools.RingSpacing.Legacy, normalizedTopology);
-                if (regions[i] == null) break;
+                if (regions[i] == null) { allBuilt = false; break; }
                 foreach (var strip in regions[i].Strips) RecordUse(counts, strip.Template);
                 nextIndex += regions[i].Strips.Count;
             }
-            if (regions[2] == null) continue;
+            if (!allBuilt) continue;
             regionsBuilt++;
-            if (!TryAssemble(regions, bridges, counts, random, versionRandom, out var strips, out var joins)) continue;
+            if (!TryAssembleGraph(regions, regionLinks, bridges, counts, random, versionRandom, out var strips, out var joins)) continue;
             // Per-attempt content stream: retries must not change which types a successful layout draws.
             var contentRandom = new Random(seed ^ 0x54595045 ^ attempt);
             var layout = BuildLayout(mapId ?? $"pattern-preview-{seed}", strips, joins, library, baseLevel, levelPerHop,
-                maxLevel, contentRandom, spawnSlot);
+                maxLevel, contentRandom, spawnSlot, normalizedTopology);
             double distance = targetDistance?.Invoke(layout) ?? 0;
             if (!improveSpacing && distance == 0) return layout;
             double contact = improveSpacing ? FloorContactCost(layout, spacing) : 0;
@@ -204,7 +231,7 @@ internal static partial class SecondFloorPatternGenerator
         if (closest != null) return closest;
         if (improveSpacing) return Generate(library, slots, seed, baseLevel, levelPerHop, maxLevel, targetDistance, mapId,
             SecondFloorMapPools.RingSpacing.Legacy, normalizedTopology);
-        throw new InvalidOperationException($"Cannot assemble floor for seed {seed}: {regionsBuilt}/{LayoutAttempts} attempts built all three rings, with no valid three-bridge layout. Check region pattern eligibility, limits and shapes.");
+        throw new InvalidOperationException($"Cannot assemble floor for seed {seed}: {regionsBuilt}/{maxAttempts} attempts built all {regionCount} rings, with no valid bridged layout. Check region pattern eligibility, limits and shapes.");
     }
 
     private static Region TryBuildRegion(SlotSettings settings, int slot, bool isSpawnSlot, int startIndex, Template[] templates,
@@ -471,8 +498,9 @@ internal static partial class SecondFloorPatternGenerator
     }
 
     private static Layout BuildLayout(string mapId, List<Strip> strips, List<Join> joins, SecondFloorPatternLibrary library,
-        int baseLevel, float levelPerHop, int maxLevel, Random contentRandom, int spawnSlot = 0)
+        int baseLevel, float levelPerHop, int maxLevel, Random contentRandom, int spawnSlot = 0, TopologyOptions? topologyOpt = null)
     {
+        var topology = topologyOpt ?? TopologyOptions.Legacy;
         var spawnStrip = strips.Single(s => s.Template.SpawnEligible);
         var spawn = spawnStrip.Origin + spawnStrip.Variant.Cells.Single(c => c.Type == "spawn").Position;
         var graph = new List<int>[strips.Count];
@@ -482,10 +510,165 @@ internal static partial class SecondFloorPatternGenerator
             graph[link.Left].Add(link.Right);
             graph[link.Right].Add(link.Left);
         }
+
+        // 先构造可变格表，支持多入口点、单向传送格与商店/休整保底修正
+        var tileRecords = new List<(Strip Strip, Vector2Int Pos, string Type, int DifficultyOffset, string StripId)>();
+        var edges = new List<(Vector2Int From, Vector2Int To, SecondFloorEdgeKind Kind)>();
+        foreach (var strip in strips)
+        {
+            var stripId = $"s{strip.Index}";
+            foreach (var cell in strip.Variant.Cells)
+            {
+                string actualType = PickCellType(cell, library, contentRandom);
+                tileRecords.Add((strip, strip.Origin + cell.Position, actualType, cell.DifficultyOffset, stripId));
+            }
+            foreach (var edge in strip.Variant.Edges)
+                edges.Add((strip.Origin + edge.A, strip.Origin + edge.B, SecondFloorEdgeKind.Open));
+        }
+        foreach (var join in joins) edges.Add((join.From, join.To, SecondFloorEdgeKind.Door));
+
+        var lockedPositions = new HashSet<Vector2Int> { spawn };
+
+        // 1. 多入口点分配（如 2级地图的 3 个对应入口点）
+        var resolvedEntries = new List<SecondFloorFloorMap.EntryPoint>();
+        var entryStripIndices = new List<int>();
+        if (topology.EntryPoints != null && topology.EntryPoints.Count > 0)
+        {
+            for (int eIdx = 0; eIdx < topology.EntryPoints.Count; eIdx++)
+            {
+                var spec = topology.EntryPoints[eIdx];
+                int chosenRecordIdx = -1;
+                if (eIdx == 0 && spawnStrip.Slot == spec.RegionSlot)
+                {
+                    chosenRecordIdx = tileRecords.FindIndex(r => r.Pos == spawn);
+                }
+                if (chosenRecordIdx < 0)
+                {
+                    double bestScore = double.NegativeInfinity;
+                    for (int ri = 0; ri < tileRecords.Count; ri++)
+                    {
+                        var rec = tileRecords[ri];
+                        if (rec.Strip.Slot != spec.RegionSlot || lockedPositions.Contains(rec.Pos)) continue;
+                        if (rec.Type == "teleport") continue;
+                        double minDist = resolvedEntries.Count == 0
+                            ? 10d
+                            : resolvedEntries.Min(ep => Math.Abs(rec.Pos.x - ep.Position.x) + Math.Abs(rec.Pos.y - ep.Position.y));
+                        double typeBonus = rec.Type == "empty" ? 6d : rec.Type == "event" ? 2d : -4d;
+                        double score = minDist * 4d + typeBonus + contentRandom.NextDouble() * 0.5;
+                        if (score > bestScore) { bestScore = score; chosenRecordIdx = ri; }
+                    }
+                }
+                if (chosenRecordIdx >= 0)
+                {
+                    var rec = tileRecords[chosenRecordIdx];
+                    tileRecords[chosenRecordIdx] = (rec.Strip, rec.Pos, "spawn", 0, rec.StripId);
+                    lockedPositions.Add(rec.Pos);
+                    entryStripIndices.Add(rec.Strip.Index);
+                    resolvedEntries.Add(new SecondFloorFloorMap.EntryPoint(spec.Id, spec.EntryTag, spec.SourceRegionTypeId, rec.Pos));
+                }
+            }
+        }
+
+        // 2. 单向跨级传送格注入
+        var resolvedTeleports = new List<SecondFloorFloorMap.TeleportPoint>();
+        if (topology.TeleportsOut != null && topology.TeleportsOut.Count > 0)
+        {
+            var anchorPositions = resolvedEntries.Count > 0
+                ? resolvedEntries.Select(ep => ep.Position).ToList()
+                : new List<Vector2Int> { spawn };
+            foreach (var spec in topology.TeleportsOut)
+            {
+                int chosenIdx = -1;
+                for (int ri = 0; ri < tileRecords.Count; ri++)
+                {
+                    var rec = tileRecords[ri];
+                    if (rec.Strip.Slot == spec.FromSlot && rec.Type == "teleport" && !lockedPositions.Contains(rec.Pos))
+                    {
+                        chosenIdx = ri;
+                        break;
+                    }
+                }
+                if (chosenIdx < 0)
+                {
+                    double bestScore = double.NegativeInfinity;
+                    for (int ri = 0; ri < tileRecords.Count; ri++)
+                    {
+                        var rec = tileRecords[ri];
+                        if (rec.Strip.Slot != spec.FromSlot || lockedPositions.Contains(rec.Pos)) continue;
+                        if (rec.Type == "spawn") continue;
+                        double minAnchor = anchorPositions.Min(a => Math.Abs(rec.Pos.x - a.x) + Math.Abs(rec.Pos.y - a.y));
+                        double typeBonus = rec.Type == "empty" ? 12d : rec.Type == "event" ? 5d : rec.Type == "combat" ? 1d :
+                            (rec.Type == "shop" || rec.Type == "rest") ? -20d : -5d;
+                        double noLoopBonus = rec.Strip.Template.NoLoop ? 8d : 0d;
+                        double score = minAnchor * 1.5 + typeBonus + noLoopBonus + contentRandom.NextDouble() * 0.5;
+                        if (score > bestScore) { bestScore = score; chosenIdx = ri; }
+                    }
+                }
+                if (chosenIdx >= 0)
+                {
+                    var rec = tileRecords[chosenIdx];
+                    tileRecords[chosenIdx] = (rec.Strip, rec.Pos, "teleport", 0, rec.StripId);
+                    lockedPositions.Add(rec.Pos);
+                    resolvedTeleports.Add(new SecondFloorFloorMap.TeleportPoint(
+                        spec.Id, rec.Pos, spec.TargetLevel, spec.TargetRegionTypeId, spec.EntryTag, true));
+                }
+            }
+        }
+
+        // 3. 商店 / 休整保底修正
+        var g = topology.Guarantees;
+        if (g.ShopMin > 0 || g.RestMin > 0 || g.PerRegionShopMin > 0 || g.PerRegionRestMin > 0)
+        {
+            void PatchType(string targetType, int targetCount, int? onlySlot)
+            {
+                int CountNow() => tileRecords.Count(r => r.Type == targetType && (!onlySlot.HasValue || r.Strip.Slot == onlySlot.Value));
+                while (CountNow() < targetCount)
+                {
+                    int bestIdx = -1;
+                    double bestScore = double.NegativeInfinity;
+                    var existing = tileRecords.Where(r => r.Type == targetType).Select(r => r.Pos).ToList();
+                    for (int ri = 0; ri < tileRecords.Count; ri++)
+                    {
+                        var rec = tileRecords[ri];
+                        if (rec.Strip.Slot < 0 || lockedPositions.Contains(rec.Pos)) continue;
+                        if (onlySlot.HasValue && rec.Strip.Slot != onlySlot.Value) continue;
+                        if (rec.Type == "spawn" || rec.Type == "teleport" || rec.Type == "shop" || rec.Type == "rest") continue;
+                        double prio = rec.Type == "empty" ? 20d : rec.Type == "event" ? 12d : rec.Type == "combat" ? 4d : 1d;
+                        double spread = existing.Count == 0 ? 0d : existing.Min(p => Math.Abs(p.x - rec.Pos.x) + Math.Abs(p.y - rec.Pos.y)) * 0.8;
+                        double score = prio + spread + contentRandom.NextDouble() * 0.5;
+                        if (score > bestScore) { bestScore = score; bestIdx = ri; }
+                    }
+                    if (bestIdx < 0) break;
+                    var chosen = tileRecords[bestIdx];
+                    tileRecords[bestIdx] = (chosen.Strip, chosen.Pos, targetType, 0, chosen.StripId);
+                }
+            }
+
+            int maxSlot = strips.Where(s => s.Slot >= 0).Select(s => s.Slot).DefaultIfEmpty(0).Max();
+            for (int slot = 0; slot <= maxSlot; slot++)
+            {
+                if (g.PerRegionShopMin > 0) PatchType("shop", g.PerRegionShopMin, slot);
+                if (g.PerRegionRestMin > 0) PatchType("rest", g.PerRegionRestMin, slot);
+            }
+            if (g.ShopMin > 0) PatchType("shop", g.ShopMin, null);
+            if (g.RestMin > 0) PatchType("rest", g.RestMin, null);
+        }
+
+        // 4. 多源 BFS 距离计算与最终 Tile / 指标汇总
         var distance = Enumerable.Repeat(-1, strips.Count).ToArray();
         var pending = new Queue<int>();
-        distance[spawnStrip.Index] = 0;
-        pending.Enqueue(spawnStrip.Index);
+        if (entryStripIndices.Count > 0)
+        {
+            foreach (int sid in entryStripIndices)
+            {
+                if (distance[sid] < 0) { distance[sid] = 0; pending.Enqueue(sid); }
+            }
+        }
+        else
+        {
+            distance[spawnStrip.Index] = 0;
+            pending.Enqueue(spawnStrip.Index);
+        }
         while (pending.Count != 0)
         {
             int from = pending.Dequeue();
@@ -497,35 +680,34 @@ internal static partial class SecondFloorPatternGenerator
             }
         }
         if (distance.Contains(-1)) throw new InvalidOperationException("Generated strip graph is disconnected.");
-        var tiles = new List<SecondFloorFloorMap.Tile>();
-        var edges = new List<(Vector2Int From, Vector2Int To, SecondFloorEdgeKind Kind)>();
+
+        var tiles = new List<SecondFloorFloorMap.Tile>(tileRecords.Count);
+        var stripResourceMap = new Dictionary<int, double>();
+        var stripDifficultyMap = new Dictionary<int, double>();
+        foreach (var rec in tileRecords)
+        {
+            int level = (int)Math.Min(maxLevel, Math.Floor(baseLevel + (double)levelPerHop * distance[rec.Strip.Index] + 0.5));
+            bool hasDef = library.CellTypes.TryGetValue(rec.Type, out var type);
+            double res = hasDef ? type.Resource : 0d;
+            double diff = hasDef ? type.Difficulty : 0d;
+            stripResourceMap[rec.Strip.Index] = (stripResourceMap.TryGetValue(rec.Strip.Index, out var sr) ? sr : 0d) + res;
+            stripDifficultyMap[rec.Strip.Index] = (stripDifficultyMap.TryGetValue(rec.Strip.Index, out var sd) ? sd : 0d) + diff;
+            int? enemyLevel = hasDef && type.SupportsOffset
+                ? (int)Math.Min(maxLevel, Math.Max(1L, (long)level + rec.DifficultyOffset)) : (int?)null;
+            tiles.Add(new SecondFloorFloorMap.Tile(rec.Pos, rec.Type, enemyLevel, new[] { rec.StripId }));
+        }
+
         double totalResource = 0;
         double totalDifficulty = 0;
         foreach (var strip in strips)
         {
-            var stripId = $"s{strip.Index}";
-            int level = (int)Math.Min(maxLevel, Math.Floor(baseLevel + (double)levelPerHop * distance[strip.Index] + 0.5));
-            double stripResource = 0;
-            double stripDifficulty = 0;
-            foreach (var cell in strip.Variant.Cells)
-            {
-                string actualType = PickCellType(cell, library, contentRandom);
-                var type = library.CellTypes[actualType];
-                stripResource += type.Resource;
-                stripDifficulty += type.Difficulty;
-                int? enemyLevel = type.SupportsOffset
-                    ? (int)Math.Min(maxLevel, Math.Max(1L, (long)level + cell.DifficultyOffset)) : (int?)null;
-                tiles.Add(new SecondFloorFloorMap.Tile(strip.Origin + cell.Position, actualType, enemyLevel, new[] { stripId }));
-            }
-            totalResource += strip.Template.ResourceOverride ?? stripResource;
-            totalDifficulty += strip.Template.DifficultyOverride ?? stripDifficulty;
-            foreach (var edge in strip.Variant.Edges)
-                edges.Add((strip.Origin + edge.A, strip.Origin + edge.B, SecondFloorEdgeKind.Open));
+            totalResource += strip.Template.ResourceOverride ?? (stripResourceMap.TryGetValue(strip.Index, out var sr) ? sr : 0d);
+            totalDifficulty += strip.Template.DifficultyOverride ?? (stripDifficultyMap.TryGetValue(strip.Index, out var sd) ? sd : 0d);
         }
-        foreach (var join in joins) edges.Add((join.From, join.To, SecondFloorEdgeKind.Door));
         var visualTypes = strips.Select(strip => ($"s{strip.Index}", strip.Template.VisualTypeId));
-        return new Layout(SecondFloorFloorMap.FromLayout(mapId, spawn, tiles, edges, visualTypes), strips, joins,
-            totalResource, totalDifficulty, spawnSlot);
+        return new Layout(
+            SecondFloorFloorMap.FromLayout(mapId, spawn, tiles, edges, visualTypes, resolvedTeleports, resolvedEntries),
+            strips, joins, totalResource, totalDifficulty, spawnSlot);
     }
 
     private static string PickCellType(SecondFloorPatternLibrary.Cell cell, SecondFloorPatternLibrary library, Random random)

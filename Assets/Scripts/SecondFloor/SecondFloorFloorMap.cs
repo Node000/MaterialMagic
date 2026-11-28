@@ -26,18 +26,68 @@ public sealed class SecondFloorFloorMap
         }
     }
 
+    public sealed class TeleportPoint
+    {
+        public string Id { get; }
+        public Vector2Int Position { get; }
+        public int TargetLevel { get; }
+        public string TargetRegionTypeId { get; }
+        public string EntryTag { get; }
+        public bool OneWay { get; }
+
+        internal TeleportPoint(string id, Vector2Int position, int targetLevel, string targetRegionTypeId, string entryTag, bool oneWay = true)
+        {
+            Id = id ?? string.Empty;
+            Position = position;
+            TargetLevel = targetLevel;
+            TargetRegionTypeId = targetRegionTypeId ?? string.Empty;
+            EntryTag = entryTag ?? string.Empty;
+            OneWay = oneWay;
+        }
+    }
+
+    public sealed class EntryPoint
+    {
+        public string Id { get; }
+        public string EntryTag { get; }
+        public string SourceRegionTypeId { get; }
+        public Vector2Int Position { get; }
+
+        internal EntryPoint(string id, string entryTag, string sourceRegionTypeId, Vector2Int position)
+        {
+            Id = id ?? string.Empty;
+            EntryTag = entryTag ?? string.Empty;
+            SourceRegionTypeId = sourceRegionTypeId ?? string.Empty;
+            Position = position;
+        }
+    }
+
     private static readonly Vector2Int[] Directions = { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down };
     private readonly Dictionary<Vector2Int, Tile> tiles = new Dictionary<Vector2Int, Tile>();
     private readonly Dictionary<string, string> stripVisualTypes = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly Dictionary<(Vector2Int, Vector2Int), SecondFloorEdgeKind> edges =
         new Dictionary<(Vector2Int, Vector2Int), SecondFloorEdgeKind>();
+    private readonly List<TeleportPoint> teleports = new List<TeleportPoint>();
+    private readonly List<EntryPoint> entryPoints = new List<EntryPoint>();
 
     private SecondFloorFloorMap() { }
 
     public string Id { get; private set; }
     public Vector2Int Spawn { get; private set; }
     public IEnumerable<Tile> Tiles => tiles.Values;
+    public IReadOnlyList<TeleportPoint> Teleports => teleports;
+    public IReadOnlyList<EntryPoint> EntryPoints => entryPoints;
     public bool HasTile(Vector2Int position) => tiles.ContainsKey(position);
+    public Vector2Int GetSpawnForEntryTag(string entryTag)
+    {
+        if (!string.IsNullOrEmpty(entryTag))
+        {
+            foreach (var ep in entryPoints)
+                if (string.Equals(ep.EntryTag, entryTag, StringComparison.Ordinal))
+                    return ep.Position;
+        }
+        return Spawn;
+    }
     public string GetStripVisualType(string stripId) => stripId != null && stripVisualTypes.TryGetValue(stripId, out var type) ? type : "default";
 
     public SecondFloorEdgeKind GetEdge(Vector2Int from, Vector2Int to) =>
@@ -102,7 +152,9 @@ public sealed class SecondFloorFloorMap
 
     internal static SecondFloorFloorMap FromLayout(string id, Vector2Int spawn, IEnumerable<Tile> layoutTiles,
         IEnumerable<(Vector2Int From, Vector2Int To, SecondFloorEdgeKind Kind)> layoutEdges,
-        IEnumerable<(string Id, string VisualTypeId)> visualTypes)
+        IEnumerable<(string Id, string VisualTypeId)> visualTypes,
+        IEnumerable<TeleportPoint> layoutTeleports = null,
+        IEnumerable<EntryPoint> layoutEntryPoints = null)
     {
         var map = new SecondFloorFloorMap { Id = id, Spawn = spawn };
         foreach (var (stripId, visualTypeId) in visualTypes) map.stripVisualTypes.Add(stripId, visualTypeId);
@@ -116,6 +168,8 @@ public sealed class SecondFloorFloorMap
                 throw new InvalidOperationException($"Invalid generated floor edge: {from} to {to} ({kind}).");
             map.edges.Add(EdgeKey(from, to), kind);
         }
+        if (layoutTeleports != null) map.teleports.AddRange(layoutTeleports);
+        if (layoutEntryPoints != null) map.entryPoints.AddRange(layoutEntryPoints);
         map.ValidateReachability();
         return map;
     }

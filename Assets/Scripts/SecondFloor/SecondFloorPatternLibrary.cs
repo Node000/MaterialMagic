@@ -114,10 +114,22 @@ public sealed class SecondFloorPatternLibrary
         {
             if (RegionIds.Count == 0)
                 return true;
+            string biome = BaseBiomeOf(regionId);
             foreach (string allowed in RegionIds)
-                if (string.Equals(allowed, regionId, StringComparison.Ordinal))
+                if (string.Equals(allowed, regionId, StringComparison.Ordinal) ||
+                    (!string.IsNullOrEmpty(biome) && string.Equals(allowed, biome, StringComparison.Ordinal)))
                     return true;
             return false;
+        }
+
+        private static string BaseBiomeOf(string regionId)
+        {
+            if (string.IsNullOrEmpty(regionId)) return string.Empty;
+            int underscore = regionId.LastIndexOf('_');
+            if (underscore <= 0 || underscore >= regionId.Length - 1) return regionId;
+            for (int i = underscore + 1; i < regionId.Length; i++)
+                if (!char.IsDigit(regionId[i])) return regionId;
+            return regionId.Substring(0, underscore);
         }
     }
 
@@ -384,8 +396,8 @@ public sealed class SecondFloorPatternLibrary
             string typeId = Identifier(item, "type");
             if (!types.ContainsKey(typeId))
                 throw Invalid(item["type"], $"unknown cell type '{typeId}' in typePool.");
-            if (typeId == "spawn")
-                throw Invalid(item["type"], "spawn cannot be used in a typePool.");
+            if (typeId == "spawn" || typeId == "teleport")
+                throw Invalid(item["type"], $"{typeId} cannot be used in a typePool.");
             if (!seen.Add(typeId))
                 throw Invalid(item["type"], $"duplicate cell type '{typeId}' in typePool.");
             double weight = Number(item, "weight", 0);

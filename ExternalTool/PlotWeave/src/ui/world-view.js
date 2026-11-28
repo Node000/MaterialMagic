@@ -6,17 +6,19 @@
 
 import { DUNGEON_REGION_PRESETS, clamp } from '../core/constants.js';
 import { estimateFloorBudget } from '../core/floor-generator.js';
-import { RING_SPACING } from '../core/map-pools.js';
+import { MAX_REGION_SLOTS, RING_SPACING, defaultRegionLinksForCount } from '../core/map-pools.js';
 import { randomSeed } from '../core/rng.js';
 import {
   WORLD_TIER_COUNT,
   WORLD_TIER_NAMES,
+  createDefaultWorldPools,
   createWorldMapEntry,
   formatSpawnRegionLabel,
   generateWorldTierMap,
   normalizeWorldPools,
   parseWorldPools,
   serializeWorldPools,
+  slotLetter,
   validateWorldPools,
   worldEntryToFloorProfile,
 } from '../core/world-pools.js';
@@ -45,11 +47,20 @@ export class WorldView {
     this.editorOpen = true;
     this.zoomTierIndex = null;
 
-    // 右侧 4 个框的独立状态：选中的下拉配置 ID（"" 表示全部随机）与已生成结果
-    this.slotEntryFilter = ['', '', '', ''];
-    this.slotResults = [null, null, null, null];
-    this.slotCanvases = [null, null, null, null];
+    // 右侧 3 个级地图预览框的独立状态：选中的下拉配置 ID（"" 表示全部随机）与已生成结果
+    this.slotEntryFilter = Array(WORLD_TIER_COUNT).fill('');
+    this.slotResults = Array(WORLD_TIER_COUNT).fill(null);
+    this.slotCanvases = Array(WORLD_TIER_COUNT).fill(null);
     this.zoomCanvas = null;
+
+    this.poolAutoSync = true;
+    this.lastPublishedRevision = null;
+    this.hasManualEdits = false;
+    this.pendingPublishedUpdate = false;
+    try {
+      this.poolAutoSync = localStorage.getItem('plotweave:world-autosync:v1') !== 'false';
+      this.lastPublishedRevision = localStorage.getItem('plotweave:world-last-rev:v1') || null;
+    } catch { /* ignore */ }
 
     this.buildShell();
 
@@ -64,6 +75,7 @@ export class WorldView {
 
     this.syncSelection();
     this.renderAll();
+    this.initPublishedAutoSync();
   }
 
   getPools() {
@@ -105,7 +117,7 @@ export class WorldView {
   }
 
   buildShell() {
-    this.listEl = h('aside', { class: 'panel world-tier-sidebar', 'aria-label': '四等级地图池列表' });
+    this.listEl = h('aside', { class: 'panel world-tier-sidebar', 'aria-label': '三级地图池列表' });
     this.editorEl = h('aside', { class: 'panel world-entry-editor', 'aria-label': '地图项配置编辑' });
     this.toolbarEl = h('div', { class: 'stage-toolbar world-toolbar' });
     this.gridEl = h('div', { class: 'world-preview-grid' });
@@ -186,12 +198,13 @@ export class WorldView {
   generateSlot(tierIndex, { silent = false } = {}) {
     const wp = this.getPools();
     const entryId = this.slotEntryFilter[tierIndex] || '';
+    const seed = randomSeed();
     try {
       const result = generateWorldTierMap({
         worldPools: wp,
         tierIndex,
         entryId,
-        seed: randomSeed(),
+        seed,
         stripTemplates: this.store.dungeon.stripTemplates,
         cellTypes: this.store.dungeon.cellTypes,
       });
@@ -208,15 +221,16 @@ export class WorldView {
           `已生成 ${result.poolName}：${result.entryName}${result.pickedRandomly ? '（随机抽取）' : ''}`,
           {
             type: result.map.errors.length === 0 ? 'success' : 'warning',
-            detail: `出生 ${'ABC'[result.map.spawnRegionSlot ?? 0]}·${spawnRegion?.shortName || ''} · ${result.map.strips.length} 条带 · 最小环 ${result.map.stats.minCycleLength ?? '—'}`,
+            detail: `出生 ${slotLetter(result.map.spawnRegionSlot ?? 0)}·${spawnRegion?.shortName || ''} · ${result.map.strips.length} 条带 · 商${result.map.stats.shopCount ?? 0} 休${result.map.stats.restCount ?? 0}`,
           },
         );
       }
       return { ok: true, result };
     } catch (error) {
       console.error(error);
-      if (!silent) toast(`${WORLD_TIER_NAMES[tierIndex]} 生成失败：${error.message}`, { type: 'error' });
-      return { ok: false, error };
+      const diagnostic = new Error(`${error.message}（种子 ${seed}，条带模板 ${this.store.dungeon.stripTemplates.length} 条）`);
+      if (!silent) toast(`${WORLD_TIER_NAMES[tierIndex]} 生成失败：${diagnostic.message}`, { type: 'error' });
+      return { ok: false, error: diagnostic };
     }
   }
 
@@ -230,9 +244,9 @@ export class WorldView {
     }
     this.renderStatusbar();
     if (errors.length === 0) {
-      toast(`已一键生成全部 4 个等级地图`, { type: 'success' });
+      toast(`已一键生成全部 ${WORLD_TIER_COUNT} 级地图`, { type: 'success' });
     } else {
-      toast(`完成 ${okCount}/4 张生成，有 ${errors.length} 项失败`, {
+      toast(`完成 ${okCount}/${WORLD_TIER_COUNT} 张生成，有 ${errors.length} 项失败`, {
         type: 'warning',
         detail: errors[0],
       });
@@ -271,21 +285,110 @@ export class WorldView {
     const total = parsed.worldPools.pools.reduce((sum, p) => sum + p.entries.length, 0);
     const ok = await confirmDialog({
       title: '导入完整地图配置 JSON',
-      message: `将导入 4 个等级共 ${total} 条地图配置，替换当前「完整地图」配置（可撤销）。继续？`,
+      message: `将导入 ${WORLD_TIER_COUNT} 级共 ${total} 条地图配置，替换当前「完整地图」配置（可撤销）。继续？`,
       confirmText: '导入替换',
     });
     if (!ok) return;
     this.store.updateWorldPools((draft) => {
       draft.pools = parsed.worldPools.pools;
     }, '导入完整地图配置 JSON');
-    this.slotEntryFilter = ['', '', '', ''];
-    this.slotResults = [null, null, null, null];
+    this.slotEntryFilter = Array(WORLD_TIER_COUNT).fill('');
+    this.slotResults = Array(WORLD_TIER_COUNT).fill(null);
     this.syncSelection();
     this.renderAll();
-    toast(`已导入 ${total} 条四等级地图配置`, {
+    toast(`已导入 ${total} 条三级地图配置`, {
       type: parsed.warnings?.length ? 'warning' : 'success',
       detail: parsed.warnings?.[0] || '',
     });
+  }
+
+  initPublishedAutoSync() {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    if (window.location?.protocol === 'file:') return;
+    void this.pollPublishedPools({ initial: true });
+    this._poolPollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void this.pollPublishedPools();
+      }
+    }, 5000);
+    window.addEventListener('focus', () => {
+      void this.pollPublishedPools();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        void this.pollPublishedPools();
+      }
+    });
+  }
+
+  async pollPublishedPools({ initial = false, force = false } = {}) {
+    try {
+      const res = await fetch('/api/map-pools/published', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data?.config?.pools?.length || !data.revision) return;
+
+      const changed = data.revision !== this.lastPublishedRevision;
+      if (!changed && !force) return;
+
+      if (this.poolAutoSync && (!this.hasManualEdits || initial || force)) {
+        const nextPools = normalizeWorldPools(data.config);
+        this.store.updateWorldPools((draft) => {
+          draft.pools = nextPools.pools;
+        }, '自动同步项目地图池配置');
+        this.lastPublishedRevision = data.revision;
+        this.hasManualEdits = false;
+        this.pendingPublishedUpdate = false;
+        try { localStorage.setItem('plotweave:world-last-rev:v1', data.revision); } catch { /* ignore */ }
+        this.slotEntryFilter = Array(WORLD_TIER_COUNT).fill('');
+        this.slotResults = Array(WORLD_TIER_COUNT).fill(null);
+        this.syncSelection();
+        this.renderAll();
+        toast(initial ? '已自动同步项目地图池配置（SecondFloor.map-pools.json）' : '检测到地图池配置更新，已自动同步', { type: 'success' });
+      } else if (changed) {
+        this.pendingPublishedUpdate = true;
+        this.renderToolbar();
+        toast('检测到项目地图池配置有更新，可点击「有更新·同步」载入', { type: 'info' });
+      }
+    } catch { /* 非本地服务或离线时静默忽略 */ }
+  }
+
+  async loadProjectOrDefaultPools() {
+    let nextPools = null;
+    let nextRev = null;
+    let sourceLabel = '默认三级配置';
+    try {
+      const res = await fetch('/api/map-pools/published', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.config?.pools?.length) {
+          nextPools = normalizeWorldPools(data.config);
+          nextRev = data.revision || null;
+          sourceLabel = '项目 SecondFloor.map-pools.json';
+        }
+      }
+    } catch { /* fallback to built-in default */ }
+    if (!nextPools) nextPools = createDefaultWorldPools();
+    const ok = await confirmDialog({
+      title: `载入${sourceLabel}`,
+      message: `将用「${sourceLabel}」（1级5区 / 2级1区 / 3级3区全太空）替换当前完整地图配置（可撤销）。继续？`,
+      confirmText: '载入替换',
+    });
+    if (!ok) return;
+    this.store.updateWorldPools((draft) => {
+      draft.pools = nextPools.pools;
+    }, `载入${sourceLabel}`);
+    this.hasManualEdits = false;
+    this.pendingPublishedUpdate = false;
+    if (nextRev) {
+      this.lastPublishedRevision = nextRev;
+      try { localStorage.setItem('plotweave:world-last-rev:v1', nextRev); } catch { /* ignore */ }
+    }
+    this.slotEntryFilter = Array(WORLD_TIER_COUNT).fill('');
+    this.slotResults = Array(WORLD_TIER_COUNT).fill(null);
+    this.syncSelection();
+    this.renderAll();
+    toast(`已载入 ${sourceLabel}`, { type: 'success' });
   }
 
   /* ---------------- 放大查看 ---------------- */
@@ -312,7 +415,7 @@ export class WorldView {
           { class: 'stage-toolbar' },
           h('span', { class: 'pill spawn' }, result.poolName),
           h('strong', { style: { fontSize: '13.5px' } }, `${result.entryName}${result.pickedRandomly ? '（随机）' : ''}`),
-          h('span', { class: 'seed-label' }, '出生 ', h('strong', null, `${'ABC'[spawnSlot]}·${spawnRegion?.shortName || ''}`)),
+          h('span', { class: 'seed-label' }, '出生 ', h('strong', null, `${slotLetter(spawnSlot)}·${spawnRegion?.shortName || ''}`)),
           h('span', { class: 'seed-label' }, 'SEED ', h('strong', null, result.seed)),
           h('span', { class: 'toolbar-spacer' }),
           h('button', { class: 'btn small', type: 'button', onclick: () => this.zoomCanvas?.fit() }, '适应画布'),
@@ -509,7 +612,7 @@ export class WorldView {
       h(
         'div',
         { class: 'section-title', style: { marginBottom: 0 } },
-        h('span', null, `四等级地图池 (${totalEntries})`),
+        h('span', null, `三级地图池 (${totalEntries})`),
         h(
           'button',
           {
@@ -553,6 +656,7 @@ export class WorldView {
     }
 
     const mutateEntry = (fn, label) => {
+      this.hasManualEdits = true;
       this.store.updateWorldPools((draft) => {
         const target = draft.pools[tierIndex]?.entries?.find((e) => e.id === entry.id);
         if (target) fn(target, draft);
@@ -679,15 +783,55 @@ export class WorldView {
       ),
     );
 
-    // 2. 出生点区域 + 三区域配置
+    // 2. 出生点区域 + 可变数量区域配置（支持 1 ~ 12 个区域，不同阶视为独立类型）
+    const regionLinks = Array.isArray(entry.regionLinks)
+      ? entry.regionLinks
+      : defaultRegionLinksForCount(entry.regions.length);
+    const linkSet = new Set(regionLinks.map(([a, b]) => `${Math.min(a, b)}:${Math.max(a, b)}`));
+    const allRegionPairs = [];
+    for (let i = 0; i < entry.regions.length; i += 1) {
+      for (let j = i + 1; j < entry.regions.length; j += 1) {
+        allRegionPairs.push([i, j]);
+      }
+    }
+
     const regionsSection = h(
       'div',
       { class: 'section' },
-      h('div', { class: 'section-title' }, h('span', null, '出生点与三区域配置')),
+      h(
+        'div',
+        { class: 'section-title' },
+        h('span', null, `区域配置 (${entry.regions.length} 区 · ${regionLinks.length} 桥)`),
+        entry.regions.length < MAX_REGION_SLOTS
+          ? h(
+              'button',
+              {
+                class: 'link-btn',
+                type: 'button',
+                onclick: () => mutateEntry((t) => {
+                  const preset = DUNGEON_REGION_PRESETS[t.regions.length % DUNGEON_REGION_PRESETS.length];
+                  t.regions.push({
+                    id: `${preset.id}_${t.regions.length + 1}`,
+                    regionTypeId: preset.id,
+                    tier: preset.tier ?? 1,
+                    name: preset.name,
+                    shortName: preset.shortName,
+                    color: preset.color,
+                    stripMin: 4,
+                    stripMax: 6,
+                    maxNoLoop: 1,
+                  });
+                  t.regionLinks = defaultRegionLinksForCount(t.regions.length);
+                }, '新增区域'),
+              },
+              '+ 添加区域',
+            )
+          : null,
+      ),
       h(
         'label',
         { class: 'mini-field', style: { marginBottom: '8px' } },
-        h('span', null, '指定出生点区域（留空则在三区随机）'),
+        h('span', null, '指定出生点区域（留空则优先在1阶区随机）'),
         h(
           'select',
           {
@@ -696,9 +840,9 @@ export class WorldView {
               t.spawnRegionSlot = e.target.value === 'random' ? 'random' : Number(e.target.value);
             }, '修改出生点区域'),
           },
-          h('option', { value: 'random', selected: spawnSlotVal === 'random' }, '留空（全部区域随机）'),
+          h('option', { value: 'random', selected: spawnSlotVal === 'random' }, '留空（随机出生）'),
           ...entry.regions.map((r, i) =>
-            h('option', { value: String(i), selected: spawnSlotVal === String(i) }, `${'ABC'[i]} · ${r.name}`),
+            h('option', { value: String(i), selected: spawnSlotVal === String(i) }, `${slotLetter(i)} · ${r.name}`),
           ),
         ),
       ),
@@ -725,6 +869,7 @@ export class WorldView {
                   mutateEntry((t) => {
                     t.regions[idx].regionTypeId = preset.id;
                     t.regions[idx].id = preset.id;
+                    t.regions[idx].tier = preset.tier ?? 1;
                     t.regions[idx].name = preset.name;
                     t.regions[idx].shortName = preset.shortName;
                     t.regions[idx].color = preset.color;
@@ -736,10 +881,29 @@ export class WorldView {
               ),
             ),
             entry.spawnRegionSlot === 'random'
-              ? h('span', { class: 'pill' }, `${'ABC'[idx]} · 随机`)
+              ? h('span', { class: 'pill' }, `${slotLetter(idx)}·随机`)
               : idx === entry.spawnRegionSlot
-                ? h('span', { class: 'pill spawn' }, `${'ABC'[idx]} · 出生`)
-                : h('span', { class: 'pill' }, `${'ABC'[idx]} · 翼区`),
+                ? h('span', { class: 'pill spawn' }, `${slotLetter(idx)}·出生`)
+                : h('span', { class: 'pill' }, `${slotLetter(idx)}·翼区`),
+            entry.regions.length > 1
+              ? h(
+                  'button',
+                  {
+                    class: 'tree-action',
+                    type: 'button',
+                    title: '移除此区域',
+                    onclick: () => mutateEntry((t) => {
+                      if (t.regions.length <= 1) return;
+                      t.regions.splice(idx, 1);
+                      t.regionLinks = defaultRegionLinksForCount(t.regions.length);
+                      if (typeof t.spawnRegionSlot === 'number' && t.spawnRegionSlot >= t.regions.length) {
+                        t.spawnRegionSlot = 0;
+                      }
+                    }, '移除区域'),
+                  },
+                  icon('trash', 12),
+                )
+              : null,
           ),
           h(
             'div',
@@ -752,10 +916,10 @@ export class WorldView {
                 class: 'input mono-input',
                 type: 'number',
                 min: '3',
-                max: '20',
+                max: '24',
                 value: String(region.stripMin),
                 onchange: (e) => mutateEntry((t) => {
-                  const v = clamp(Math.round(Number(e.target.value) || 3), 3, 20);
+                  const v = clamp(Math.round(Number(e.target.value) || 3), 3, 24);
                   t.regions[idx].stripMin = v;
                   if (t.regions[idx].stripMax < v) t.regions[idx].stripMax = v;
                 }, '修改最少条带'),
@@ -769,10 +933,10 @@ export class WorldView {
                 class: 'input mono-input',
                 type: 'number',
                 min: String(region.stripMin),
-                max: '20',
+                max: '24',
                 value: String(region.stripMax),
                 onchange: (e) => mutateEntry((t) => {
-                  t.regions[idx].stripMax = clamp(Math.round(Number(e.target.value) || t.regions[idx].stripMin), t.regions[idx].stripMin, 20);
+                  t.regions[idx].stripMax = clamp(Math.round(Number(e.target.value) || t.regions[idx].stripMin), t.regions[idx].stripMin, 24);
                 }, '修改最多条带'),
               }),
             ),
@@ -794,6 +958,54 @@ export class WorldView {
           ),
         ),
       ),
+      allRegionPairs.length > 0
+        ? h(
+            'div',
+            { style: { marginTop: '8px' } },
+            h(
+              'div',
+              { class: 'field-hint', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' } },
+              h('span', null, '跨区桥接拓扑（点击切换）'),
+              h(
+                'button',
+                {
+                  class: 'link-btn',
+                  type: 'button',
+                  onclick: () => mutateEntry((t) => {
+                    t.regionLinks = defaultRegionLinksForCount(t.regions.length);
+                  }, '恢复默认桥接拓扑'),
+                },
+                '默认拓扑',
+              ),
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', flexWrap: 'wrap', gap: '4px' } },
+              ...allRegionPairs.map(([u, v]) => {
+                const key = `${u}:${v}`;
+                const active = linkSet.has(key);
+                const label = `${slotLetter(u)}↔${slotLetter(v)}`;
+                return h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: `pill${active ? ' spawn' : ''}`,
+                    style: { cursor: 'pointer', opacity: active ? 1 : 0.45 },
+                    title: `${entry.regions[u]?.shortName || slotLetter(u)} ↔ ${entry.regions[v]?.shortName || slotLetter(v)}`,
+                    onclick: () => mutateEntry((t) => {
+                      const list = Array.isArray(t.regionLinks) ? [...t.regionLinks] : defaultRegionLinksForCount(t.regions.length);
+                      const existingIdx = list.findIndex(([a, b]) => Math.min(a, b) === u && Math.max(a, b) === v);
+                      if (existingIdx >= 0) list.splice(existingIdx, 1);
+                      else list.push([u, v]);
+                      t.regionLinks = list;
+                    }, '切换跨区桥接'),
+                  },
+                  label,
+                );
+              }),
+            ),
+          )
+        : null,
     );
 
     // 3. 拓扑结构（最小环长度 / 绿线连接 / 红区堆积 / 松散度 / 交叉）
@@ -1040,7 +1252,152 @@ export class WorldView {
       ),
     );
 
-    this.editorBodyEl = h('div', { class: 'panel-body' }, basicSection, regionsSection, topologySection, budgetAndProgSection);
+    // 3.5 商店/休整保底与跨级单向传送配置
+    const g = entry.guarantees || { shopMin: 1, restMin: 1, perRegionShopMin: 0, perRegionRestMin: 0 };
+    const tps = Array.isArray(entry.teleportsOut) ? entry.teleportsOut : [];
+    const eps = Array.isArray(entry.entryPoints) ? entry.entryPoints : [];
+
+    const guaranteeAndTeleportSection = h(
+      'div',
+      { class: 'section' },
+      h('div', { class: 'section-title' }, h('span', null, '功能格保底与单向传送')),
+      h(
+        'div',
+        { class: 'form-row-2' },
+        h(
+          'label',
+          { class: 'mini-field' },
+          h('span', null, '整图商店保底'),
+          h('input', {
+            class: 'input mono-input',
+            type: 'number',
+            min: '0',
+            max: '20',
+            value: String(g.shopMin ?? 1),
+            onchange: (e) => mutateEntry((t) => {
+              t.guarantees = { ...g, ...(t.guarantees || {}), shopMin: clamp(Math.round(Number(e.target.value) || 0), 0, 20) };
+            }, '修改商店保底'),
+          }),
+        ),
+        h(
+          'label',
+          { class: 'mini-field' },
+          h('span', null, '整图休整保底'),
+          h('input', {
+            class: 'input mono-input',
+            type: 'number',
+            min: '0',
+            max: '20',
+            value: String(g.restMin ?? 1),
+            onchange: (e) => mutateEntry((t) => {
+              t.guarantees = { ...g, ...(t.guarantees || {}), restMin: clamp(Math.round(Number(e.target.value) || 0), 0, 20) };
+            }, '修改休整保底'),
+          }),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'form-row-2', style: { marginTop: '6px' } },
+        h(
+          'label',
+          { class: 'mini-field' },
+          h('span', null, '单区商店保底'),
+          h('input', {
+            class: 'input mono-input',
+            type: 'number',
+            min: '0',
+            max: '10',
+            value: String(g.perRegionShopMin ?? 0),
+            onchange: (e) => mutateEntry((t) => {
+              t.guarantees = { ...g, ...(t.guarantees || {}), perRegionShopMin: clamp(Math.round(Number(e.target.value) || 0), 0, 10) };
+            }, '修改单区商店保底'),
+          }),
+        ),
+        h(
+          'label',
+          { class: 'mini-field' },
+          h('span', null, '单区休整保底'),
+          h('input', {
+            class: 'input mono-input',
+            type: 'number',
+            min: '0',
+            max: '10',
+            value: String(g.perRegionRestMin ?? 0),
+            onchange: (e) => mutateEntry((t) => {
+              t.guarantees = { ...g, ...(t.guarantees || {}), perRegionRestMin: clamp(Math.round(Number(e.target.value) || 0), 0, 10) };
+            }, '修改单区休整保底'),
+          }),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'field-hint', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px' } },
+        h('span', null, `单向跨级传送 (${tps.length}) · 对应入口 (${eps.length})`),
+        h(
+          'button',
+          {
+            class: 'link-btn',
+            type: 'button',
+            onclick: () => mutateEntry((t) => {
+              const list = Array.isArray(t.teleportsOut) ? [...t.teleportsOut] : [];
+              const nextTarget = Math.min(WORLD_TIER_COUNT, tierIndex + 2);
+              list.push({
+                id: `tp_out_${list.length + 1}`,
+                fromSlot: 0,
+                targetLevel: nextTarget,
+                targetRegionTypeId: nextTarget === 2 ? 'city_2' : 'space_3',
+                entryTag: `from_${t.regions[0]?.regionTypeId || 'region'}`,
+                oneWay: true,
+              });
+              t.teleportsOut = list;
+            }, '新增单向传送'),
+          },
+          '+ 添加传送',
+        ),
+      ),
+      ...tps.map((tp, tpIdx) =>
+        h(
+          'div',
+          { class: 'form-row-3', style: { marginTop: '5px', alignItems: 'center' } },
+          h(
+            'select',
+            {
+              class: 'select',
+              onchange: (e) => mutateEntry((t) => {
+                t.teleportsOut[tpIdx].fromSlot = Number(e.target.value);
+              }, '修改传送源区域'),
+            },
+            ...entry.regions.map((r, ri) =>
+              h('option', { value: String(ri), selected: ri === tp.fromSlot }, `${slotLetter(ri)}·${r.shortName}`),
+            ),
+          ),
+          h(
+            'select',
+            {
+              class: 'select',
+              onchange: (e) => mutateEntry((t) => {
+                t.teleportsOut[tpIdx].targetLevel = Number(e.target.value);
+              }, '修改传送目标级'),
+            },
+            ...[1, 2, 3].map((lv) => h('option', { value: String(lv), selected: lv === tp.targetLevel }, `→ ${lv}级`)),
+          ),
+          h(
+            'button',
+            {
+              class: 'tree-action',
+              type: 'button',
+              title: '删除此传送',
+              onclick: () => mutateEntry((t) => {
+                t.teleportsOut.splice(tpIdx, 1);
+              }, '删除传送'),
+            },
+            icon('trash', 12),
+          ),
+        ),
+      ),
+    );
+
+    this.editorBodyEl = h('div', { class: 'panel-body' }, basicSection, regionsSection, topologySection, guaranteeAndTeleportSection, budgetAndProgSection);
     mount(this.editorEl, this.editorBodyEl);
     this.editorBodyEl.scrollTop = prevScroll;
   }
@@ -1067,7 +1424,7 @@ export class WorldView {
           onclick: () => this.generateAllFour(),
         },
         icon('generate', 14),
-        h('span', null, '一键生成四张'),
+        h('span', null, '一键生成三张'),
       ),
       h(
         'button',
@@ -1105,6 +1462,35 @@ export class WorldView {
         h(
           'button',
           {
+            class: `tool-btn${this.pendingPublishedUpdate ? ' active' : ''}`,
+            type: 'button',
+            title: '从项目 SecondFloor.map-pools.json 或默认三级配置载入（1级5区 / 2级1区 / 3级3区全太空）',
+            onclick: () => void this.loadProjectOrDefaultPools(),
+          },
+          icon('layers', 13),
+          h('span', null, this.pendingPublishedUpdate ? '有更新·同步' : '同步项目配置'),
+        ),
+        h(
+          'label',
+          {
+            class: 'checkbox-row',
+            style: { fontSize: '12px', gap: '4px', margin: '0 6px', whiteSpace: 'nowrap' },
+            title: '自动监听项目 SecondFloor.map-pools.json 变化并同步',
+          },
+          h('input', {
+            type: 'checkbox',
+            checked: this.poolAutoSync,
+            onchange: (e) => {
+              this.poolAutoSync = e.target.checked;
+              try { localStorage.setItem('plotweave:world-autosync:v1', String(this.poolAutoSync)); } catch { /* ignore */ }
+              if (this.poolAutoSync) void this.pollPublishedPools({ force: true });
+            },
+          }),
+          h('span', null, '自动更新'),
+        ),
+        h(
+          'button',
+          {
             class: 'tool-btn',
             type: 'button',
             title: '导入完整地图配置 JSON',
@@ -1119,7 +1505,7 @@ export class WorldView {
             class: 'tool-btn',
             type: 'button',
             id: 'btn-world-export-json',
-            title: '导出包含全部四等级地图配置的单份 JSON 文件',
+            title: '导出包含全部三级地图配置的单份 JSON 文件',
             onclick: () => this.exportJson(),
           },
           icon('export', 13),
@@ -1197,7 +1583,7 @@ export class WorldView {
         h(
           'div',
           { class: 'world-box-empty-inner' },
-          h('div', { class: 'field-hint' }, pool.entries.length ? '点击右上「生成」或顶部「一键生成四张」预览地图' : '该等级暂无地图配置'),
+          h('div', { class: 'field-hint' }, pool.entries.length ? '点击右上「生成」或顶部「一键生成三张」预览地图' : '该级暂无地图配置'),
         ),
       );
       mount(els.footEl, h('span', { class: 'field-hint', style: { margin: 0 } }, `${pool.entries.length} 条可选配置 · 未生成`));
@@ -1211,8 +1597,9 @@ export class WorldView {
         els.footEl,
         h('span', { class: `status-dot ${m.errors.length === 0 ? 'ok' : 'err'}` }),
         h('span', { class: 'world-foot-name', title: result.entryName }, `${result.entryName}${result.pickedRandomly ? ' (随机)' : ''}`),
-        h('span', { class: 'world-foot-meta' }, `出生 ${'ABC'[spawnSlot]}·${spawnReg?.shortName || ''}`),
+        h('span', { class: 'world-foot-meta' }, `出生 ${slotLetter(spawnSlot)}·${spawnReg?.shortName || ''}`),
         h('span', { class: 'world-foot-meta' }, `${st.strips}条 · ${totalCycles}环${st.minCycleLength ? `(≥${st.minCycleLength})` : ''}`),
+        h('span', { class: 'world-foot-meta' }, `商${st.shopCount ?? 0} 休${st.restCount ?? 0}${st.teleportCount ? ` 传${st.teleportCount}` : ''}${st.entryPointCount ? ` 入${st.entryPointCount}` : ''}`),
         h('span', { class: 'world-foot-meta' }, `资${st.totalResource} / 难${st.totalDifficulty}`),
         h('span', { class: 'world-foot-seed' }, result.seed),
       );
@@ -1232,10 +1619,10 @@ export class WorldView {
         'span',
         { class: 'status-item' },
         h('span', { class: `status-dot ${issues.length ? 'warn' : 'ok'}` }),
-        issues.length ? issues[0] : `四等级共 ${totalEntries} 条配置 · 格式有效`,
+        issues.length ? issues[0] : `三级共 ${totalEntries} 条配置 · 格式有效`,
       ),
       h('span', { class: 'spacer' }),
-      h('span', { class: 'status-item' }, `已生成预览 ${readyCount}/4`),
+      h('span', { class: 'status-item' }, `已生成预览 ${readyCount}/${WORLD_TIER_COUNT}`),
     );
   }
 }

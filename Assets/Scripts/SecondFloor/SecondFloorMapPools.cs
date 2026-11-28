@@ -45,6 +45,58 @@ public sealed class SecondFloorMapPools
 
     public enum RingSpacing { Legacy, Balanced, Spacious }
 
+    public readonly struct GuaranteeSettings
+    {
+        public int ShopMin { get; }
+        public int RestMin { get; }
+        public int PerRegionShopMin { get; }
+        public int PerRegionRestMin { get; }
+
+        public static readonly GuaranteeSettings None = new GuaranteeSettings(0, 0, 0, 0);
+
+        internal GuaranteeSettings(int shopMin, int restMin, int perRegionShopMin, int perRegionRestMin)
+        {
+            ShopMin = Math.Max(0, shopMin);
+            RestMin = Math.Max(0, restMin);
+            PerRegionShopMin = Math.Max(0, perRegionShopMin);
+            PerRegionRestMin = Math.Max(0, perRegionRestMin);
+        }
+    }
+
+    public readonly struct TeleportOutSpec
+    {
+        public string Id { get; }
+        public int FromSlot { get; }
+        public int TargetLevel { get; }
+        public string TargetRegionTypeId { get; }
+        public string EntryTag { get; }
+
+        internal TeleportOutSpec(string id, int fromSlot, int targetLevel, string targetRegionTypeId, string entryTag)
+        {
+            Id = id ?? string.Empty;
+            FromSlot = fromSlot;
+            TargetLevel = targetLevel;
+            TargetRegionTypeId = targetRegionTypeId ?? string.Empty;
+            EntryTag = entryTag ?? string.Empty;
+        }
+    }
+
+    public readonly struct EntryPointSpec
+    {
+        public string Id { get; }
+        public string EntryTag { get; }
+        public string SourceRegionTypeId { get; }
+        public int RegionSlot { get; }
+
+        internal EntryPointSpec(string id, string entryTag, string sourceRegionTypeId, int regionSlot)
+        {
+            Id = id ?? string.Empty;
+            EntryTag = entryTag ?? string.Empty;
+            SourceRegionTypeId = sourceRegionTypeId ?? string.Empty;
+            RegionSlot = regionSlot;
+        }
+    }
+
     public sealed class Entry
     {
         public string Id { get; }
@@ -54,10 +106,14 @@ public sealed class SecondFloorMapPools
         /// <summary>Optional SHA-256 of the exact published pattern bytes. Unpublished drafts may omit it.</summary>
         public string PatternSha256 { get; }
         public IReadOnlyList<RegionSlot> Regions { get; }
+        public IReadOnlyList<(int From, int To)> RegionLinks { get; }
+        public GuaranteeSettings Guarantees { get; }
+        public IReadOnlyList<TeleportOutSpec> TeleportsOut { get; }
+        public IReadOnlyList<EntryPointSpec> EntryPoints { get; }
         public BudgetTargets Budget { get; }
         public LevelProgression Progression { get; }
         public RingSpacing Spacing { get; }
-        /// <summary>Null means random across eligible region slots; 0/1/2 pins spawn to A/B/C.</summary>
+        /// <summary>Null means random across eligible region slots; 0..N-1 pins spawn to a specific slot.</summary>
         public int? SpawnRegionSlot { get; }
         public int MinCycleLength { get; }
         public double ExtraLoopChance { get; }
@@ -65,7 +121,9 @@ public sealed class SecondFloorMapPools
 
         internal Entry(string id, string name, double weight, string patternLibraryId, string patternSha256,
             RegionSlot[] regions, BudgetTargets budget, LevelProgression progression, RingSpacing spacing,
-            int? spawnRegionSlot = 0, int minCycleLength = 3, double extraLoopChance = 0d, bool localClustering = false)
+            int? spawnRegionSlot = 0, int minCycleLength = 3, double extraLoopChance = 0d, bool localClustering = false,
+            (int From, int To)[] regionLinks = null, GuaranteeSettings? guarantees = null,
+            TeleportOutSpec[] teleportsOut = null, EntryPointSpec[] entryPoints = null)
         {
             Id = id;
             Name = name;
@@ -73,6 +131,10 @@ public sealed class SecondFloorMapPools
             PatternLibraryId = patternLibraryId;
             PatternSha256 = patternSha256;
             Regions = Array.AsReadOnly(regions);
+            RegionLinks = Array.AsReadOnly(regionLinks ?? DefaultRegionLinks(regions.Length));
+            Guarantees = guarantees ?? GuaranteeSettings.None;
+            TeleportsOut = Array.AsReadOnly(teleportsOut ?? Array.Empty<TeleportOutSpec>());
+            EntryPoints = Array.AsReadOnly(entryPoints ?? Array.Empty<EntryPointSpec>());
             Budget = budget;
             Progression = progression;
             Spacing = spacing;
@@ -81,6 +143,21 @@ public sealed class SecondFloorMapPools
             ExtraLoopChance = Math.Max(0d, Math.Min(1d, extraLoopChance));
             LocalClustering = localClustering;
         }
+    }
+
+    internal static (int From, int To)[] DefaultRegionLinks(int count)
+    {
+        if (count <= 1) return Array.Empty<(int, int)>();
+        if (count == 2) return new[] { (0, 1) };
+        if (count == 3) return new[] { (0, 1), (1, 2), (0, 2) };
+        if (count == 5) return new[] { (0, 3), (0, 4), (1, 3), (1, 4), (2, 3), (2, 4) };
+        var links = new (int, int)[count];
+        for (int i = 0; i < count; i++)
+        {
+            int a = i, b = (i + 1) % count;
+            links[i] = a < b ? (a, b) : (b, a);
+        }
+        return links;
     }
 
     public readonly struct RegionSlot
@@ -334,7 +411,7 @@ public sealed class SecondFloorMapPools
 
         var library = SecondFloorPatternLibrary.Read(patterns);
         var random = new Random(seed ^ 0x534C4F54);
-        var slots = new SecondFloorPatternGenerator.SlotSettings[3];
+        var slots = new SecondFloorPatternGenerator.SlotSettings[entry.Regions.Count];
         var counts = new int[slots.Length];
         for (int i = 0; i < slots.Length; i++)
         {
@@ -351,7 +428,11 @@ public sealed class SecondFloorMapPools
             entry.SpawnRegionSlot,
             entry.MinCycleLength,
             entry.ExtraLoopChance,
-            entry.LocalClustering);
+            entry.LocalClustering,
+            entry.RegionLinks,
+            entry.Guarantees,
+            entry.TeleportsOut,
+            entry.EntryPoints);
         var result = SecondFloorPatternGenerator.Generate(library, slots, seed, progression.BaseLevel,
             progression.LevelPerHop, progression.MaxLevel, targetDistance, mapId, entry.Spacing, topology);
         if (double.IsInfinity(result.Resource) || double.IsNaN(result.Resource) ||
@@ -371,10 +452,12 @@ public sealed class SecondFloorMapPools
         foreach (var rawPool in rawPools)
         {
             var pool = Object(rawPool);
-            CheckFields(pool, "id", "name", "tier", "entries");
+            CheckFields(pool, "id", "name", "tier", "level", "entries");
             string id = Id(pool, "id");
             if (!poolIds.Add(id)) throw Invalid(pool, $"duplicate pool ID '{id}'.");
-            int tier = pool.Property("tier") == null ? 0 : Integer(pool, "tier", 1, 64);
+            int tier = pool.Property("level") != null
+                ? Integer(pool, "level", 1, 64)
+                : (pool.Property("tier") == null ? 0 : Integer(pool, "tier", 1, 64));
             var rawEntries = ArrayField(pool, "entries", 1, 64);
             var entries = new List<Entry>(rawEntries.Count);
             var entryIds = new HashSet<string>(StringComparer.Ordinal);
@@ -391,8 +474,10 @@ public sealed class SecondFloorMapPools
 
     private static Entry ReadEntry(JObject entry)
     {
-        CheckFields(entry, "id", "name", "weight", "patternLibraryId", "patternSha256", "regions", "budget", "progression",
-            "ringSpacing", "spawnRegionSlot", "minCycleLength", "extraLoopChance", "localClustering", "topology");
+        CheckFields(entry, "id", "name", "weight", "patternLibraryId", "patternSha256", "regions", "regionLinks",
+            "guarantees", "teleportsOut", "entryPoints", "budget", "progression",
+            "ringSpacing", "spawnRegionSlot", "minCycleLength", "minLoopsPerRegion", "extraLoopChance",
+            "looseness", "allowCrossing", "crossChance", "localClustering", "topology");
         string id = Id(entry, "id");
         string patternId = Id(entry, "patternLibraryId");
         string hash = null;
@@ -402,16 +487,21 @@ public sealed class SecondFloorMapPools
             if (!HashPattern.IsMatch(hash)) throw Invalid(entry["patternSha256"], "expected 64 lowercase hexadecimal digits.");
         }
 
-        var regions = new RegionSlot[3];
-        var rawRegions = ArrayField(entry, "regions", regions.Length, regions.Length);
+        var rawRegions = ArrayField(entry, "regions", 1, 12);
+        var regions = new RegionSlot[rawRegions.Count];
         for (int i = 0; i < regions.Length; i++)
         {
             var region = Object(rawRegions[i]);
             CheckFields(region, "regionTypeId", "stripMin", "stripMax", "maxNoLoop");
-            int min = Integer(region, "stripMin", 3, 20);
-            regions[i] = new RegionSlot(Id(region, "regionTypeId"), min, Integer(region, "stripMax", min, 20),
+            int min = Integer(region, "stripMin", 3, 24);
+            regions[i] = new RegionSlot(Id(region, "regionTypeId"), min, Integer(region, "stripMax", min, 24),
                 Integer(region, "maxNoLoop", 0, 20));
         }
+
+        var regionLinks = ReadRegionLinks(entry, regions.Length);
+        var guarantees = ReadGuarantees(entry);
+        var teleportsOut = ReadTeleportsOut(entry, regions.Length);
+        var entryPoints = ReadEntryPoints(entry, regions.Length);
 
         var budget = ObjectField(entry, "budget");
         CheckFields(budget, "resourceMin", "resourceMax", "difficultyMin", "difficultyMax");
@@ -437,7 +527,7 @@ public sealed class SecondFloorMapPools
         };
 
         var topology = entry.Property("topology") != null ? ObjectField(entry, "topology") : null;
-        int? spawnRegionSlot = ReadSpawnRegionSlot(entry);
+        int? spawnRegionSlot = ReadSpawnRegionSlot(entry, regions.Length);
         int minCycleLength = entry.Property("minCycleLength") != null
             ? Integer(entry, "minCycleLength", 3, 20)
             : (topology?.Property("minCycleLength") != null ? Integer(topology, "minCycleLength", 3, 20) : 3);
@@ -451,30 +541,112 @@ public sealed class SecondFloorMapPools
         return new Entry(id, Text(entry, "name"), Number(entry, "weight", double.Epsilon), patternId, hash, regions,
             new BudgetTargets(resourceMin, resourceMax, difficultyMin, difficultyMax),
             new LevelProgression(baseLevel, (float)levelPerHop, maxLevel), spacing,
-            spawnRegionSlot, minCycleLength, extraLoopChance, localClustering);
+            spawnRegionSlot, minCycleLength, extraLoopChance, localClustering,
+            regionLinks, guarantees, teleportsOut, entryPoints);
     }
 
-    private static int? ReadSpawnRegionSlot(JObject entry)
+    private static (int From, int To)[] ReadRegionLinks(JObject entry, int regionCount)
+    {
+        var prop = entry.Property("regionLinks");
+        if (prop == null) return DefaultRegionLinks(regionCount);
+        var rawLinks = ArrayField(entry, "regionLinks", 0, 64);
+        var result = new List<(int, int)>();
+        var seen = new HashSet<(int, int)>();
+        foreach (var item in rawLinks)
+        {
+            int a, b;
+            if (item is JArray pair && pair.Count == 2)
+            {
+                a = (int)pair[0];
+                b = (int)pair[1];
+            }
+            else if (item is JObject obj)
+            {
+                a = Integer(obj, "from", 0, regionCount - 1);
+                b = Integer(obj, "to", 0, regionCount - 1);
+            }
+            else
+            {
+                throw Invalid(item, "expected [from, to] pair or { from, to } object.");
+            }
+            if (a < 0 || a >= regionCount || b < 0 || b >= regionCount || a == b)
+                throw Invalid(item, "region link indices out of range or identical.");
+            var key = a < b ? (a, b) : (b, a);
+            if (seen.Add(key)) result.Add(key);
+        }
+        return result.ToArray();
+    }
+
+    private static GuaranteeSettings ReadGuarantees(JObject entry)
+    {
+        if (entry.Property("guarantees") == null) return GuaranteeSettings.None;
+        var g = ObjectField(entry, "guarantees");
+        int shopMin = g.Property("shopMin") != null ? Integer(g, "shopMin", 0, 20) : 0;
+        int restMin = g.Property("restMin") != null ? Integer(g, "restMin", 0, 20) : 0;
+        int perShop = g.Property("perRegionShopMin") != null ? Integer(g, "perRegionShopMin", 0, 10) : 0;
+        int perRest = g.Property("perRegionRestMin") != null ? Integer(g, "perRegionRestMin", 0, 10) : 0;
+        return new GuaranteeSettings(shopMin, restMin, perShop, perRest);
+    }
+
+    private static TeleportOutSpec[] ReadTeleportsOut(JObject entry, int regionCount)
+    {
+        if (entry.Property("teleportsOut") == null) return Array.Empty<TeleportOutSpec>();
+        var raw = ArrayField(entry, "teleportsOut", 0, 32);
+        var result = new TeleportOutSpec[raw.Count];
+        for (int i = 0; i < raw.Count; i++)
+        {
+            var obj = Object(raw[i]);
+            string id = obj.Property("id") != null ? (string)obj["id"] : $"tp_out_{i + 1}";
+            int fromSlot = Integer(obj, "fromSlot", 0, regionCount - 1);
+            int targetLevel = Integer(obj, "targetLevel", 1, 9);
+            string targetRegion = obj.Property("targetRegionTypeId") != null ? ((string)obj["targetRegionTypeId"] ?? "") : "";
+            string entryTag = obj.Property("entryTag") != null ? ((string)obj["entryTag"] ?? "") : "";
+            result[i] = new TeleportOutSpec(id, fromSlot, targetLevel, targetRegion, entryTag);
+        }
+        return result;
+    }
+
+    private static EntryPointSpec[] ReadEntryPoints(JObject entry, int regionCount)
+    {
+        if (entry.Property("entryPoints") == null) return Array.Empty<EntryPointSpec>();
+        var raw = ArrayField(entry, "entryPoints", 0, 32);
+        var result = new EntryPointSpec[raw.Count];
+        for (int i = 0; i < raw.Count; i++)
+        {
+            var obj = Object(raw[i]);
+            string id = obj.Property("id") != null ? (string)obj["id"] : $"entry_{i + 1}";
+            string entryTag = obj.Property("entryTag") != null ? ((string)obj["entryTag"] ?? id) : id;
+            string sourceRegion = obj.Property("sourceRegionTypeId") != null ? ((string)obj["sourceRegionTypeId"] ?? "") : "";
+            int slot = obj.Property("regionSlot") != null ? Integer(obj, "regionSlot", 0, regionCount - 1) : 0;
+            result[i] = new EntryPointSpec(id, entryTag, sourceRegion, slot);
+        }
+        return result;
+    }
+
+    private static int? ReadSpawnRegionSlot(JObject entry, int regionCount)
     {
         var prop = entry.Property("spawnRegionSlot");
-        if (prop == null) return 0; // Legacy configs without this field keep slot A as spawn.
+        if (prop == null) return 0;
         var token = prop.Value;
         if (token.Type == JTokenType.Null) return null;
         if (token.Type == JTokenType.Integer)
         {
-            int slot = Integer(entry, "spawnRegionSlot", 0, 2);
-            return slot;
+            return Integer(entry, "spawnRegionSlot", 0, regionCount - 1);
         }
         if (token.Type == JTokenType.String)
         {
             string value = ((string)token)?.Trim();
             if (string.IsNullOrEmpty(value) || string.Equals(value, "random", StringComparison.OrdinalIgnoreCase))
                 return null;
-            if (string.Equals(value, "A", StringComparison.OrdinalIgnoreCase) || value == "0") return 0;
-            if (string.Equals(value, "B", StringComparison.OrdinalIgnoreCase) || value == "1") return 1;
-            if (string.Equals(value, "C", StringComparison.OrdinalIgnoreCase) || value == "2") return 2;
+            if (value.Length == 1 && char.IsLetter(value[0]))
+            {
+                int idx = char.ToUpperInvariant(value[0]) - 'A';
+                if (idx >= 0 && idx < regionCount) return idx;
+            }
+            if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int num) && num >= 0 && num < regionCount)
+                return num;
         }
-        throw Invalid(token, "expected 'random', 'A', 'B', 'C', 0, 1, 2, or null.");
+        throw Invalid(token, $"expected 'random', valid region letter/index (0..{regionCount - 1}), or null.");
     }
 
     private static double UnitInterval(JObject obj, string field)

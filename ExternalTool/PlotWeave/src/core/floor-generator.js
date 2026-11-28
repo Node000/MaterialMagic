@@ -24,9 +24,12 @@ import {
   DUNGEON_REGION_PRESETS,
   FLOOR_GENERATOR_ID,
   FLOOR_GENERATOR_VERSION,
+  LEGACY_REGION_TYPE_MAP,
   clamp,
   isHexColor,
+  tierOfRegionType,
 } from './constants.js';
+import { defaultRegionLinksForCount } from './map-pools.js';
 import {
   adjacentCellPairs,
   boundsOfCells,
@@ -88,13 +91,85 @@ const LEGACY_REGION_MAP = {
   region_c: 'suburb',
 };
 
-export function normalizeSpawnRegionSlot(raw, { defaultToRandom = false } = {}) {
+function lookupRegionPreset(typeId) {
+  return PRESET_BY_ID.get(typeId) || PRESET_BY_ID.get(LEGACY_REGION_TYPE_MAP[typeId]) || null;
+}
+
+export function normalizeSpawnRegionSlot(raw, { defaultToRandom = false, regionCount = 3 } = {}) {
+  const maxSlot = Math.max(0, Math.round(Number(regionCount) || 1) - 1);
   if (raw === 'random' || raw === null || raw === '') return 'random';
   if (raw === undefined) return defaultToRandom ? 'random' : 0;
-  if (raw === 'A' || raw === 'a' || raw === 0 || raw === '0') return 0;
-  if (raw === 'B' || raw === 'b' || raw === 1 || raw === '1') return 1;
-  if (raw === 'C' || raw === 'c' || raw === 2 || raw === '2') return 2;
+  if (typeof raw === 'number' && Number.isInteger(raw)) {
+    return clamp(raw, 0, maxSlot);
+  }
+  const str = String(raw).trim();
+  if (/^[A-Za-z]$/.test(str)) {
+    const idx = str.toUpperCase().charCodeAt(0) - 65;
+    if (idx >= 0 && idx <= maxSlot) return idx;
+  }
+  const num = Number(str);
+  if (Number.isInteger(num) && num >= 0 && num <= maxSlot) return num;
   return defaultToRandom ? 'random' : 0;
+}
+
+function normalizeRegionLinks(rawLinks, regionCount) {
+  const n = Math.max(1, regionCount);
+  if (!Array.isArray(rawLinks)) {
+    return defaultRegionLinksForCount(n);
+  }
+  const seen = new Set();
+  const result = [];
+  for (const item of rawLinks) {
+    const a = Number(Array.isArray(item) ? item[0] : item?.from);
+    const b = Number(Array.isArray(item) ? item[1] : item?.to);
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) continue;
+    if (a < 0 || a >= n || b < 0 || b >= n) continue;
+    const u = Math.min(a, b);
+    const v = Math.max(a, b);
+    const key = `${u}:${v}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push([u, v]);
+  }
+  return result;
+}
+
+function normalizeGuarantees(raw) {
+  const g = isObject(raw) ? raw : {};
+  return {
+    shopMin: clamp(Math.round(Number(g.shopMin ?? 0) || 0), 0, 20),
+    restMin: clamp(Math.round(Number(g.restMin ?? 0) || 0), 0, 20),
+    perRegionShopMin: clamp(Math.round(Number(g.perRegionShopMin ?? 0) || 0), 0, 10),
+    perRegionRestMin: clamp(Math.round(Number(g.perRegionRestMin ?? 0) || 0), 0, 10),
+  };
+}
+
+function normalizeTeleportsOut(rawList, regionCount) {
+  if (!Array.isArray(rawList)) return [];
+  const maxSlot = Math.max(0, regionCount - 1);
+  return rawList
+    .filter(isObject)
+    .map((item, idx) => ({
+      id: String(item.id || `tp_out_${idx + 1}`).trim() || `tp_out_${idx + 1}`,
+      fromSlot: clamp(Math.round(Number(item.fromSlot ?? 0) || 0), 0, maxSlot),
+      targetLevel: clamp(Math.round(Number(item.targetLevel ?? 2) || 2), 1, 9),
+      targetRegionTypeId: String(item.targetRegionTypeId || '').trim(),
+      entryTag: String(item.entryTag || '').trim(),
+      oneWay: true,
+    }));
+}
+
+function normalizeEntryPoints(rawList, regionCount) {
+  if (!Array.isArray(rawList)) return [];
+  const maxSlot = Math.max(0, regionCount - 1);
+  return rawList
+    .filter(isObject)
+    .map((item, idx) => ({
+      id: String(item.id || `entry_${idx + 1}`).trim() || `entry_${idx + 1}`,
+      entryTag: String(item.entryTag || `entry_${idx + 1}`).trim(),
+      sourceRegionTypeId: String(item.sourceRegionTypeId || '').trim(),
+      regionSlot: clamp(Math.round(Number(item.regionSlot ?? 0) || 0), 0, maxSlot),
+    }));
 }
 
 export function createDefaultFloorProfile() {
@@ -131,22 +206,26 @@ export function createDefaultFloorProfile() {
   });
 }
 
-const SLOT_FALLBACK_COLORS = ['#d9a441', '#d97b6c', '#7fb685', '#7c8ce0'];
+const SLOT_FALLBACK_COLORS = ['#a78bfa', '#7fb685', '#f0b35a', '#3b8c52', '#d97724', '#7c3aed', '#6aa9c9'];
 
 export function normalizeFloorProfile(raw) {
   const source = isObject(raw) ? raw : {};
   const defaultIds = ['city', 'factory', 'suburb'];
-  const rawRegions = Array.isArray(source.regions) ? source.regions : [];
+  const rawRegions = Array.isArray(source.regions) && source.regions.length ? source.regions : null;
+  const regionCount = rawRegions ? clamp(rawRegions.length, 1, 12) : 3;
   const usedSlotIds = new Set();
   const usedColors = new Set();
-  const spawnRegionSlot = normalizeSpawnRegionSlot(source.spawnRegionSlot, { defaultToRandom: false });
+  const spawnRegionSlot = normalizeSpawnRegionSlot(source.spawnRegionSlot, {
+    defaultToRandom: false,
+    regionCount,
+  });
 
-  const regions = [0, 1, 2].map((index) => {
-    const r = isObject(rawRegions[index]) ? rawRegions[index] : {};
-    let typeId = String(r.regionTypeId || r.id || defaultIds[index]).trim();
+  const regions = Array.from({ length: regionCount }, (_, index) => {
+    const r = rawRegions && isObject(rawRegions[index]) ? rawRegions[index] : {};
+    let typeId = String(r.regionTypeId || r.id || defaultIds[index % defaultIds.length]).trim();
     if (LEGACY_REGION_MAP[typeId]) typeId = LEGACY_REGION_MAP[typeId];
-    if (!typeId) typeId = defaultIds[index];
-    const preset = PRESET_BY_ID.get(typeId) || null;
+    if (!typeId) typeId = defaultIds[index % defaultIds.length];
+    const preset = lookupRegionPreset(typeId);
 
     let slotId = typeId;
     if (usedSlotIds.has(slotId)) {
@@ -156,14 +235,15 @@ export function normalizeFloorProfile(raw) {
     }
     usedSlotIds.add(slotId);
 
-    const stripMin = clamp(Math.round(Number(r.stripMin ?? 5) || 3), 3, 20);
-    const stripMax = clamp(Math.round(Number(r.stripMax ?? Math.max(stripMin, 6)) || stripMin), stripMin, 20);
+    const stripMin = clamp(Math.round(Number(r.stripMin ?? 5) || 3), 3, 24);
+    const stripMax = clamp(Math.round(Number(r.stripMax ?? Math.max(stripMin, 6)) || stripMin), stripMin, 24);
     const maxNoLoop = clamp(Math.round(Number(r.maxNoLoop ?? 1)), 0, 20);
     const migratedLegacy = Boolean(LEGACY_REGION_MAP[String(r.id || '')]);
     const baseName = preset ? preset.name : typeId;
     const baseShort = preset ? preset.shortName : typeId;
     const name = migratedLegacy ? baseName : (String(r.name || baseName).trim() || baseName);
     const shortName = migratedLegacy ? baseShort : (String(r.shortName || name).trim() || baseShort);
+    const tier = clamp(Math.round(Number(r.tier ?? tierOfRegionType(typeId)) || 1), 1, 9);
     let color = !migratedLegacy && isHexColor(r.color)
       ? r.color.toLowerCase()
       : (preset?.color || SLOT_FALLBACK_COLORS[index % SLOT_FALLBACK_COLORS.length]);
@@ -175,6 +255,7 @@ export function normalizeFloorProfile(raw) {
     return {
       id: slotId,
       regionTypeId: typeId,
+      tier,
       name,
       shortName,
       color,
@@ -184,6 +265,11 @@ export function normalizeFloorProfile(raw) {
       maxNoLoop: Number.isFinite(maxNoLoop) ? maxNoLoop : 1,
     };
   });
+
+  const regionLinks = normalizeRegionLinks(source.regionLinks, regions.length);
+  const guarantees = normalizeGuarantees(source.guarantees);
+  const teleportsOut = normalizeTeleportsOut(source.teleportsOut, regions.length);
+  const entryPoints = normalizeEntryPoints(source.entryPoints, regions.length);
 
   const topo = isObject(source.topology) ? source.topology : {};
   const budget = isObject(source.budget) ? source.budget : {};
@@ -202,12 +288,16 @@ export function normalizeFloorProfile(raw) {
 
   return {
     id: String(source.id || 'floor_standard').trim() || 'floor_standard',
-    name: String(source.name || '单层三角方案').trim() || '单层三角方案',
+    name: String(source.name || '单层地图方案').trim() || '单层地图方案',
     description: String(source.description || ''),
     spawnRegionSlot,
     regions,
+    regionLinks,
+    guarantees,
+    teleportsOut,
+    entryPoints,
     topology: {
-      minLoopsPerRegion: clamp(Math.round(Number(topo.minLoopsPerRegion ?? 1) || 1), 1, 4),
+      minLoopsPerRegion: clamp(Math.round(Number(topo.minLoopsPerRegion ?? 1) || 1), 1, 6),
       minCycleLength: clamp(Math.round(Number(topo.minCycleLength ?? 3) || 3), 3, 20),
       extraLoopChance: clamp(Number(topo.extraLoopChance ?? 0.35), 0, 1),
       allowCrossing: topo.allowCrossing !== false,
@@ -286,8 +376,9 @@ export function estimateFloorBudget(rawProfile, rawTemplates, rawCellTypes = DEF
   const bStatsR = weightedStats(effectiveBridge, (x) => x.metrics.resource);
   const bStatsD = weightedStats(effectiveBridge, (x) => x.metrics.difficulty);
 
-  const expectedR = expectedRegionStrips * nStatsR.mean + 3 * bStatsR.mean;
-  const expectedD = expectedRegionStrips * nStatsD.mean + 3 * bStatsD.mean;
+  const bridgeCount = profile.regionLinks.length;
+  const expectedR = expectedRegionStrips * nStatsR.mean + bridgeCount * bStatsR.mean;
+  const expectedD = expectedRegionStrips * nStatsD.mean + bridgeCount * bStatsD.mean;
   const padR = Math.max(25, expectedR * 0.16, nStatsR.mean * 0.8);
   const padD = Math.max(25, expectedD * 0.16, nStatsD.mean * 0.8);
 
@@ -1341,7 +1432,7 @@ function buildRegionCDeltaIndex(localC, rng) {
     const occ = occupiedSetOfStrips(transformed.strips);
     const deltaMap = new Map();
     const shuffledPorts = rng.shuffle([...ports]);
-    const sampled = shuffledPorts.slice(0, Math.min(54, shuffledPorts.length));
+    const sampled = shuffledPorts.slice(0, Math.min(96, shuffledPorts.length));
     for (let i = 0; i < sampled.length; i += 1) {
       const p1 = sampled[i];
       for (let j = 0; j < sampled.length; j += 1) {
@@ -1575,6 +1666,576 @@ function assembleTriangle({ localA, localB, localC, bridgeEntries, rng }) {
   }
 
   return bestAssembly;
+}
+
+/* ------------------------------------------------------------------ *
+ * 阶段 2B：通用区域图刚体拼装（支持 1区 / 2区 / 3区三角 / 5区 K3,2 / 自定义图）
+ * ------------------------------------------------------------------ */
+
+function attachSingleBridgeAndRegion({
+  hostReg,
+  newLocal,
+  bridgeEntry,
+  occAll,
+  forbiddenHaloForBridge,
+  forbiddenHaloForNew,
+  rng,
+  preferDirection = null,
+}) {
+  let hostPorts = regionExteriorPorts(hostReg).filter((p) => {
+    const k = coordKey(p.nx, p.ny);
+    return !occAll.has(k) && (!forbiddenHaloForBridge || !forbiddenHaloForBridge.has(k));
+  });
+  if (preferDirection) {
+    hostPorts = [...hostPorts].sort((a, b) => {
+      const da = a.x * preferDirection.dx + a.y * preferDirection.dy + (a.dir === preferDirection.dir ? 4 : 0);
+      const db = b.x * preferDirection.dx + b.y * preferDirection.dy + (b.dir === preferDirection.dir ? 4 : 0);
+      return db - da;
+    });
+  } else {
+    hostPorts = rng.shuffle(hostPorts);
+  }
+
+  for (const portHost of hostPorts.slice(0, 32)) {
+    const bList = candidateBridgePlacements(bridgeEntry, portHost, occAll, forbiddenHaloForBridge, rng);
+    for (const bObj of bList.slice(0, 6)) {
+      const occWithB = new Set([...occAll, ...bObj.bridgeOcc]);
+      const exits = preferDirection
+        ? [...bObj.exits].sort((a, b) => (b.nx * preferDirection.dx + b.ny * preferDirection.dy) - (a.nx * preferDirection.dx + a.ny * preferDirection.dy))
+        : rng.shuffle([...bObj.exits]);
+      for (const exitB of exits.slice(0, 8)) {
+        const needDir = DIRECTIONS[exitB.dir].opposite;
+        for (const rot of rng.shuffle([0, 1, 2, 3])) {
+          const cand = transformLocalRegion(newLocal, rot, 0, 0);
+          const portsNew = rng.shuffle(regionExteriorPorts(cand));
+          for (const pNew of portsNew) {
+            if (pNew.dir !== needDir) continue;
+            const ox = exitB.nx - pNew.x;
+            const oy = exitB.ny - pNew.y;
+            let ok = true;
+            for (const s of cand.strips) {
+              for (const c of s.cells) {
+                const k = coordKey(c.x + ox, c.y + oy);
+                if (occWithB.has(k) || forbiddenHaloForNew.has(k)) {
+                  ok = false;
+                  break;
+                }
+              }
+              if (!ok) break;
+            }
+            if (!ok) continue;
+            const placedReg = transformLocalRegion(cand, 0, ox, oy);
+            return {
+              regNew: placedReg,
+              bridge: bObj,
+              exitB,
+              portNew: { ...pNew, x: pNew.x + ox, y: pNew.y + oy, nx: pNew.nx + ox, ny: pNew.ny + oy },
+            };
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function closeDualBridgeAndRegion({
+  regU,
+  regV,
+  newLocal,
+  bridgeEntryU,
+  bridgeEntryV,
+  occAll,
+  haloExceptU,
+  haloExceptV,
+  haloAllSoFar,
+  rng,
+  sideSign = 0, // +1 / -1 偏好轴线某一侧，0 不限
+}) {
+  const centerU = centroidOfCells(regU.strips.flatMap((s) => s.cells));
+  const centerV = centroidOfCells(regV.strips.flatMap((s) => s.cells));
+  const axisDx = centerV.x - centerU.x;
+  const axisDy = centerV.y - centerU.y;
+  const crossScore = (px, py) => (px - centerU.x) * axisDy - (py - centerU.y) * axisDx;
+
+  const sortPorts = (ports, targetCenter) => {
+    if (sideSign === 0) {
+      return [...ports].sort((a, b) => {
+        const da = Math.hypot(a.nx - targetCenter.x, a.ny - targetCenter.y);
+        const db = Math.hypot(b.nx - targetCenter.x, b.ny - targetCenter.y);
+        return da - db;
+      });
+    }
+    // 兼顾轴线同侧与朝向对端核区的距离，避免只选最远端点导致 4 格区跨度不够
+    const bySide = [...ports].filter((p) => sideSign * crossScore(p.nx, p.ny) >= -2);
+    const pool = bySide.length >= 6 ? bySide : [...ports];
+    return pool.sort((a, b) => {
+      const da = Math.hypot(a.nx - targetCenter.x, a.ny - targetCenter.y);
+      const db = Math.hypot(b.nx - targetCenter.x, b.ny - targetCenter.y);
+      return da - db;
+    });
+  };
+
+  const portsU = sortPorts(
+    regionExteriorPorts(regU).filter((p) => {
+      const k = coordKey(p.nx, p.ny);
+      return !occAll.has(k) && !haloExceptU.has(k);
+    }),
+    centerV,
+  );
+  const portsV = sortPorts(
+    regionExteriorPorts(regV).filter((p) => {
+      const k = coordKey(p.nx, p.ny);
+      return !occAll.has(k) && !haloExceptV.has(k);
+    }),
+    centerU,
+  );
+
+  const candU = [];
+  for (const pU of portsU.slice(0, 32)) {
+    const list = candidateBridgePlacements(bridgeEntryU, pU, occAll, haloExceptU, rng);
+    for (const item of list.slice(0, 3)) candU.push(item);
+    if (candU.length >= 30) break;
+  }
+
+  const candV = [];
+  for (const pV of portsV.slice(0, 32)) {
+    const list = candidateBridgePlacements(bridgeEntryV, pV, occAll, haloExceptV, rng);
+    for (const item of list.slice(0, 3)) candV.push(item);
+    if (candV.length >= 30) break;
+  }
+
+  if (!candU.length || !candV.length) return null;
+  const deltaIndex = buildRegionCDeltaIndex(newLocal, rng);
+
+  let best = null;
+  for (const bU of candU) {
+    const haloBU = paddedHaloOfSet(bU.bridgeOcc);
+    for (const bV of candV) {
+      let bridgesTouch = false;
+      for (const c of bV.cells) {
+        if (haloBU.has(coordKey(c.x, c.y))) {
+          bridgesTouch = true;
+          break;
+        }
+      }
+      if (bridgesTouch) continue;
+
+      const occWithBridges = new Set([...occAll, ...bU.bridgeOcc, ...bV.bridgeOcc]);
+      for (const q1 of bU.exits.slice(0, 8)) {
+        const k1 = coordKey(q1.nx, q1.ny);
+        if (occWithBridges.has(k1) || haloAllSoFar.has(k1)) continue;
+        const needDir1 = DIRECTIONS[q1.dir].opposite;
+        for (const q2 of bV.exits.slice(0, 8)) {
+          const k2 = coordKey(q2.nx, q2.ny);
+          if (occWithBridges.has(k2) || haloAllSoFar.has(k2)) continue;
+          const needDir2 = DIRECTIONS[q2.dir].opposite;
+          const dk = `${q2.nx - q1.nx},${q2.ny - q1.ny}`;
+
+          for (const cVar of deltaIndex) {
+            const matches = cVar.deltaMap.get(dk);
+            if (!matches) continue;
+            for (const pair of matches) {
+              if (pair.p1.dir !== needDir1 || pair.p2.dir !== needDir2) continue;
+              const ox = q1.nx - pair.p1.x;
+              const oy = q1.ny - pair.p1.y;
+              let ok = true;
+              for (const s of cVar.region.strips) {
+                for (const c of s.cells) {
+                  const k = coordKey(c.x + ox, c.y + oy);
+                  if (occWithBridges.has(k) || haloAllSoFar.has(k)) {
+                    ok = false;
+                    break;
+                  }
+                }
+                if (!ok) break;
+              }
+              if (!ok) continue;
+
+              const regNew = transformLocalRegion(cVar.region, 0, ox, oy);
+              const cNew = centroidOfCells(regNew.strips.flatMap((s) => s.cells));
+              const sideBonus = sideSign !== 0 ? Math.sign(crossScore(cNew.x, cNew.y)) * sideSign * 40 : 0;
+              const distSpread = Math.abs(
+                Math.hypot(cNew.x - centerU.x, cNew.y - centerU.y) -
+                Math.hypot(cNew.x - centerV.x, cNew.y - centerV.y),
+              );
+              const score = 100 + sideBonus - distSpread * 2;
+              if (!best || score > best.score) {
+                best = {
+                  score,
+                  regNew,
+                  bU,
+                  exitU: q1,
+                  portU: { ...pair.p1, x: pair.p1.x + ox, y: pair.p1.y + oy },
+                  bV,
+                  exitV: q2,
+                  portV: { ...pair.p2, x: pair.p2.x + ox, y: pair.p2.y + oy },
+                };
+              }
+            }
+          }
+        }
+      }
+      if (best && best.score > 110) break;
+    }
+    if (best && best.score > 110) break;
+  }
+  return best;
+}
+
+function detectK32(n, regionLinks) {
+  if (n !== 5 || regionLinks.length !== 6) return null;
+  const deg = Array(n).fill(0);
+  const adj = Array.from({ length: n }, () => new Set());
+  for (const [u, v] of regionLinks) {
+    deg[u] += 1;
+    deg[v] += 1;
+    adj[u].add(v);
+    adj[v].add(u);
+  }
+  const cores = [];
+  const leaves = [];
+  for (let i = 0; i < n; i += 1) {
+    if (deg[i] === 3) cores.push(i);
+    else if (deg[i] === 2) leaves.push(i);
+    else return null;
+  }
+  if (cores.length !== 2 || leaves.length !== 3) return null;
+  for (const l of leaves) {
+    if (!adj[l].has(cores[0]) || !adj[l].has(cores[1])) return null;
+  }
+  return { cores, leaves };
+}
+
+function assembleRegionGraph({ localRegions, regionLinks, pickBridge, rng }) {
+  const n = localRegions.length;
+  if (n === 1) {
+    return {
+      placedRegions: [transformLocalRegion(localRegions[0], 0, 0, 0)],
+      bridges: [],
+    };
+  }
+
+  // 3 区完整三角形：直接复用经过 60+ 种子验证的 assembleTriangle
+  if (n === 3 && regionLinks.length === 3) {
+    const bridgeUsed = new Map();
+    const bridgeEntries = [pickBridge(bridgeUsed), pickBridge(bridgeUsed), pickBridge(bridgeUsed)];
+    const tri = assembleTriangle({
+      localA: localRegions[0],
+      localB: localRegions[1],
+      localC: localRegions[2],
+      bridgeEntries,
+      rng,
+    });
+    if (!tri) return null;
+    return {
+      placedRegions: [tri.regA, tri.regB, tri.regC],
+      bridges: [
+        {
+          u: 0, v: 1, bObj: tri.bAB,
+          linkA: { hostStripId: tri.bAB.hostLink.hostStripId, hostCellIndex: tri.bAB.hostLink.hostCellIndex, bridgeCellIndex: tri.bAB.hostLink.bridgeCellIndex, dir: tri.bAB.hostLink.dirFromHost },
+          linkB: { bridgeCellIndex: tri.bAB_B.exitAB.cellIndex, targetStripId: tri.bAB_B.portB.stripId, targetCellIndex: tri.bAB_B.portB.cellIndex, dir: tri.bAB_B.exitAB.dir },
+        },
+        {
+          u: 1, v: 2, bObj: tri.bBC,
+          linkA: { hostStripId: tri.bBC.hostLink.hostStripId, hostCellIndex: tri.bBC.hostLink.hostCellIndex, bridgeCellIndex: tri.bBC.hostLink.bridgeCellIndex, dir: tri.bBC.hostLink.dirFromHost },
+          linkB: { bridgeCellIndex: tri.bBC_C.exitBC.cellIndex, targetStripId: tri.bBC_C.portC.stripId, targetCellIndex: tri.bBC_C.portC.cellIndex, dir: tri.bBC_C.exitBC.dir },
+        },
+        {
+          u: 0, v: 2, bObj: tri.bAC,
+          linkA: { hostStripId: tri.bAC.hostLink.hostStripId, hostCellIndex: tri.bAC.hostLink.hostCellIndex, bridgeCellIndex: tri.bAC.hostLink.bridgeCellIndex, dir: tri.bAC.hostLink.dirFromHost },
+          linkB: { bridgeCellIndex: tri.bAC_C.exitAC.cellIndex, targetStripId: tri.bAC_C.portC.stripId, targetCellIndex: tri.bAC_C.portC.cellIndex, dir: tri.bAC_C.exitAC.dir },
+        },
+      ],
+    };
+  }
+
+  // 5 区 6 桥 K3,2 二分图（1级地图默认结构）：
+  // 先拼出 core0 — leaf0 — core1 中轴，再在轴线上下两侧分别用 O(1) 双桥闭合挂接 leaf1、leaf2
+  const k32 = detectK32(n, regionLinks);
+  if (k32) {
+    const [core0, core1] = k32.cores;
+    // 关键几何优化：将包围盒最紧凑的叶区优先放在中轴（leaf0），让 core0 与 core1 间距尽可能紧凑，
+    // 这样更大的 leaf1 / leaf2 在上下两侧双桥闭合时跨度绰绰有余，大幅提升 K3,2 拼装成功率。
+    const regionSpan = (idx) => {
+      const b = boundsOfCells(localRegions[idx].strips.flatMap((s) => s.cells));
+      return b.width + b.height;
+    };
+    const baseLeaves = [...k32.leaves].sort((a, b) => regionSpan(a) - regionSpan(b));
+    const bridgeUsed = new Map();
+    const chainDirs = [
+      { dx: 1, dy: 0, dir: 'E' },
+      { dx: 0, dy: 1, dir: 'S' },
+      null,
+    ];
+
+    const tryCloseWithRetries = ({ regU, regV, newLocal, state, sideSign }) => {
+      for (let bTry = 0; bTry < 3; bTry += 1) {
+        const res = closeDualBridgeAndRegion({
+          regU,
+          regV,
+          newLocal,
+          bridgeEntryU: pickBridge(bridgeUsed),
+          bridgeEntryV: pickBridge(bridgeUsed),
+          occAll: state.occAll,
+          haloExceptU: state.haloExcept(core0),
+          haloExceptV: state.haloExcept(core1),
+          haloAllSoFar: state.haloAll,
+          rng,
+          sideSign: bTry === 0 ? sideSign : 0,
+        });
+        if (res) return res;
+      }
+      return null;
+    };
+
+    for (let chainTry = 0; chainTry < 9; chainTry += 1) {
+      // 前 6 次优先把最紧凑叶区放中间，后 3 次轮换兜底
+      const rotShift = chainTry < 6 ? 0 : (chainTry - 5) % 3;
+      const leaf0 = baseLeaves[rotShift];
+      const leaf1 = baseLeaves[(rotShift + 1) % 3];
+      const leaf2 = baseLeaves[(rotShift + 2) % 3];
+      const prefDir = chainDirs[chainTry % chainDirs.length];
+      const placedRegions = Array(n).fill(null);
+      const bridges = [];
+      const regCore0 = transformLocalRegion(localRegions[core0], chainTry % 4, 0, 0);
+      placedRegions[core0] = regCore0;
+
+      const occ0 = occupiedSetOfStrips(regCore0.strips);
+      const halo0 = paddedHaloOfSet(occ0);
+
+      // Step 1: core0 --(b0)--> leaf0
+      const step1 = attachSingleBridgeAndRegion({
+        hostReg: regCore0,
+        newLocal: localRegions[leaf0],
+        bridgeEntry: pickBridge(bridgeUsed),
+        occAll: occ0,
+        forbiddenHaloForBridge: null,
+        forbiddenHaloForNew: halo0,
+        rng,
+        preferDirection: prefDir,
+      });
+      if (!step1) continue;
+      placedRegions[leaf0] = step1.regNew;
+      bridges.push({
+        u: core0, v: leaf0, bObj: step1.bridge,
+        linkA: { hostStripId: step1.bridge.hostLink.hostStripId, hostCellIndex: step1.bridge.hostLink.hostCellIndex, bridgeCellIndex: step1.bridge.hostLink.bridgeCellIndex, dir: step1.bridge.hostLink.dirFromHost },
+        linkB: { bridgeCellIndex: step1.exitB.cellIndex, targetStripId: step1.portNew.stripId, targetCellIndex: step1.portNew.cellIndex, dir: step1.exitB.dir },
+      });
+
+      const occLeaf0 = occupiedSetOfStrips(step1.regNew.strips);
+      const occ01 = new Set([...occ0, ...step1.bridge.bridgeOcc, ...occLeaf0]);
+      const haloExceptLeaf0 = new Set([...halo0, ...paddedHaloOfSet(step1.bridge.bridgeOcc)]);
+      const halo01 = new Set([...haloExceptLeaf0, ...paddedHaloOfSet(occLeaf0)]);
+
+      // Step 2: leaf0 --(b1)--> core1
+      const step2 = attachSingleBridgeAndRegion({
+        hostReg: step1.regNew,
+        newLocal: localRegions[core1],
+        bridgeEntry: pickBridge(bridgeUsed),
+        occAll: occ01,
+        forbiddenHaloForBridge: haloExceptLeaf0,
+        forbiddenHaloForNew: halo01,
+        rng,
+        preferDirection: prefDir,
+      });
+      if (!step2) continue;
+      placedRegions[core1] = step2.regNew;
+      bridges.push({
+        u: leaf0, v: core1, bObj: step2.bridge,
+        linkA: { hostStripId: step2.bridge.hostLink.hostStripId, hostCellIndex: step2.bridge.hostLink.hostCellIndex, bridgeCellIndex: step2.bridge.hostLink.bridgeCellIndex, dir: step2.bridge.hostLink.dirFromHost },
+        linkB: { bridgeCellIndex: step2.exitB.cellIndex, targetStripId: step2.portNew.stripId, targetCellIndex: step2.portNew.cellIndex, dir: step2.exitB.dir },
+      });
+
+      const rebuildOccAndHalos = () => {
+        const regOccs = new Map();
+        const occAll = new Set();
+        const bridgeHalo = new Set();
+        for (let i = 0; i < n; i += 1) {
+          if (!placedRegions[i]) continue;
+          const o = occupiedSetOfStrips(placedRegions[i].strips);
+          regOccs.set(i, o);
+          for (const k of o) occAll.add(k);
+        }
+        for (const br of bridges) {
+          for (const k of br.bObj.bridgeOcc) occAll.add(k);
+          for (const k of paddedHaloOfSet(br.bObj.bridgeOcc)) bridgeHalo.add(k);
+        }
+        const haloAll = new Set(bridgeHalo);
+        for (const [, o] of regOccs) {
+          for (const k of paddedHaloOfSet(o)) haloAll.add(k);
+        }
+        const haloExcept = (skipIdx) => {
+          const h = new Set(bridgeHalo);
+          for (const [idx, o] of regOccs) {
+            if (idx === skipIdx) continue;
+            for (const k of paddedHaloOfSet(o)) h.add(k);
+          }
+          return h;
+        };
+        return { occAll, haloAll, haloExcept };
+      };
+
+      // Step 3: leaf1 在轴线一侧 (+1) 双桥闭合 (core0, core1)，失败则换桥模板并放开方向限制重试
+      let state = rebuildOccAndHalos();
+      const close1 = tryCloseWithRetries({
+        regU: placedRegions[core0],
+        regV: placedRegions[core1],
+        newLocal: localRegions[leaf1],
+        state,
+        sideSign: 1,
+      });
+      if (!close1) continue;
+      placedRegions[leaf1] = close1.regNew;
+      bridges.push(
+        {
+          u: core0, v: leaf1, bObj: close1.bU,
+          linkA: { hostStripId: close1.bU.hostLink.hostStripId, hostCellIndex: close1.bU.hostLink.hostCellIndex, bridgeCellIndex: close1.bU.hostLink.bridgeCellIndex, dir: close1.bU.hostLink.dirFromHost },
+          linkB: { bridgeCellIndex: close1.exitU.cellIndex, targetStripId: close1.portU.stripId, targetCellIndex: close1.portU.cellIndex, dir: close1.exitU.dir },
+        },
+        {
+          u: core1, v: leaf1, bObj: close1.bV,
+          linkA: { hostStripId: close1.bV.hostLink.hostStripId, hostCellIndex: close1.bV.hostLink.hostCellIndex, bridgeCellIndex: close1.bV.hostLink.bridgeCellIndex, dir: close1.bV.hostLink.dirFromHost },
+          linkB: { bridgeCellIndex: close1.exitV.cellIndex, targetStripId: close1.portV.stripId, targetCellIndex: close1.portV.cellIndex, dir: close1.exitV.dir },
+        },
+      );
+
+      // Step 4: leaf2 在轴线另一侧 (-1) 双桥闭合 (core0, core1)，失败则换桥模板并放开方向限制重试
+      state = rebuildOccAndHalos();
+      const close2 = tryCloseWithRetries({
+        regU: placedRegions[core0],
+        regV: placedRegions[core1],
+        newLocal: localRegions[leaf2],
+        state,
+        sideSign: -1,
+      });
+      if (!close2) continue;
+      placedRegions[leaf2] = close2.regNew;
+      bridges.push(
+        {
+          u: core0, v: leaf2, bObj: close2.bU,
+          linkA: { hostStripId: close2.bU.hostLink.hostStripId, hostCellIndex: close2.bU.hostLink.hostCellIndex, bridgeCellIndex: close2.bU.hostLink.bridgeCellIndex, dir: close2.bU.hostLink.dirFromHost },
+          linkB: { bridgeCellIndex: close2.exitU.cellIndex, targetStripId: close2.portU.stripId, targetCellIndex: close2.portU.cellIndex, dir: close2.exitU.dir },
+        },
+        {
+          u: core1, v: leaf2, bObj: close2.bV,
+          linkA: { hostStripId: close2.bV.hostLink.hostStripId, hostCellIndex: close2.bV.hostLink.hostCellIndex, bridgeCellIndex: close2.bV.hostLink.bridgeCellIndex, dir: close2.bV.hostLink.dirFromHost },
+          linkB: { bridgeCellIndex: close2.exitV.cellIndex, targetStripId: close2.portV.stripId, targetCellIndex: close2.portV.cellIndex, dir: close2.exitV.dir },
+        },
+      );
+
+      return { placedRegions, bridges };
+    }
+    return null;
+  }
+
+  // 通用 N 区增量拼装（2区单桥、自定义链/星/环等）
+  const adj = Array.from({ length: n }, () => new Set());
+  for (const [u, v] of regionLinks) {
+    adj[u].add(v);
+    adj[v].add(u);
+  }
+  const bridgeUsed = new Map();
+  const placedRegions = Array(n).fill(null);
+  const bridges = [];
+  placedRegions[0] = transformLocalRegion(localRegions[0], 0, 0, 0);
+  const placedSet = new Set([0]);
+
+  while (placedSet.size < n) {
+    let nextIdx = -1;
+    let connectedNeighbors = [];
+    for (let i = 0; i < n; i += 1) {
+      if (placedSet.has(i)) continue;
+      const nbrs = [...adj[i]].filter((u) => placedSet.has(u));
+      if (nbrs.length > connectedNeighbors.length) {
+        connectedNeighbors = nbrs;
+        nextIdx = i;
+      }
+    }
+    if (nextIdx < 0) {
+      nextIdx = Array.from({ length: n }, (_, i) => i).find((i) => !placedSet.has(i));
+      connectedNeighbors = [];
+    }
+
+    const regOccs = new Map();
+    const occAll = new Set();
+    const bridgeHalo = new Set();
+    for (const idx of placedSet) {
+      const o = occupiedSetOfStrips(placedRegions[idx].strips);
+      regOccs.set(idx, o);
+      for (const k of o) occAll.add(k);
+    }
+    for (const br of bridges) {
+      for (const k of br.bObj.bridgeOcc) occAll.add(k);
+      for (const k of paddedHaloOfSet(br.bObj.bridgeOcc)) bridgeHalo.add(k);
+    }
+    const haloAll = new Set(bridgeHalo);
+    for (const [, o] of regOccs) for (const k of paddedHaloOfSet(o)) haloAll.add(k);
+    const haloExcept = (skipIdx) => {
+      const h = new Set(bridgeHalo);
+      for (const [idx, o] of regOccs) {
+        if (idx === skipIdx) continue;
+        for (const k of paddedHaloOfSet(o)) h.add(k);
+      }
+      return h;
+    };
+
+    if (connectedNeighbors.length === 0) {
+      const bAll = boundsOfCells([...placedSet].flatMap((i) => placedRegions[i].strips.flatMap((s) => s.cells)));
+      placedRegions[nextIdx] = transformLocalRegion(localRegions[nextIdx], 0, bAll.maxX + 6, bAll.minY);
+      placedSet.add(nextIdx);
+    } else if (connectedNeighbors.length === 1) {
+      const u = connectedNeighbors[0];
+      const step = attachSingleBridgeAndRegion({
+        hostReg: placedRegions[u],
+        newLocal: localRegions[nextIdx],
+        bridgeEntry: pickBridge(bridgeUsed),
+        occAll,
+        forbiddenHaloForBridge: haloExcept(u),
+        forbiddenHaloForNew: haloAll,
+        rng,
+      });
+      if (!step) return null;
+      placedRegions[nextIdx] = step.regNew;
+      bridges.push({
+        u, v: nextIdx, bObj: step.bridge,
+        linkA: { hostStripId: step.bridge.hostLink.hostStripId, hostCellIndex: step.bridge.hostLink.hostCellIndex, bridgeCellIndex: step.bridge.hostLink.bridgeCellIndex, dir: step.bridge.hostLink.dirFromHost },
+        linkB: { bridgeCellIndex: step.exitB.cellIndex, targetStripId: step.portNew.stripId, targetCellIndex: step.portNew.cellIndex, dir: step.exitB.dir },
+      });
+      placedSet.add(nextIdx);
+    } else {
+      const [u, v] = connectedNeighbors;
+      const closed = closeDualBridgeAndRegion({
+        regU: placedRegions[u],
+        regV: placedRegions[v],
+        newLocal: localRegions[nextIdx],
+        bridgeEntryU: pickBridge(bridgeUsed),
+        bridgeEntryV: pickBridge(bridgeUsed),
+        occAll,
+        haloExceptU: haloExcept(u),
+        haloExceptV: haloExcept(v),
+        haloAllSoFar: haloAll,
+        rng,
+      });
+      if (!closed) return null;
+      placedRegions[nextIdx] = closed.regNew;
+      bridges.push(
+        {
+          u, v: nextIdx, bObj: closed.bU,
+          linkA: { hostStripId: closed.bU.hostLink.hostStripId, hostCellIndex: closed.bU.hostLink.hostCellIndex, bridgeCellIndex: closed.bU.hostLink.bridgeCellIndex, dir: closed.bU.hostLink.dirFromHost },
+          linkB: { bridgeCellIndex: closed.exitU.cellIndex, targetStripId: closed.portU.stripId, targetCellIndex: closed.portU.cellIndex, dir: closed.exitU.dir },
+        },
+        {
+          u: v, v: nextIdx, bObj: closed.bV,
+          linkA: { hostStripId: closed.bV.hostLink.hostStripId, hostCellIndex: closed.bV.hostLink.hostCellIndex, bridgeCellIndex: closed.bV.hostLink.bridgeCellIndex, dir: closed.bV.hostLink.dirFromHost },
+          linkB: { bridgeCellIndex: closed.exitV.cellIndex, targetStripId: closed.portV.stripId, targetCellIndex: closed.portV.cellIndex, dir: closed.exitV.dir },
+        },
+      );
+      placedSet.add(nextIdx);
+    }
+  }
+
+  return { placedRegions, bridges };
 }
 
 /* ------------------------------------------------------------------ *
@@ -1884,6 +2545,289 @@ function convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng)
 }
 
 /* ------------------------------------------------------------------ *
+ * 阶段 3B：商店/休整保底 + 单向跨级传送格与多入口点注入
+ * ------------------------------------------------------------------ */
+
+function crossCellCoordSet(map) {
+  const set = new Set();
+  for (const link of map.links || []) {
+    if (link.type === 'cross' && link.cell) {
+      set.add(coordKey(link.cell.x, link.cell.y));
+    }
+  }
+  return set;
+}
+
+function recalcStripMetricsFromCells(strip, tMap) {
+  let r = 0;
+  let d = 0;
+  for (const cell of strip.cells || []) {
+    const def = tMap.get(cell.type);
+    if (def) {
+      r += Number(def.resource) || 0;
+      d += Number(def.difficulty) || 0;
+    }
+  }
+  strip.resource = Math.round(r * 100) / 100;
+  strip.difficulty = Math.round(d * 100) / 100;
+}
+
+function assignTeleportsAndEntries(map, profile, cellTypes, rng) {
+  const tMap = cellTypeMap(cellTypes);
+  const crossCoords = crossCellCoordSet(map);
+  const stripsByRegion = new Map();
+  for (const s of map.strips) {
+    if (s.role === 'bridge') continue;
+    const list = stripsByRegion.get(s.regionId) || [];
+    list.push(s);
+    stripsByRegion.set(s.regionId, list);
+  }
+
+  const protectedKeys = new Set();
+  if (map.spawn) protectedKeys.add(`${map.spawn.stripId}:${map.spawn.cellIndex}`);
+
+  // 1. 多入口点分配（如 2级地图的 3 个对应入口点）
+  const entrySpecs = Array.isArray(profile.entryPoints) ? profile.entryPoints : [];
+  const resolvedEntries = [];
+  if (entrySpecs.length > 0) {
+    for (let idx = 0; idx < entrySpecs.length; idx += 1) {
+      const spec = entrySpecs[idx];
+      const targetRegion = map.regions[spec.regionSlot] || map.regions[0];
+      const candidates = (stripsByRegion.get(targetRegion?.id) || map.strips.filter((s) => s.role !== 'bridge'));
+      let chosen = null;
+
+      if (idx === 0 && map.spawn) {
+        const spStrip = map.strips.find((s) => s.id === map.spawn.stripId);
+        if (spStrip && (!targetRegion || spStrip.regionId === targetRegion.id)) {
+          chosen = {
+            strip: spStrip,
+            cell: spStrip.cells[map.spawn.cellIndex],
+            cellIndex: map.spawn.cellIndex,
+          };
+        }
+      }
+
+      if (!chosen) {
+        let bestScore = -Infinity;
+        for (const strip of candidates) {
+          for (const cell of strip.cells) {
+            const pk = `${strip.id}:${cell.index}`;
+            if (protectedKeys.has(pk)) continue;
+            if (crossCoords.has(coordKey(cell.x, cell.y))) continue;
+            if (cell.type === 'teleport') continue;
+            // 最大化到已有入口点的最小曼哈顿距离，保证 3 个入口尽量分散
+            let minDist = Infinity;
+            for (const prev of resolvedEntries) {
+              const d = Math.abs(cell.x - prev.x) + Math.abs(cell.y - prev.y);
+              if (d < minDist) minDist = d;
+            }
+            if (!Number.isFinite(minDist)) minDist = 10;
+            const typeBonus = cell.type === 'empty' ? 6 : cell.type === 'spawn' ? 10 : cell.type === 'event' ? 2 : -4;
+            const endBonus = (cell.endFactor ?? 0.5) * 3;
+            const score = minDist * 4 + typeBonus + endBonus + rng.float() * 0.5;
+            if (score > bestScore) {
+              bestScore = score;
+              chosen = { strip, cell, cellIndex: cell.index };
+            }
+          }
+        }
+      }
+
+      if (chosen && chosen.cell) {
+        chosen.cell.type = 'spawn';
+        chosen.cell.difficultyOffset = 0;
+        chosen.cell.enemyLevel = null;
+        chosen.cell.entryTag = spec.entryTag;
+        recalcStripMetricsFromCells(chosen.strip, tMap);
+        protectedKeys.add(`${chosen.strip.id}:${chosen.cellIndex}`);
+        resolvedEntries.push({
+          id: spec.id,
+          entryTag: spec.entryTag,
+          sourceRegionTypeId: spec.sourceRegionTypeId,
+          regionId: chosen.strip.regionId,
+          stripId: chosen.strip.id,
+          cellIndex: chosen.cellIndex,
+          x: chosen.cell.x,
+          y: chosen.cell.y,
+        });
+      }
+    }
+  }
+  map.entryPoints = resolvedEntries;
+
+  // 2. 单向跨级传送格注入
+  const tpSpecs = Array.isArray(profile.teleportsOut) ? profile.teleportsOut : [];
+  const resolvedTeleports = [];
+  const claimedTpKeys = new Set();
+
+  for (const spec of tpSpecs) {
+    const srcRegion = map.regions[spec.fromSlot];
+    if (!srcRegion) continue;
+    const regionStrips = stripsByRegion.get(srcRegion.id) || [];
+    if (!regionStrips.length) continue;
+
+    // 优先使用模板中已手绘的 teleport 格
+    let chosen = null;
+    for (const strip of regionStrips) {
+      for (const cell of strip.cells) {
+        const pk = `${strip.id}:${cell.index}`;
+        if (cell.type === 'teleport' && !claimedTpKeys.has(pk)) {
+          chosen = { strip, cell, cellIndex: cell.index };
+          break;
+        }
+      }
+      if (chosen) break;
+    }
+
+    // 否则在目标区域挑选远离出生点/入口点、优先非环末端的安全格注入
+    if (!chosen) {
+      const anchors = resolvedEntries.length ? resolvedEntries : (map.spawn ? [map.spawn] : []);
+      let bestScore = -Infinity;
+      for (const strip of regionStrips) {
+        for (const cell of strip.cells) {
+          const pk = `${strip.id}:${cell.index}`;
+          if (protectedKeys.has(pk) || claimedTpKeys.has(pk)) continue;
+          if (crossCoords.has(coordKey(cell.x, cell.y))) continue;
+          if (cell.type === 'spawn') continue;
+          let minAnchorDist = 0;
+          if (anchors.length) {
+            minAnchorDist = Math.min(...anchors.map((a) => Math.abs(cell.x - a.x) + Math.abs(cell.y - a.y)));
+          }
+          const typeBonus =
+            cell.type === 'empty' ? 12 :
+            cell.type === 'event' ? 5 :
+            cell.type === 'combat' ? 1 :
+            (cell.type === 'shop' || cell.type === 'rest') ? -20 : -5;
+          const noLoopBonus = strip.noLoop ? 8 : 0;
+          const endBonus = (cell.endFactor ?? 0.5) * 4;
+          const score = minAnchorDist * 1.5 + typeBonus + noLoopBonus + endBonus + rng.float() * 0.5;
+          if (score > bestScore) {
+            bestScore = score;
+            chosen = { strip, cell, cellIndex: cell.index };
+          }
+        }
+      }
+    }
+
+    if (chosen && chosen.cell) {
+      const pk = `${chosen.strip.id}:${chosen.cellIndex}`;
+      claimedTpKeys.add(pk);
+      protectedKeys.add(pk);
+      chosen.cell.type = 'teleport';
+      chosen.cell.difficultyOffset = 0;
+      chosen.cell.enemyLevel = null;
+      chosen.cell.teleport = {
+        targetLevel: spec.targetLevel,
+        targetRegionTypeId: spec.targetRegionTypeId,
+        entryTag: spec.entryTag,
+        oneWay: true,
+      };
+      recalcStripMetricsFromCells(chosen.strip, tMap);
+      resolvedTeleports.push({
+        id: spec.id,
+        fromRegionId: srcRegion.id,
+        fromRegionTypeId: srcRegion.regionTypeId || srcRegion.id,
+        stripId: chosen.strip.id,
+        cellIndex: chosen.cellIndex,
+        x: chosen.cell.x,
+        y: chosen.cell.y,
+        targetLevel: spec.targetLevel,
+        targetRegionTypeId: spec.targetRegionTypeId,
+        entryTag: spec.entryTag,
+        oneWay: true,
+      });
+    }
+  }
+  map.teleports = resolvedTeleports;
+}
+
+function enforceCellGuarantees(map, guarantees, cellTypes, rng) {
+  const g = guarantees || { shopMin: 0, restMin: 0, perRegionShopMin: 0, perRegionRestMin: 0 };
+  if (!g.shopMin && !g.restMin && !g.perRegionShopMin && !g.perRegionRestMin) return;
+
+  const tMap = cellTypeMap(cellTypes);
+  const crossCoords = crossCellCoordSet(map);
+  const lockedKeys = new Set();
+  if (map.spawn) lockedKeys.add(`${map.spawn.stripId}:${map.spawn.cellIndex}`);
+  for (const ep of map.entryPoints || []) lockedKeys.add(`${ep.stripId}:${ep.cellIndex}`);
+  for (const tp of map.teleports || []) lockedKeys.add(`${tp.stripId}:${tp.cellIndex}`);
+
+  const countType = (type, regionId = null) => {
+    let n = 0;
+    for (const s of map.strips) {
+      if (regionId && s.regionId !== regionId) continue;
+      for (const c of s.cells) {
+        if (c.type === type) n += 1;
+      }
+    }
+    return n;
+  };
+
+  const patchOne = (targetType, regionId = null) => {
+    const existingPositions = [];
+    for (const s of map.strips) {
+      for (const c of s.cells) {
+        if (c.type === targetType) existingPositions.push(c);
+      }
+    }
+
+    let best = null;
+    let bestScore = -Infinity;
+    for (const strip of map.strips) {
+      if (strip.role === 'bridge') continue;
+      if (regionId && strip.regionId !== regionId) continue;
+      const stripAlreadyHas = strip.cells.some((c) => c.type === targetType);
+      for (const cell of strip.cells) {
+        const pk = `${strip.id}:${cell.index}`;
+        if (lockedKeys.has(pk)) continue;
+        if (crossCoords.has(coordKey(cell.x, cell.y))) continue;
+        if (cell.type === 'spawn' || cell.type === 'teleport' || cell.type === 'shop' || cell.type === 'rest') continue;
+
+        const basePriority =
+          cell.type === 'empty' ? 20 :
+          cell.type === 'event' ? 12 :
+          cell.type === 'combat' ? 4 :
+          cell.type === 'reward' ? 2 : -5;
+        let spreadBonus = 0;
+        if (existingPositions.length) {
+          spreadBonus = Math.min(...existingPositions.map((p) => Math.abs(p.x - cell.x) + Math.abs(p.y - cell.y))) * 0.8;
+        }
+        const sameStripPenalty = stripAlreadyHas ? -15 : 0;
+        const score = basePriority + spreadBonus + sameStripPenalty + rng.float() * 0.5;
+        if (score > bestScore) {
+          bestScore = score;
+          best = { strip, cell };
+        }
+      }
+    }
+
+    if (!best) return false;
+    best.cell.type = targetType;
+    best.cell.difficultyOffset = 0;
+    best.cell.enemyLevel = null;
+    recalcStripMetricsFromCells(best.strip, tMap);
+    return true;
+  };
+
+  // 先满足按区域保底
+  for (const region of map.regions || []) {
+    while (countType('shop', region.id) < (g.perRegionShopMin || 0)) {
+      if (!patchOne('shop', region.id)) break;
+    }
+    while (countType('rest', region.id) < (g.perRegionRestMin || 0)) {
+      if (!patchOne('rest', region.id)) break;
+    }
+  }
+  // 再满足整图保底
+  while (countType('shop') < (g.shopMin || 0)) {
+    if (!patchOne('shop')) break;
+  }
+  while (countType('rest') < (g.restMin || 0)) {
+    if (!patchOne('rest')) break;
+  }
+}
+
+/* ------------------------------------------------------------------ *
  * 阶段 4：节点图距离、条带等级与敌人等级计算
  * ------------------------------------------------------------------ */
 
@@ -1903,18 +2847,24 @@ export function recomputeFloorProgression(map, progression = null, cellTypes = D
   }
 
   const distMap = new Map();
-  const startId = map?.spawn?.stripId || strips[0]?.id;
-  if (startId && adj.has(startId)) {
-    distMap.set(startId, 0);
-    const queue = [startId];
-    while (queue.length) {
-      const cur = queue.shift();
-      const d = distMap.get(cur);
-      for (const next of adj.get(cur) || []) {
-        if (!distMap.has(next)) {
-          distMap.set(next, d + 1);
-          queue.push(next);
-        }
+  const queue = [];
+  const seedIds = Array.isArray(map?.entryPoints) && map.entryPoints.length > 0
+    ? map.entryPoints.map((ep) => ep.stripId).filter((id) => adj.has(id))
+    : [map?.spawn?.stripId || strips[0]?.id].filter((id) => adj.has(id));
+
+  for (const sid of seedIds) {
+    if (!distMap.has(sid)) {
+      distMap.set(sid, 0);
+      queue.push(sid);
+    }
+  }
+  while (queue.length) {
+    const cur = queue.shift();
+    const d = distMap.get(cur);
+    for (const next of adj.get(cur) || []) {
+      if (!distMap.has(next)) {
+        distMap.set(next, d + 1);
+        queue.push(next);
       }
     }
   }
@@ -1975,18 +2925,18 @@ export function recomputeFloorMetrics(map, cellTypes = DEFAULT_CELL_TYPES) {
 function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, attempt, createdAt }) {
   const rng = new RNG(seed);
   const typeRng = new RNG(`${seed}:types:${attempt}`);
-  const [rA, rB, rC] = profile.regions;
-  const countA = rng.int(rA.stripMin, rA.stripMax);
-  const countB = rng.int(rB.stripMin, rB.stripMax);
-  const countC = rng.int(rC.stripMin, rC.stripMax);
-  const totalStrips = countA + countB + countC + 3;
+  const regions = profile.regions;
+  const regionCount = regions.length;
+  const regionLinks = profile.regionLinks || [];
+  const counts = regions.map((r) => rng.int(r.stripMin, r.stripMax));
+  const totalStrips = counts.reduce((s, c) => s + c, 0) + regionLinks.length;
 
   const targetMidR = (targetBudget.resourceMin + targetBudget.resourceMax) / 2;
   const targetMidD = (targetBudget.difficultyMin + targetBudget.difficultyMax) / 2;
 
   const makeRegionWithCycle = (region, count, isStart, prefix, globalCounts) => {
     let bestLocal = null;
-    for (let retry = 0; retry < 6; retry += 1) {
+    for (let retry = 0; retry < 10; retry += 1) {
       const subRng = retry === 0 ? rng : new RNG(`${seed}:${prefix}:r${retry}`);
       const local = generateLocalRegion({
         region,
@@ -1995,8 +2945,8 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
         prepared,
         topology: profile.topology,
         budgetHint: {
-          targetR: (targetMidR * count) / totalStrips,
-          targetD: (targetMidD * count) / totalStrips,
+          targetR: (targetMidR * count) / Math.max(1, totalStrips),
+          targetD: (targetMidD * count) / Math.max(1, totalStrips),
         },
         globalCounts,
         rng: subRng,
@@ -2018,22 +2968,25 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
   const globalCounts = new Map();
   let resolvedSpawnSlot = 0;
   if (profile.spawnRegionSlot === 'random') {
-    const eligibleSlots = [0, 1, 2].filter((idx) => {
-      const rType = profile.regions[idx].regionTypeId || profile.regions[idx].id;
+    const allSlots = Array.from({ length: regionCount }, (_, idx) => idx);
+    // 若存在 1阶区域，优先在 1阶区域中随机出生（例如 1级五区地图出生在 1阶区而非直接出生在 2阶区）
+    const tier1Slots = allSlots.filter((idx) => (regions[idx].tier ?? 1) === 1);
+    const candidateSlots = tier1Slots.length > 0 && tier1Slots.length < regionCount ? tier1Slots : allSlots;
+    const eligibleSlots = candidateSlots.filter((idx) => {
+      const rType = regions[idx].regionTypeId || regions[idx].id;
       return prepared.some((e) => e.template.role === 'normal' && e.template.spawnEligible && templateMatchesRegion(e.template, rType));
     });
-    const pool = eligibleSlots.length ? eligibleSlots : [0, 1, 2];
+    const pool = eligibleSlots.length ? eligibleSlots : candidateSlots;
     resolvedSpawnSlot = rng.pick(pool) ?? 0;
   } else {
-    resolvedSpawnSlot = clamp(Math.round(Number(profile.spawnRegionSlot) || 0), 0, 2);
+    resolvedSpawnSlot = clamp(Math.round(Number(profile.spawnRegionSlot) || 0), 0, Math.max(0, regionCount - 1));
   }
 
-  const localA = makeRegionWithCycle(rA, countA, resolvedSpawnSlot === 0, 'ra', globalCounts);
-  for (const s of localA.strips) globalCounts.set(s.familyId, (globalCounts.get(s.familyId) || 0) + 1);
-  const localB = makeRegionWithCycle(rB, countB, resolvedSpawnSlot === 1, 'rb', globalCounts);
-  for (const s of localB.strips) globalCounts.set(s.familyId, (globalCounts.get(s.familyId) || 0) + 1);
-  const localC = makeRegionWithCycle(rC, countC, resolvedSpawnSlot === 2, 'rc', globalCounts);
-  for (const s of localC.strips) globalCounts.set(s.familyId, (globalCounts.get(s.familyId) || 0) + 1);
+  const localRegions = regions.map((region, idx) => {
+    const local = makeRegionWithCycle(region, counts[idx], resolvedSpawnSlot === idx, `r${idx}`, globalCounts);
+    for (const s of local.strips) globalCounts.set(s.familyId, (globalCounts.get(s.familyId) || 0) + 1);
+    return local;
+  });
 
   let bridgePool = prepared.filter((e) => e.template.role === 'bridge' && e.template.generation.max > 0);
   if (!bridgePool.length) bridgePool = prepared.filter((e) => e.template.role === 'bridge');
@@ -2050,22 +3003,12 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
     usedMap.set(picked.familyId, (usedMap.get(picked.familyId) || 0) + 1);
     return picked;
   };
-  const bridgeUsed = new Map();
-  const bridgeEntries = [pickBridge(bridgeUsed), pickBridge(bridgeUsed), pickBridge(bridgeUsed)];
 
-  const assembly = assembleTriangle({ localA, localB, localC, bridgeEntries, rng });
+  const assembly = assembleRegionGraph({ localRegions, regionLinks, pickBridge, rng });
   if (!assembly) return null;
 
-  const rawStrips = [
-    ...assembly.regA.strips,
-    ...assembly.regB.strips,
-    ...assembly.regC.strips,
-  ];
-  const rawLinks = [
-    ...assembly.regA.links,
-    ...assembly.regB.links,
-    ...assembly.regC.links,
-  ];
+  const rawStrips = assembly.placedRegions.flatMap((reg) => reg.strips);
+  const rawLinks = assembly.placedRegions.flatMap((reg) => reg.links);
 
   const makeBridgeStrip = (id, bObj, pairRegions) =>
     buildStripInstance({
@@ -2079,62 +3022,29 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
       typeRng,
     });
 
-  const bridgeAB = makeBridgeStrip('br_ab', assembly.bAB, [rA.id, rB.id]);
-  const bridgeBC = makeBridgeStrip('br_bc', assembly.bBC, [rB.id, rC.id]);
-  const bridgeCA = makeBridgeStrip('br_ca', assembly.bAC, [rC.id, rA.id]);
-  rawStrips.push(bridgeAB, bridgeBC, bridgeCA);
-
-  const bridgeDoorLinks = [
-    {
-      id: 'lb_1',
-      type: 'door',
-      a: { stripId: assembly.bAB.hostLink.hostStripId, cellIndex: assembly.bAB.hostLink.hostCellIndex },
-      b: { stripId: bridgeAB.id, cellIndex: assembly.bAB.hostLink.bridgeCellIndex },
-      dir: assembly.bAB.hostLink.dirFromHost,
-      isBridgeLink: true,
-    },
-    {
-      id: 'lb_2',
-      type: 'door',
-      a: { stripId: bridgeAB.id, cellIndex: assembly.bAB_B.exitAB.cellIndex },
-      b: { stripId: assembly.bAB_B.portB.stripId, cellIndex: assembly.bAB_B.portB.cellIndex },
-      dir: assembly.bAB_B.exitAB.dir,
-      isBridgeLink: true,
-    },
-    {
-      id: 'lb_3',
-      type: 'door',
-      a: { stripId: assembly.bAC.hostLink.hostStripId, cellIndex: assembly.bAC.hostLink.hostCellIndex },
-      b: { stripId: bridgeCA.id, cellIndex: assembly.bAC.hostLink.bridgeCellIndex },
-      dir: assembly.bAC.hostLink.dirFromHost,
-      isBridgeLink: true,
-    },
-    {
-      id: 'lb_4',
-      type: 'door',
-      a: { stripId: bridgeCA.id, cellIndex: assembly.bAC_C.exitAC.cellIndex },
-      b: { stripId: assembly.bAC_C.portC.stripId, cellIndex: assembly.bAC_C.portC.cellIndex },
-      dir: assembly.bAC_C.exitAC.dir,
-      isBridgeLink: true,
-    },
-    {
-      id: 'lb_5',
-      type: 'door',
-      a: { stripId: assembly.bBC.hostLink.hostStripId, cellIndex: assembly.bBC.hostLink.hostCellIndex },
-      b: { stripId: bridgeBC.id, cellIndex: assembly.bBC.hostLink.bridgeCellIndex },
-      dir: assembly.bBC.hostLink.dirFromHost,
-      isBridgeLink: true,
-    },
-    {
-      id: 'lb_6',
-      type: 'door',
-      a: { stripId: bridgeBC.id, cellIndex: assembly.bBC_C.exitBC.cellIndex },
-      b: { stripId: assembly.bBC_C.portC.stripId, cellIndex: assembly.bBC_C.portC.cellIndex },
-      dir: assembly.bBC_C.exitBC.dir,
-      isBridgeLink: true,
-    },
-  ];
-  rawLinks.push(...bridgeDoorLinks);
+  let bridgeLinkSeq = 1;
+  assembly.bridges.forEach((br, idx) => {
+    const bridgeStrip = makeBridgeStrip(`br_${idx + 1}`, br.bObj, [regions[br.u].id, regions[br.v].id]);
+    rawStrips.push(bridgeStrip);
+    rawLinks.push(
+      {
+        id: `lb_${bridgeLinkSeq++}`,
+        type: 'door',
+        a: { stripId: br.linkA.hostStripId, cellIndex: br.linkA.hostCellIndex },
+        b: { stripId: bridgeStrip.id, cellIndex: br.linkA.bridgeCellIndex },
+        dir: br.linkA.dir,
+        isBridgeLink: true,
+      },
+      {
+        id: `lb_${bridgeLinkSeq++}`,
+        type: 'door',
+        a: { stripId: bridgeStrip.id, cellIndex: br.linkB.bridgeCellIndex },
+        b: { stripId: br.linkB.targetStripId, cellIndex: br.linkB.targetCellIndex },
+        dir: br.linkB.dir,
+        isBridgeLink: true,
+      },
+    );
+  });
 
   const allBounds = boundsOfCells(rawStrips.flatMap((s) => s.cells));
   const shiftX = 2 - allBounds.minX;
@@ -2192,6 +3102,11 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
     attempt,
     spawnRegionSlot: resolvedSpawnSlot,
     regions: resolvedRegions,
+    regionLinks: clone(regionLinks),
+    guarantees: clone(profile.guarantees),
+    teleportsOut: clone(profile.teleportsOut || []),
+    teleports: [],
+    entryPoints: [],
     topology: clone(profile.topology),
     progression: clone(profile.progression),
     strips,
@@ -2213,7 +3128,34 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
     errors: [],
   };
 
+function resolveCrossOverlapConflicts(map, cellTypes) {
+  const tMap = cellTypeMap(cellTypes);
+  const stripMap = new Map((map.strips || []).map((s) => [s.id, s]));
+  const protectedType = (t) => t === 'spawn' || t === 'teleport' || t === 'shop' || t === 'rest';
+  for (const link of map.links || []) {
+    if (link.type !== 'cross') continue;
+    const sa = stripMap.get(link.a?.stripId);
+    const sb = stripMap.get(link.b?.stripId);
+    const ca = sa?.cells?.[link.a?.cellIndex];
+    const cb = sb?.cells?.[link.b?.cellIndex];
+    if (!ca || !cb) continue;
+    if (ca.type !== 'empty' && cb.type !== 'empty') {
+      // 模糊类型池抽签或预算换形导致交叉点双方均非空时，将优先级较低的一方清为空通道
+      const clearB = protectedType(ca.type) && !protectedType(cb.type);
+      const targetStrip = clearB ? sb : sa;
+      const targetCell = clearB ? cb : ca;
+      targetCell.type = 'empty';
+      targetCell.difficultyOffset = 0;
+      targetCell.enemyLevel = null;
+      recalcStripMetricsFromCells(targetStrip, tMap);
+    }
+  }
+}
+
   convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng);
+  resolveCrossOverlapConflicts(map, cellTypes);
+  assignTeleportsAndEntries(map, profile, cellTypes, rng);
+  enforceCellGuarantees(map, profile.guarantees, cellTypes, rng);
   recomputeFloorProgression(map, profile.progression, cellTypes);
   recomputeFloorMetrics(map, cellTypes);
 
@@ -2275,7 +3217,7 @@ export function generateFloorMap({
   }
 
   if (!best) {
-    throw new Error('无法将当前条带模板拼装成三区域三角形单层，请增加条带模板多样性或检查区域配置。');
+    throw new Error('无法将当前条带模板按设定拓扑拼装成完整地图，请增加条带模板多样性或检查区域与桥接配置。');
   }
   return best;
 }

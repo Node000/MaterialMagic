@@ -4,45 +4,119 @@
   "pools": [
     {
       "id": "level-1",
-      "name": "等级 1",
+      "name": "1级地图",
+      "tier": 1,
+      "level": 1,
       "entries": [
         {
-          "id": "standard-triangle",
-          "name": "标准三角地图",
+          "id": "level1_k32_standard",
+          "name": "1级标准五区",
           "weight": 1,
           "patternLibraryId": "Sample",
+          "ringSpacing": "balanced",
+          "spawnRegionSlot": "random",
+          "minCycleLength": 4,
+          "minLoopsPerRegion": 1,
+          "extraLoopChance": 0.4,
+          "looseness": 0.55,
+          "allowCrossing": true,
+          "crossChance": 0.25,
+          "localClustering": true,
           "regions": [
-            {
-              "regionTypeId": "city",
-              "stripMin": 5,
-              "stripMax": 6,
-              "maxNoLoop": 1
-            },
-            {
-              "regionTypeId": "city",
-              "stripMin": 5,
-              "stripMax": 6,
-              "maxNoLoop": 1
-            },
-            {
-              "regionTypeId": "suburb",
-              "stripMin": 5,
-              "stripMax": 6,
-              "maxNoLoop": 1
-            }
+            { "regionTypeId": "city_1", "stripMin": 6, "stripMax": 8, "maxNoLoop": 1 },
+            { "regionTypeId": "suburb_1", "stripMin": 6, "stripMax": 8, "maxNoLoop": 1 },
+            { "regionTypeId": "factory_1", "stripMin": 6, "stripMax": 8, "maxNoLoop": 1 },
+            { "regionTypeId": "suburb_2", "stripMin": 6, "stripMax": 8, "maxNoLoop": 1 },
+            { "regionTypeId": "factory_2", "stripMin": 6, "stripMax": 8, "maxNoLoop": 1 }
           ],
-          "budget": {
-            "resourceMin": null,
-            "resourceMax": null,
-            "difficultyMin": null,
-            "difficultyMax": null
-          },
-          "progression": {
-            "baseLevel": 1,
-            "levelPerHop": 0.75,
-            "maxLevel": 20
-          },
-          "patternSha256": "af27e2d78873c8cb4dadae0538be6e1187c216e44751675ce5199a4d31233d3f"
+          "regionLinks": [[0, 3], [0, 4], [1, 3], [1, 4], [2, 3], [2, 4]],
+          "guarantees": { "shopMin": 2, "restMin": 2, "perRegionShopMin": 0, "perRegionRestMin": 0 },
+          "teleportsOut": [
+            { "id": "tp_c1_to_c2", "fromSlot": 0, "targetLevel": 2, "targetRegionTypeId": "city_2", "entryTag": "from_city_1" },
+            { "id": "tp_s1_to_c2", "fromSlot": 1, "targetLevel": 2, "targetRegionTypeId": "city_2", "entryTag": "from_suburb_1" },
+            { "id": "tp_f1_to_c2", "fromSlot": 2, "targetLevel": 2, "targetRegionTypeId": "city_2", "entryTag": "from_factory_1" },
+            { "id": "tp_s2_to_space", "fromSlot": 3, "targetLevel": 3, "targetRegionTypeId": "space_3", "entryTag": "from_suburb_2" },
+            { "id": "tp_f2_to_space", "fromSlot": 4, "targetLevel": 3, "targetRegionTypeId": "space_3", "entryTag": "from_factory_2" }
+          ],
+          "entryPoints": [],
+          "budget": { "resourceMin": null, "resourceMax": null, "difficultyMin": null, "difficultyMax": null },
+          "progression": { "baseLevel": 1, "levelPerHop": 0.5, "maxLevel": 14 }
+        }
+      ]
+    },
+    {
+      "id": "level-2",
+      "name": "2级地图",
+      "tier": 2,
+      "level": 2,
+      "entries": [
+        {
+          "id": "level2_city2_standard",
+          "name": "2级城市二阶",
+          "weight": 1,
+          "patternLibraryId": "Sample",
+          "ringSpacing": "balanced",
+          "spawnRegionSlot": "A",
+          "minCycleLength": 4,
+          "minLoopsPerRegion": 2,
+          "extraLoopChance": 0.45,
+          "looseness": 0.55,
+          "allowCrossing": true,
+          "crossChance": 0.25,
+          "localClustering": true,
+          "regions": [
+            { "regionTypeId": "city_2", "stripMin": 9, "stripMax": 12, "maxNoLoop": 2 }
+          ],
+          "regionLinks": [],
+          "guarantees": { "shopMin": 1, "restMin": 1, "perRegionShopMin": 0, "perRegionRestMin": 0 },
+          "teleportsOut": [
+            { "id": "tp_c2_to_space", "fromSlot": 0, "targetLevel": 3, "targetRegionTypeId": "space_3", "entryTag": "from_city_2" }
+          ],
+          "entryPoints": [
+            { "id": "entry_city_1", "entryTag": "from_city_1", "sourceRegionTypeId": "city_1", "regionSlot": 0 },
+            { "id": "entry_suburb_1", "entryTag": "from_suburb_1", "sourceRegionTypeId": "suburb_1", "regionSlot": 0 },
+            { "id": "entry_factory_1", "entryTag": "from_factory_1", "sourceRegionTypeId": "factory_1", "regionSlot": 0 }
+          ],
+          "budget": { "resourceMin": null, "resourceMax": null, "difficultyMin": null, "difficultyMax": null },
+          "progression": { "baseLevel": 5, "levelPerHop": 0.75, "maxLevel": 20 }
+        }
+      ]
+    },
+    {
+      "id": "level-3",
+      "name": "3级地图（太空）",
+      "tier": 3,
+      "level": 3,
+      "entries": [
+        {
+          "id": "level3_space_triangle",
+          "name": "3级太空三区",
+          "weight": 1,
+          "patternLibraryId": "Sample",
+          "ringSpacing": "balanced",
+          "spawnRegionSlot": "A",
+          "minCycleLength": 4,
+          "minLoopsPerRegion": 1,
+          "extraLoopChance": 0.4,
+          "looseness": 0.55,
+          "allowCrossing": true,
+          "crossChance": 0.25,
+          "localClustering": true,
+          "regions": [
+            { "regionTypeId": "space_3", "stripMin": 6, "stripMax": 8, "maxNoLoop": 1 },
+            { "regionTypeId": "space_3", "stripMin": 6, "stripMax": 8, "maxNoLoop": 1 },
+            { "regionTypeId": "space_3", "stripMin": 6, "stripMax": 8, "maxNoLoop": 1 }
+          ],
+          "regionLinks": [[0, 1], [1, 2], [0, 2]],
+          "guarantees": { "shopMin": 2, "restMin": 2, "perRegionShopMin": 0, "perRegionRestMin": 0 },
+          "teleportsOut": [],
+          "entryPoints": [
+            { "id": "entry_city_2", "entryTag": "from_city_2", "sourceRegionTypeId": "city_2", "regionSlot": 0 },
+            { "id": "entry_suburb_2", "entryTag": "from_suburb_2", "sourceRegionTypeId": "suburb_2", "regionSlot": 1 },
+            { "id": "entry_factory_2", "entryTag": "from_factory_2", "sourceRegionTypeId": "factory_2", "regionSlot": 2 }
+          ],
+          "budget": { "resourceMin": null, "resourceMax": null, "difficultyMin": null, "difficultyMax": null },
+          "progression": { "baseLevel": 9, "levelPerHop": 1.0, "maxLevel": 25 }
         }
       ]
     }

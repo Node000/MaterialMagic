@@ -245,22 +245,39 @@ export function computeFloorStats(map) {
     ? totalDifficulty >= targetBudget.difficultyMin && totalDifficulty <= targetBudget.difficultyMax
     : true;
 
-  const expectedPairs = [];
-  for (let i = 0; i < regions.length; i += 1) {
-    for (let j = i + 1; j < regions.length; j += 1) {
-      expectedPairs.push(pairKey(regions[i].id, regions[j].id));
-    }
-  }
+  const expectedRegionPairs = Array.isArray(map?.regionLinks)
+    ? map.regionLinks
+        .filter((pair) => Array.isArray(pair) && pair.length === 2 && regions[pair[0]] && regions[pair[1]])
+        .map(([u, v]) => pairKey(regions[u].id, regions[v].id))
+    : (() => {
+        const pairs = [];
+        if (regions.length === 3) {
+          for (let i = 0; i < 3; i += 1) {
+            for (let j = i + 1; j < 3; j += 1) pairs.push(pairKey(regions[i].id, regions[j].id));
+          }
+        }
+        return pairs;
+      })();
+
   const allPairsBridgedOnce =
-    regions.length === 3 &&
-    bridgeStrips.length === 3 &&
-    expectedPairs.every((key) => bridgePairs.get(key) === 1);
+    regions.length >= 1 &&
+    bridgeStrips.length === expectedRegionPairs.length &&
+    expectedRegionPairs.every((key) => bridgePairs.get(key) === 1);
 
   const allRegionsHaveCycle =
-    regionStats.length === 3 &&
+    regionStats.length >= 1 &&
     regionStats.every((r) => r.connected && r.cycles >= 1);
   const regionMinCycles = regionStats.map((r) => r.minCycleLength).filter((n) => Number.isFinite(n));
   const minCycleLength = regionMinCycles.length ? Math.min(...regionMinCycles) : null;
+
+  const shopCount = cellTypeCounts.shop || 0;
+  const restCount = cellTypeCounts.rest || 0;
+  const teleportCount = Array.isArray(map?.teleports) ? map.teleports.length : (cellTypeCounts.teleport || 0);
+  const entryPointCount = Array.isArray(map?.entryPoints) ? map.entryPoints.length : 0;
+  const g = map?.guarantees || {};
+  const guaranteesOk =
+    shopCount >= (g.shopMin || 0) &&
+    restCount >= (g.restMin || 0);
 
   return {
     strips: strips.length,
@@ -283,8 +300,14 @@ export function computeFloorStats(map) {
     maxLevel: levels.length ? Math.max(...levels) : 1,
     maxEnemyLevel: enemyLevels.length ? Math.max(...enemyLevels) : 1,
     cellTypeCounts,
+    shopCount,
+    restCount,
+    teleportCount,
+    entryPointCount,
+    guaranteesOk,
     regions: regionStats,
     triangleValid: allPairsBridgedOnce,
+    topologyValid: allPairsBridgedOnce,
     allRegionsHaveCycle,
     minCycleLength,
     maxCellStack: Math.max(0, ...[...cellOwners.values()].map((list) => list.length)),
@@ -310,8 +333,8 @@ export function validateFloorMap(map) {
   }
   if (regions.length === 0 && !map?.generator) return { ok: issues.length === 0, issues, stats, errors: issues.map((i) => i.message), warnings: [] };
 
-  if (regions.length !== 3) {
-    issues.push(issue('error', 'floor.regions.count', `单层地图需要恰好 3 个区域，当前为 ${regions.length} 个。`));
+  if (regions.length < 1) {
+    issues.push(issue('error', 'floor.regions.count', `单层地图至少需要 1 个区域，当前为 ${regions.length} 个。`));
   }
 
   // 1. 区域内部连通性与环路检查
@@ -338,10 +361,13 @@ export function validateFloorMap(map) {
     }
   }
 
-  // 2. 独立桥接条带检查（三对区域每对有且仅有 1 条独立桥，且仅用门连接两区）
+  // 2. 独立桥接条带检查（按 regionLinks 校验每对指定区域有且仅有 1 条独立桥，且仅用门连接两区）
+  const expectedBridgePairs = Array.isArray(map?.regionLinks)
+    ? map.regionLinks.filter((pair) => Array.isArray(pair) && pair.length === 2 && regions[pair[0]] && regions[pair[1]])
+    : (regions.length === 3 ? [[0, 1], [1, 2], [0, 2]] : []);
   const bridges = strips.filter((s) => s.role === 'bridge');
-  if (bridges.length !== 3) {
-    issues.push(issue('error', 'floor.bridges.count', `三区域三角形需要 3 条独立桥接条带，当前为 ${bridges.length} 条。`));
+  if (bridges.length !== expectedBridgePairs.length) {
+    issues.push(issue('error', 'floor.bridges.count', `当前拓扑需要 ${expectedBridgePairs.length} 条独立桥接条带，当前为 ${bridges.length} 条。`));
   }
 
   const pairBridges = new Map();
@@ -411,21 +437,17 @@ export function validateFloorMap(map) {
     }
   }
 
-  if (regions.length === 3) {
-    for (let i = 0; i < 3; i += 1) {
-      for (let j = i + 1; j < 3; j += 1) {
-        const key = pairKey(regions[i].id, regions[j].id);
-        const count = pairBridges.get(key) || 0;
-        if (count !== 1) {
-          issues.push(
-            issue(
-              'error',
-              'floor.triangle.pair',
-              `区域「${regions[i].name}」与「${regions[j].name}」之间应有且仅有 1 条桥接条带，当前为 ${count} 条。`,
-            ),
-          );
-        }
-      }
+  for (const [i, j] of expectedBridgePairs) {
+    const key = pairKey(regions[i].id, regions[j].id);
+    const count = pairBridges.get(key) || 0;
+    if (count !== 1) {
+      issues.push(
+        issue(
+          'error',
+          'floor.triangle.pair',
+          `区域「${regions[i].name}」与「${regions[j].name}」之间应有且仅有 1 条桥接条带，当前为 ${count} 条。`,
+        ),
+      );
     }
   }
 
@@ -585,6 +607,30 @@ export function validateFloorMap(map) {
             `条带「${strip.templateName}(${strip.id})」设置了出入口格，但连接「${link.id}」落在了非出入口格上。`,
           ),
         );
+      }
+    }
+  }
+
+  // 5.7 商店/休整保底校验
+  const g = map?.guarantees;
+  if (g) {
+    if ((g.shopMin || 0) > 0 && stats.shopCount < g.shopMin) {
+      issues.push(issue('error', 'floor.guarantee.shop', `商店保底未达标：需要至少 ${g.shopMin} 个，当前 ${stats.shopCount} 个。`));
+    }
+    if ((g.restMin || 0) > 0 && stats.restCount < g.restMin) {
+      issues.push(issue('error', 'floor.guarantee.rest', `休整保底未达标：需要至少 ${g.restMin} 个，当前 ${stats.restCount} 个。`));
+    }
+  }
+
+  // 5.8 跨级单向传送格校验
+  if (Array.isArray(map?.teleportsOut) && map.teleportsOut.length > 0) {
+    const actualTps = Array.isArray(map.teleports) ? map.teleports : [];
+    if (actualTps.length < map.teleportsOut.length) {
+      issues.push(issue('error', 'floor.teleport.missing', `跨级传送格不足：配置需要 ${map.teleportsOut.length} 个，当前生成 ${actualTps.length} 个。`));
+    }
+    for (const tp of actualTps) {
+      if (!stripMap.has(tp.stripId)) {
+        issues.push(issue('error', 'floor.teleport.invalid', `传送格「${tp.id}」引用了无效条带。`));
       }
     }
   }

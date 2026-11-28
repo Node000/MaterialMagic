@@ -31,6 +31,7 @@ import {
   createChildStripTemplate,
   defaultRandomDraftConfig,
   generateRandomStripDraft,
+  mergePatternLibraryFiles,
   normalizeCellTypePool,
   normalizeStripTemplate,
   normalizeTemplateGroups,
@@ -147,7 +148,21 @@ export class TemplateEditorView {
 
     this.loadTemplate(store.dungeon.stripTemplates[0] || null);
     this.buildShell();
+    this.dirCatalog = [];
+    this.dirAvailable = false;
+    this.dirSyncing = false;
+    this.dirPendingUpdate = false;
+    this.dirLastDigest = null;
+    try {
+      this.dirSource = localStorage.getItem('plotweave:dir-pattern-source:v1') || '__all__';
+      this.dirAutoSync = localStorage.getItem('plotweave:dir-pattern-autosync:v1') !== 'false';
+    } catch {
+      this.dirSource = '__all__';
+      this.dirAutoSync = true;
+    }
+
     this.renderAll();
+    this.initDirectoryAutoSync();
 
     store.on('change', () => {
       if (this.draft && !this.draftIsNew) {
@@ -630,7 +645,82 @@ export class TemplateEditorView {
       ),
     );
 
-    mount(this.leftHeadEl, actions, searchInput, roleTabs);
+    const dirSyncBar = this.dirAvailable
+      ? h(
+          'div',
+          {
+            class: 'tpl-dir-sync',
+            style: {
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '6px',
+              alignItems: 'center',
+              padding: '6px 8px',
+              marginBottom: '6px',
+              borderRadius: '7px',
+              background: 'var(--panel-2)',
+              border: '1px solid var(--line-soft)',
+            },
+          },
+          h(
+            'select',
+            {
+              class: 'select',
+              style: { flex: '1 1 130px', minWidth: '0', height: '28px', fontSize: '12px' },
+              title: '选择工作目录 Assets/Resources/Data/Maps/Patterns 中的模板库',
+              disabled: this.dirSyncing,
+              onchange: (e) => {
+                this.dirSource = e.target.value;
+                try { localStorage.setItem('plotweave:dir-pattern-source:v1', this.dirSource); } catch { /* ignore */ }
+                void this.syncFromDirectory({ source: this.dirSource });
+              },
+            },
+            h(
+              'option',
+              { value: '__all__', selected: this.dirSource === '__all__' },
+              `全部目录库 (${this.dirCatalog.length}库 · ${this.dirCatalog.reduce((s, c) => s + (c.templateCount || 0), 0)}条)`,
+            ),
+            ...this.dirCatalog.map((item) =>
+              h(
+                'option',
+                { value: item.id, selected: this.dirSource === item.id },
+                `${item.id} (${item.templateCount ?? '?'})`,
+              ),
+            ),
+          ),
+          h(
+            'button',
+            {
+              class: `btn small${this.dirPendingUpdate ? ' primary' : ''}`,
+              type: 'button',
+              disabled: this.dirSyncing,
+              title: '立即从工作目录 Patterns 重新读取',
+              onclick: () => void this.syncFromDirectory({ source: this.dirSource }),
+            },
+            this.dirSyncing ? '同步中…' : this.dirPendingUpdate ? '有更新·同步' : '同步目录',
+          ),
+          h(
+            'label',
+            {
+              class: 'checkbox-row',
+              style: { fontSize: '11.5px', gap: '4px', margin: 0 },
+              title: '自动监听工作目录 Patterns/*.patterns.json 变化并在无未保存草稿时自动刷新',
+            },
+            h('input', {
+              type: 'checkbox',
+              checked: this.dirAutoSync,
+              onchange: (e) => {
+                this.dirAutoSync = e.target.checked;
+                try { localStorage.setItem('plotweave:dir-pattern-autosync:v1', String(this.dirAutoSync)); } catch { /* ignore */ }
+                if (this.dirAutoSync) void this.pollDirectoryCatalog({ forceSyncIfChanged: true });
+              },
+            }),
+            h('span', null, '自动更新'),
+          ),
+        )
+      : null;
+
+    mount(this.leftHeadEl, dirSyncBar, actions, searchInput, roleTabs);
     this.renderLeftList(tMap, regionName);
     this.leftListEl.scrollTop = previousScroll;
     this.leftScrollTop = this.leftListEl.scrollTop;
@@ -2216,6 +2306,141 @@ export class TemplateEditorView {
       toast(`已导出 ${this.store.dungeon.stripTemplates.length} 个已保存条带模板`, { type: 'success' });
     } catch (error) {
       toast(`导出失败：${error.message}`, { type: 'error' });
+    }
+  }
+
+  /* ---------------- 工作目录自动读取与变更监听 ---------------- */
+
+  initDirectoryAutoSync() {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    if (window.location?.protocol === 'file:') return;
+    void this.pollDirectoryCatalog({ initial: true });
+    this._dirPollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void this.pollDirectoryCatalog();
+      }
+    }, 5000);
+    window.addEventListener('focus', () => {
+      void this.pollDirectoryCatalog();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        void this.pollDirectoryCatalog();
+      }
+    });
+  }
+
+  async pollDirectoryCatalog({ initial = false, forceSyncIfChanged = false } = {}) {
+    if (this.dirSyncing) return;
+    try {
+      const response = await fetch('/api/map-pools/patterns', { cache: 'no-store' });
+      if (!response.ok) return;
+      const payload = await response.json();
+      if (!Array.isArray(payload?.patterns)) return;
+
+      const prevAvailable = this.dirAvailable;
+      this.dirAvailable = true;
+      this.dirCatalog = payload.patterns;
+
+      if (this.dirSource !== '__all__' && !this.dirCatalog.some((p) => p.id === this.dirSource)) {
+        this.dirSource = '__all__';
+      }
+
+      const nextDigest = payload.digest || null;
+      if (initial) {
+        if (this.dirAutoSync && this.dirCatalog.length > 0) {
+          await this.syncFromDirectory({ source: this.dirSource, silent: false, auto: true });
+        } else {
+          this.dirLastDigest = nextDigest;
+          if (!prevAvailable) this.renderLeft();
+        }
+        return;
+      }
+
+      if (nextDigest && this.dirLastDigest && nextDigest !== this.dirLastDigest) {
+        if ((this.dirAutoSync || forceSyncIfChanged) && !this.dirty) {
+          await this.syncFromDirectory({ source: this.dirSource, silent: false, auto: true });
+        } else {
+          this.dirPendingUpdate = true;
+          this.renderLeft();
+          toast('检测到工作目录 Patterns 有更新，请点「有更新·同步」载入', { type: 'info' });
+        }
+      } else if (!prevAvailable) {
+        this.dirLastDigest = nextDigest;
+        this.renderLeft();
+      }
+    } catch {
+      /* 非本地服务启动时静默降级为手动导入模式 */
+    }
+  }
+
+  async syncFromDirectory({ source = this.dirSource, silent = false, auto = false } = {}) {
+    if (this.dirSyncing) return;
+    if (!auto && this.dirty && !(await this.confirmDiscardDraft())) return;
+    this.dirSyncing = true;
+    this.renderLeft();
+    try {
+      if (source === '__all__') {
+        const response = await fetch('/api/map-pools/patterns-all', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload = await response.json();
+        const files = Array.isArray(payload?.files) ? payload.files : [];
+        if (!files.length) {
+          if (!silent) toast('工作目录 Patterns 中没有找到 .patterns.json 文件', { type: 'warning' });
+          return;
+        }
+        const merged = mergePatternLibraryFiles(files, this.store.dungeon.cellTypes);
+        const ok = this.store.importTemplateLibrary({
+          cellTypes: merged.cellTypes,
+          stripTemplates: merged.stripTemplates,
+          templateGroups: merged.templateGroups,
+          replace: true,
+        });
+        if (!ok) throw new Error('部分模板校验未通过，无法整体导入。');
+        this.dirLastDigest = payload.digest || this.dirLastDigest;
+        this.dirPendingUpdate = false;
+        this.loadTemplate(this.store.dungeon.stripTemplates[0] || null);
+        this.renderAll();
+        if (!silent) {
+          toast(
+            auto
+              ? `已自动同步工作目录全部 ${files.length} 份模板库（共 ${merged.stripTemplates.length} 条）`
+              : `已导入工作目录全部 ${files.length} 份模板库（共 ${merged.stripTemplates.length} 条，已按文件分文件夹）`,
+            { type: 'success' },
+          );
+        }
+      } else {
+        const response = await fetch(`/api/map-pools/pattern?id=${encodeURIComponent(source)}`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload = await response.json();
+        const data = payload?.data;
+        if (!data || !Array.isArray(data.stripTemplates)) throw new Error('模板库 JSON 无效');
+        const ok = this.store.importTemplateLibrary({
+          cellTypes: data.cellTypes || null,
+          stripTemplates: data.stripTemplates,
+          templateGroups: data.templateGroups || [],
+          replace: true,
+        });
+        if (!ok) throw new Error(`模板库 ${source} 校验未通过`);
+        const catRes = await fetch('/api/map-pools/patterns', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).catch(() => null);
+        if (catRes?.digest) this.dirLastDigest = catRes.digest;
+        this.dirPendingUpdate = false;
+        this.loadTemplate(this.store.dungeon.stripTemplates[0] || null);
+        this.renderAll();
+        if (!silent) {
+          toast(
+            auto
+              ? `已自动同步模板库「${source}」（${data.stripTemplates.length} 条）`
+              : `已从工作目录载入「${source}」（${data.stripTemplates.length} 条）`,
+            { type: 'success' },
+          );
+        }
+      }
+    } catch (error) {
+      if (!silent) toast(`同步工作目录失败：${error.message}`, { type: 'error' });
+    } finally {
+      this.dirSyncing = false;
+      this.renderLeft();
     }
   }
 

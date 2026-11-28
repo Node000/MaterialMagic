@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { POOL_ID, validateMapPools } from '../src/core/map-pools.js';
@@ -40,14 +40,25 @@ function configForPreview(config) {
   if (issues.length) throw new ApiError(422, '地图池配置未通过校验。', issues);
   // A saved configuration may already be pinned. A fresh preview authorizes the current bytes instead.
   return { kind: config.kind, schemaVersion: config.schemaVersion, pools: config.pools.map(p => ({
-    id: p.id, name: p.name, ...(p.tier !== undefined ? { tier: p.tier } : {}), entries: p.entries.map(e => ({
+    id: p.id, name: p.name,
+    ...(p.tier !== undefined ? { tier: p.tier } : {}),
+    ...(p.level !== undefined ? { level: p.level } : {}),
+    entries: p.entries.map(e => ({
       id: e.id, name: e.name, weight: e.weight, patternLibraryId: e.patternLibraryId,
       ...(e.ringSpacing !== undefined ? { ringSpacing: e.ringSpacing } : {}),
       ...(e.spawnRegionSlot !== undefined ? { spawnRegionSlot: e.spawnRegionSlot } : {}),
       ...(e.minCycleLength !== undefined ? { minCycleLength: e.minCycleLength } : {}),
+      ...(e.minLoopsPerRegion !== undefined ? { minLoopsPerRegion: e.minLoopsPerRegion } : {}),
       ...(e.extraLoopChance !== undefined ? { extraLoopChance: e.extraLoopChance } : {}),
+      ...(e.looseness !== undefined ? { looseness: e.looseness } : {}),
+      ...(e.allowCrossing !== undefined ? { allowCrossing: e.allowCrossing } : {}),
+      ...(e.crossChance !== undefined ? { crossChance: e.crossChance } : {}),
       ...(e.localClustering !== undefined ? { localClustering: e.localClustering } : {}),
       regions: e.regions.map(r => ({ regionTypeId: r.regionTypeId, stripMin: r.stripMin, stripMax: r.stripMax, maxNoLoop: r.maxNoLoop })),
+      ...(e.regionLinks !== undefined ? { regionLinks: e.regionLinks } : {}),
+      ...(e.guarantees !== undefined ? { guarantees: e.guarantees } : {}),
+      ...(e.teleportsOut !== undefined ? { teleportsOut: e.teleportsOut } : {}),
+      ...(e.entryPoints !== undefined ? { entryPoints: e.entryPoints } : {}),
       budget: { resourceMin: e.budget.resourceMin, resourceMax: e.budget.resourceMax, difficultyMin: e.budget.difficultyMin, difficultyMax: e.budget.difficultyMax },
       progression: { baseLevel: e.progression.baseLevel, levelPerHop: e.progression.levelPerHop, maxLevel: e.progression.maxLevel },
     })),
@@ -103,7 +114,7 @@ export function createMapPoolApi({ projectRoot, host, port }) {
     if (!path?.startsWith(PREFIX)) return false;
     const origin = request.headers.origin;
     const expectedHost = request.headers.host;
-    if (host !== '127.0.0.1' || !['127.0.0.1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress) ||
+    if (host !== '127.0.0.1' || !['127.0.0.1', '::ffff:127.0.0.1', '::1'].includes(request.socket.remoteAddress) ||
         ![`127.0.0.1:${port}`, `localhost:${port}`].includes(expectedHost) ||
         (origin && origin !== `http://${expectedHost}`) || (request.method === 'POST' && origin !== `http://${expectedHost}`)) {
       reply(response, 403, { error: '地图池预览和发布仅允许本机默认服务（npm start / npm run serve）。' });
@@ -117,14 +128,51 @@ export function createMapPoolApi({ projectRoot, host, port }) {
           if (!file.isFile() || !file.name.endsWith(PATTERN_SUFFIX)) continue;
           const id = file.name.slice(0, -PATTERN_SUFFIX.length);
           if (!POOL_ID.test(id)) continue;
+          const fullPath = join(patterns, file.name);
+          const [bytes, info] = await Promise.all([readFile(fullPath), stat(fullPath)]);
           let data;
-          try { data = JSON.parse((await readFile(join(patterns, file.name), 'utf8')).replace(/^\uFEFF/, '')); }
+          try { data = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, '')); }
           catch (error) { throw new ApiError(422, `${file.name}: ${error.message}`); }
           if (data?.kind !== 'plotweave-strip-templates' || data.schemaVersion !== 3 || !Array.isArray(data.stripTemplates))
             throw new ApiError(422, `${file.name} 不是 v3 条带模板库。`);
-          catalog.push({ id, regionTypeIds: [...new Set(data.stripTemplates.flatMap(t => t.regionIds || []))].sort() });
+          catalog.push({
+            id,
+            regionTypeIds: [...new Set(data.stripTemplates.flatMap(t => t.regionIds || []))].sort(),
+            templateCount: data.stripTemplates.length,
+            sha256: sha(bytes),
+            mtimeMs: Math.round(info.mtimeMs),
+          });
         }
-        reply(response, 200, { patterns: catalog.sort((a, b) => a.id.localeCompare(b.id)) });
+        catalog.sort((a, b) => a.id.localeCompare(b.id));
+        const digest = sha(JSON.stringify(catalog.map(c => [c.id, c.sha256])));
+        reply(response, 200, { digest, patterns: catalog });
+      } else if (request.method === 'GET' && path === `${PREFIX}pattern`) {
+        const url = new URL(request.url, `http://${expectedHost}`);
+        const id = String(url.searchParams.get('id') || '').trim();
+        if (!POOL_ID.test(id)) throw new ApiError(422, '无效 Pattern 库 ID。');
+        const bytes = await ignoreMissing(join(patterns, id + PATTERN_SUFFIX));
+        if (bytes === null) throw new ApiError(404, `找不到 Patterns/${id}${PATTERN_SUFFIX}。`);
+        let data;
+        try { data = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, '')); }
+        catch (error) { throw new ApiError(422, `${id}${PATTERN_SUFFIX}: ${error.message}`); }
+        reply(response, 200, { id, sha256: sha(bytes), data });
+      } else if (request.method === 'GET' && path === `${PREFIX}patterns-all`) {
+        const entries = await readdir(patterns, { withFileTypes: true });
+        const files = [];
+        for (const file of entries) {
+          if (!file.isFile() || !file.name.endsWith(PATTERN_SUFFIX)) continue;
+          const id = file.name.slice(0, -PATTERN_SUFFIX.length);
+          if (!POOL_ID.test(id)) continue;
+          const bytes = await readFile(join(patterns, file.name));
+          let data;
+          try { data = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, '')); }
+          catch (error) { throw new ApiError(422, `${file.name}: ${error.message}`); }
+          if (data?.kind !== 'plotweave-strip-templates' || data.schemaVersion !== 3 || !Array.isArray(data.stripTemplates)) continue;
+          files.push({ id, sha256: sha(bytes), data });
+        }
+        files.sort((a, b) => a.id.localeCompare(b.id));
+        const digest = sha(JSON.stringify(files.map(f => [f.id, f.sha256])));
+        reply(response, 200, { digest, files });
       } else if (request.method === 'GET' && path === `${PREFIX}published`) {
         const bytes = await ignoreMissing(published);
         reply(response, 200, { config: bytes === null ? null : JSON.parse(bytes.toString('utf8')), revision: bytes === null ? null : sha(bytes) });

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { defaultMapPools } from '../src/core/map-pools.js';
+import { mergePatternLibraryFiles, validateTemplateFamilies } from '../src/core/strip-templates.js';
 import { createMapPoolApi } from '../tools/map-pool-api.mjs';
 
 test('exploration API reuses preview generation without returning global metrics or authorizing publication', async () => {
@@ -57,4 +58,47 @@ test('exploration API reuses preview generation without returning global metrics
   } finally {
     await rm(projectRoot, { recursive: true, force: true });
   }
+});
+
+test('工作目录 Patterns 自动读取接口（patterns / pattern / patterns-all）与多文件分文件夹合并无冲突', async () => {
+  const projectRoot = join(import.meta.dirname, '..', '..', '..');
+  const host = '127.0.0.1';
+  const port = 4173;
+  const api = createMapPoolApi({ projectRoot, host, port });
+
+  async function callGet(url) {
+    const request = {
+      url,
+      method: 'GET',
+      socket: { remoteAddress: host },
+      headers: { host: `${host}:${port}` },
+    };
+    const response = { destroyed: false, writeHead(status) { this.status = status; }, end(text) { this.body = JSON.parse(text); } };
+    await api(request, response);
+    return response;
+  }
+
+  const listRes = await callGet('/api/map-pools/patterns');
+  assert.equal(listRes.status, 200);
+  assert.ok(typeof listRes.body.digest === 'string' && listRes.body.digest.length === 64);
+  assert.ok(listRes.body.patterns.length >= 1);
+  assert.ok(listRes.body.patterns.every((p) => Number.isInteger(p.templateCount) && typeof p.sha256 === 'string'));
+
+  const firstId = listRes.body.patterns[0].id;
+  const singleRes = await callGet(`/api/map-pools/pattern?id=${encodeURIComponent(firstId)}`);
+  assert.equal(singleRes.status, 200);
+  assert.equal(singleRes.body.id, firstId);
+  assert.ok(Array.isArray(singleRes.body.data.stripTemplates));
+
+  const allRes = await callGet('/api/map-pools/patterns-all');
+  assert.equal(allRes.status, 200);
+  assert.equal(allRes.body.digest, listRes.body.digest);
+  assert.equal(allRes.body.files.length, listRes.body.patterns.length);
+
+  const merged = mergePatternLibraryFiles(allRes.body.files);
+  const expectedTotal = listRes.body.patterns.reduce((sum, p) => sum + p.templateCount, 0);
+  assert.equal(merged.stripTemplates.length, expectedTotal);
+  assert.equal(new Set(merged.stripTemplates.map((t) => t.id)).size, expectedTotal, '合并后所有模板 ID 必须唯一');
+  assert.deepEqual(validateTemplateFamilies(merged.stripTemplates), [], '合并后父子模板家族结构必须完整有效');
+  assert.ok(merged.templateGroups.length >= allRes.body.files.length);
 });

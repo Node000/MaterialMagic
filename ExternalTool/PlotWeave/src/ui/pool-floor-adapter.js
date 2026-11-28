@@ -11,8 +11,8 @@ import { floorSharedWalls } from '../core/floor-contacts.js';
 import { boundsOfCells, coordKey } from '../core/polyomino.js';
 import { cellTypeMap, computeTemplateMetrics } from '../core/strip-templates.js';
 
-const SLOT_LABELS = ['A', 'B', 'C'];
-const SLOT_FALLBACK_COLORS = ['#5d9cec', '#e89c52', '#69b984', '#b187e6', '#4cc6c0', '#e0768b'];
+const slotLabelFor = (idx) => (idx < 26 ? String.fromCharCode(65 + idx) : `R${idx + 1}`);
+const SLOT_FALLBACK_COLORS = ['#a78bfa', '#7fb685', '#f0b35a', '#3b8c52', '#d97724', '#7c3aed', '#6aa9c9'];
 
 function presetForRegion(regionTypeId) {
   return DUNGEON_REGION_PRESETS.find((r) => r.id === regionTypeId) || null;
@@ -20,29 +20,29 @@ function presetForRegion(regionTypeId) {
 
 export function regionPaletteForEntry(entry) {
   const used = new Set();
-  const slots = entry?.regions || [];
-  return SLOT_LABELS.map((slotLabel, idx) => {
-    const cfg = slots[idx] || { regionTypeId: 'city', stripMin: 5, stripMax: 6, maxNoLoop: 1 };
-    const preset = presetForRegion(cfg.regionTypeId);
+  const slots = Array.isArray(entry?.regions) && entry.regions.length ? entry.regions : [{ regionTypeId: 'city_1', stripMin: 5, stripMax: 6, maxNoLoop: 1 }];
+  return slots.map((cfg, idx) => {
+    const slotLabel = slotLabelFor(idx);
+    const preset = presetForRegion(cfg?.regionTypeId);
     let color = preset?.color || SLOT_FALLBACK_COLORS[idx % SLOT_FALLBACK_COLORS.length];
     if (used.has(color)) {
       color = SLOT_FALLBACK_COLORS.find((c) => !used.has(c)) || color;
     }
     used.add(color);
-    const baseName = preset?.name || cfg.regionTypeId || `区域 ${slotLabel}`;
-    const shortBase = preset?.shortName || cfg.regionTypeId || slotLabel;
+    const baseName = preset?.name || cfg?.regionTypeId || `区域 ${slotLabel}`;
+    const shortBase = preset?.shortName || cfg?.regionTypeId || slotLabel;
     return {
       id: `slot_${idx}`,
       slotIndex: idx,
       slotLabel,
-      regionTypeId: cfg.regionTypeId,
+      regionTypeId: cfg?.regionTypeId || 'city_1',
       name: `${slotLabel} · ${baseName}`,
       shortName: `${slotLabel}·${shortBase}`,
       color,
       role: idx === 0 ? 'start' : 'wing',
-      stripMin: cfg.stripMin,
-      stripMax: cfg.stripMax,
-      maxNoLoop: cfg.maxNoLoop,
+      stripMin: cfg?.stripMin ?? 5,
+      stripMax: cfg?.stripMax ?? 6,
+      maxNoLoop: cfg?.maxNoLoop ?? 1,
     };
   });
 }
@@ -107,6 +107,7 @@ function inferTriangleAssignment(stripIds, adj, spawnStripId, entryRegions) {
 
 export function adaptPoolPreviewToFloorMap({
   floor,
+  floorMap = null,
   metrics = {},
   layout = null,
   entry,
@@ -114,6 +115,12 @@ export function adaptPoolPreviewToFloorMap({
   cellTypes = DEFAULT_CELL_TYPES,
   stripTemplates = [],
 }) {
+  if (floorMap && Array.isArray(floorMap.strips) && floorMap.strips.length > 0) {
+    if (floor && floorMap.stats && !floorMap.stats.sharedWalls) {
+      floorMap.stats.sharedWalls = floorSharedWalls(floor);
+    }
+    return floorMap;
+  }
   const regions = regionPaletteForEntry(entry);
   const tMap = cellTypeMap(cellTypes);
   const tplById = new Map((stripTemplates || []).map((t) => [t.id, t]));

@@ -39,7 +39,7 @@ internal static partial class SecondFloorPatternGenerator
         public readonly HashSet<Vector2Int> Halo;
         public readonly List<TrianglePort> Ports = new List<TrianglePort>();
 
-        public TriangleRegion(Region region, Random random)
+        public TriangleRegion(Region region, Random random, int maxPorts = TrianglePortsPerRegion)
         {
             foreach (var strip in region.Strips)
                 Occupied.UnionWith(strip.Positions);
@@ -64,8 +64,8 @@ internal static partial class SecondFloorPatternGenerator
             }
 
             TriangleShuffle(Ports, random);
-            if (Ports.Count > TrianglePortsPerRegion)
-                Ports.RemoveRange(TrianglePortsPerRegion, Ports.Count - TrianglePortsPerRegion);
+            if (Ports.Count > maxPorts)
+                Ports.RemoveRange(maxPorts, Ports.Count - maxPorts);
         }
     }
 
@@ -492,5 +492,658 @@ internal static partial class SecondFloorPatternGenerator
             items[i] = items[j];
             items[j] = value;
         }
+    }
+
+    private const int GraphPortsPerRegion = 96;
+    private const int K32ChainRetries = 9;
+
+    /// <summary>General region-graph assembler supporting 1-region, 3-region triangle, 5-region K3,2, and custom bridged topologies.</summary>
+    private static bool TryAssembleGraph(Region[] regions, IReadOnlyList<(int From, int To)> regionLinks, Template[] bridges,
+        Dictionary<string, int> counts, Random random, Random versionRandom, out List<Strip> strips, out List<Join> joins)
+    {
+        int n = regions.Length;
+        if (n == 1)
+        {
+            strips = new List<Strip>(regions[0].Strips);
+            joins = new List<Join>(regions[0].Joins);
+            return true;
+        }
+        if (n == 3 && regionLinks.Count == 3)
+        {
+            return TryAssemble(regions, bridges, counts, random, versionRandom, out strips, out joins);
+        }
+
+        strips = null;
+        joins = null;
+
+        var localRegions = new TriangleRegion[n];
+        for (int i = 0; i < n; i++) localRegions[i] = new TriangleRegion(regions[i], random, GraphPortsPerRegion);
+
+        var adj = new HashSet<int>[n];
+        for (int i = 0; i < n; i++) adj[i] = new HashSet<int>();
+        foreach (var (u, v) in regionLinks)
+        {
+            adj[u].Add(v);
+            adj[v].Add(u);
+        }
+
+        // Detect K3,2 (5 regions, 6 edges: 2 cores of degree 3 + 3 leaves of degree 2 all connected to both cores)
+        if (TryDetectK32(n, regionLinks, adj, out int core0, out int core1, out var leaves))
+        {
+            return TryAssembleK32(regions, localRegions, core0, core1, leaves, bridges, counts, random, versionRandom, out strips, out joins);
+        }
+
+        var seq = new List<int> { 0 };
+        var used = new HashSet<int> { 0 };
+        while (seq.Count < n)
+        {
+            int best = -1, bestDeg = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (used.Contains(i)) continue;
+                int d = 0;
+                foreach (int nbr in adj[i]) if (used.Contains(nbr)) d++;
+                if (d > bestDeg) { bestDeg = d; best = i; }
+            }
+            seq.Add(best);
+            used.Add(best);
+        }
+        int[] order = seq.ToArray();
+
+        var offsets = new Vector2Int?[n];
+        var placedBridges = new List<TriangleLanding>();
+        var usedCounts = new Dictionary<string, int>(counts);
+
+        offsets[order[0]] = Vector2Int.zero;
+
+        HashSet<Vector2Int> BuildOccAll()
+        {
+            var occ = new HashSet<Vector2Int>();
+            for (int i = 0; i < n; i++)
+                if (offsets[i].HasValue)
+                    foreach (var p in localRegions[i].Occupied) occ.Add(p + offsets[i].Value);
+            foreach (var br in placedBridges)
+                foreach (var p in br.Bridge.Occupied) occ.Add(p);
+            return occ;
+        }
+
+        HashSet<Vector2Int> BuildHalo(int skipRegion = -1)
+        {
+            var halo = new HashSet<Vector2Int>();
+            for (int i = 0; i < n; i++)
+                if (i != skipRegion && offsets[i].HasValue)
+                    foreach (var p in localRegions[i].Halo) halo.Add(p + offsets[i].Value);
+            foreach (var br in placedBridges)
+                foreach (var p in br.Bridge.Halo) halo.Add(p);
+            return halo;
+        }
+
+        for (int step = 1; step < n; step++)
+        {
+            int cur = order[step];
+            var placedNeighbors = new List<int>();
+            foreach (int nbr in adj[cur])
+                if (offsets[nbr].HasValue) placedNeighbors.Add(nbr);
+
+            var occAll = BuildOccAll();
+            var haloAll = BuildHalo();
+
+            if (placedNeighbors.Count == 0)
+            {
+                int maxX = int.MinValue;
+                foreach (var p in occAll) if (p.x > maxX) maxX = p.x;
+                offsets[cur] = new Vector2Int(maxX + 6, 0);
+                continue;
+            }
+
+            if (placedNeighbors.Count == 1)
+            {
+                int u = placedNeighbors[0];
+                var allOpts = TriangleBridgeOptions(bridges, usedCounts);
+                var opts = TriangleOptionsForPair(allOpts, regions[u].TypeId, regions[cur].TypeId);
+                if (opts.Count == 0) return false;
+                var haloExceptU = BuildHalo(u);
+                var bList = TriangleBridgeCandidates(localRegions[u], offsets[u].Value, opts, haloExceptU, Vector2Int.zero, null, random, true);
+                bool placed = false;
+                foreach (var br in bList)
+                {
+                    foreach (var exit in br.Exits)
+                    {
+                        var needDir = -exit.Direction;
+                        foreach (var port in localRegions[cur].Ports)
+                        {
+                            if (port.Direction != needDir) continue;
+                            var offset = exit.Outside - port.Cell;
+                            bool fits = true;
+                            foreach (var c in localRegions[cur].Occupied)
+                            {
+                                var wp = c + offset;
+                                if (occAll.Contains(wp) || haloAll.Contains(wp) || br.Occupied.Contains(wp)) { fits = false; break; }
+                            }
+                            if (!fits) continue;
+                            offsets[cur] = offset;
+                            placedBridges.Add(new TriangleLanding(br, exit, port.Move(offset)));
+                            RecordUse(usedCounts, br.Option.Template);
+                            placed = true;
+                            break;
+                        }
+                        if (placed) break;
+                    }
+                    if (placed) break;
+                }
+                if (!placed) return false;
+            }
+            else
+            {
+                int u = placedNeighbors[0];
+                int v = placedNeighbors[1];
+                var allOpts = TriangleBridgeOptions(bridges, usedCounts);
+                var optsU = TriangleOptionsForPair(allOpts, regions[u].TypeId, regions[cur].TypeId);
+                var optsV = TriangleOptionsForPair(allOpts, regions[v].TypeId, regions[cur].TypeId);
+                if (optsU.Count == 0 || optsV.Count == 0) return false;
+                var haloExceptU = BuildHalo(u);
+                var haloExceptV = BuildHalo(v);
+                var candU = TriangleBridgeCandidates(localRegions[u], offsets[u].Value, optsU, haloExceptU, Vector2Int.zero, null, random, true);
+                var candV = TriangleBridgeCandidates(localRegions[v], offsets[v].Value, optsV, haloExceptV, Vector2Int.zero, null, random, true);
+                var pairLookup = TrianglePortPairs(localRegions[cur].Ports);
+                bool closed = false;
+                int probes = 0;
+
+                foreach (var bU in candU)
+                {
+                    foreach (var bV in candV)
+                    {
+                        if (!TriangleHasCapacity(bU.Option.Template,
+                            bU.Option.Template.FamilyId == bV.Option.Template.FamilyId ? 2 : 1, usedCounts)) continue;
+                        bool touch = false;
+                        foreach (var p in bV.Occupied) if (bU.Halo.Contains(p)) { touch = true; break; }
+                        if (touch) continue;
+
+                        foreach (var exitU in bU.Exits)
+                        {
+                            if (occAll.Contains(exitU.Outside) || haloAll.Contains(exitU.Outside)) continue;
+                            foreach (var exitV in bV.Exits)
+                            {
+                                if (++probes > TriangleClosingProbes) break;
+                                if (occAll.Contains(exitV.Outside) || haloAll.Contains(exitV.Outside)) continue;
+                                var key = (exitV.Outside - exitU.Outside, -exitU.Direction, -exitV.Direction);
+                                if (!pairLookup.TryGetValue(key, out var matches)) continue;
+                                foreach (var (portU, portV) in matches)
+                                {
+                                    var offset = exitU.Outside - portU.Cell;
+                                    bool fits = true;
+                                    foreach (var c in localRegions[cur].Occupied)
+                                    {
+                                        var wp = c + offset;
+                                        if (occAll.Contains(wp) || haloAll.Contains(wp) ||
+                                            bU.Occupied.Contains(wp) || bV.Occupied.Contains(wp)) { fits = false; break; }
+                                    }
+                                    if (!fits) continue;
+                                    offsets[cur] = offset;
+                                    placedBridges.Add(new TriangleLanding(bU, exitU, portU.Move(offset)));
+                                    placedBridges.Add(new TriangleLanding(bV, exitV, portV.Move(offset)));
+                                    RecordUse(usedCounts, bU.Option.Template);
+                                    RecordUse(usedCounts, bV.Option.Template);
+                                    closed = true;
+                                    break;
+                                }
+                                if (closed) break;
+                            }
+                            if (closed || probes > TriangleClosingProbes) break;
+                        }
+                        if (closed || probes > TriangleClosingProbes) break;
+                    }
+                    if (closed || probes > TriangleClosingProbes) break;
+                }
+                if (!closed) return false;
+            }
+        }
+
+        strips = new List<Strip>();
+        joins = new List<Join>();
+        for (int i = 0; i < n; i++)
+            TriangleAppendRegion(regions[i], offsets[i].Value, strips, joins);
+        foreach (var br in placedBridges)
+            TriangleAppendBridge(br, strips, joins, versionRandom);
+        return true;
+    }
+
+    private static bool TryDetectK32(int n, IReadOnlyList<(int From, int To)> regionLinks, HashSet<int>[] adj,
+        out int core0, out int core1, out int[] leaves)
+    {
+        core0 = core1 = -1;
+        leaves = null;
+        if (n != 5 || regionLinks.Count != 6) return false;
+        var coreList = new List<int>(2);
+        var leafList = new List<int>(3);
+        for (int i = 0; i < n; i++)
+        {
+            if (adj[i].Count == 3) coreList.Add(i);
+            else if (adj[i].Count == 2) leafList.Add(i);
+            else return false;
+        }
+        if (coreList.Count != 2 || leafList.Count != 3) return false;
+        foreach (int leaf in leafList)
+        {
+            if (!adj[leaf].Contains(coreList[0]) || !adj[leaf].Contains(coreList[1]))
+                return false;
+        }
+        core0 = coreList[0];
+        core1 = coreList[1];
+        leaves = leafList.ToArray();
+        return true;
+    }
+
+    private static int RegionSpan(TriangleRegion region)
+    {
+        int minX = int.MaxValue, maxX = int.MinValue, minY = int.MaxValue, maxY = int.MinValue;
+        foreach (var cell in region.Occupied)
+        {
+            if (cell.x < minX) minX = cell.x;
+            if (cell.x > maxX) maxX = cell.x;
+            if (cell.y < minY) minY = cell.y;
+            if (cell.y > maxY) maxY = cell.y;
+        }
+        return (maxX - minX + 1) + (maxY - minY + 1);
+    }
+
+    private static Vector2 RegionCentroid(TriangleRegion region, Vector2Int offset)
+    {
+        if (region.Occupied.Count == 0) return offset;
+        double sx = 0d, sy = 0d;
+        foreach (var cell in region.Occupied)
+        {
+            sx += cell.x + offset.x;
+            sy += cell.y + offset.y;
+        }
+        return new Vector2((float)(sx / region.Occupied.Count), (float)(sy / region.Occupied.Count));
+    }
+
+    private static bool TryAssembleK32(Region[] regions, TriangleRegion[] localRegions, int core0, int core1, int[] leaves,
+        Template[] bridges, Dictionary<string, int> counts, Random random, Random versionRandom,
+        out List<Strip> strips, out List<Join> joins)
+    {
+        strips = null;
+        joins = null;
+
+        // Place the most compact leaf on the central axis first so core0 and core1 stay close enough
+        // for the larger leaves to close cleanly on opposite sides.
+        var baseLeaves = (int[])leaves.Clone();
+        System.Array.Sort(baseLeaves, (a, b) => RegionSpan(localRegions[a]).CompareTo(RegionSpan(localRegions[b])));
+
+        var pairLookups = new Dictionary<(Vector2Int, Vector2Int, Vector2Int), List<(TrianglePort, TrianglePort)>>[regions.Length];
+        foreach (int leaf in baseLeaves)
+            pairLookups[leaf] = TrianglePortPairs(localRegions[leaf].Ports);
+
+        var prefDirs = new Vector2Int?[] { Vector2Int.right, Vector2Int.up, null };
+
+        for (int chainTry = 0; chainTry < K32ChainRetries; chainTry++)
+        {
+            int rotShift = chainTry < 6 ? 0 : (chainTry - 5) % 3;
+            int leaf0 = baseLeaves[rotShift];
+            int leaf1 = baseLeaves[(rotShift + 1) % 3];
+            int leaf2 = baseLeaves[(rotShift + 2) % 3];
+            var prefDir = prefDirs[chainTry % prefDirs.Length];
+
+            var offsets = new Vector2Int?[regions.Length];
+            var placedBridges = new List<TriangleLanding>(6);
+            var usedCounts = new Dictionary<string, int>(counts);
+            offsets[core0] = Vector2Int.zero;
+
+            var occAll = new HashSet<Vector2Int>(localRegions[core0].Occupied);
+            var haloAll = new HashSet<Vector2Int>(localRegions[core0].Halo);
+
+            // Step 1: core0 --(b0)--> leaf0
+            if (!TryAttachSingleK32(regions, localRegions, core0, leaf0, offsets[core0].Value, null, occAll, haloAll,
+                bridges, usedCounts, prefDir, random, out var leaf0Offset, out var landing0))
+                continue;
+
+            offsets[leaf0] = leaf0Offset;
+            placedBridges.Add(landing0);
+            RecordUse(usedCounts, landing0.Bridge.Option.Template);
+
+            var haloExceptLeaf0 = new HashSet<Vector2Int>(haloAll);
+            haloExceptLeaf0.UnionWith(landing0.Bridge.Halo);
+            occAll.UnionWith(landing0.Bridge.Occupied);
+            foreach (var p in localRegions[leaf0].Occupied) occAll.Add(p + leaf0Offset);
+            haloAll = new HashSet<Vector2Int>(haloExceptLeaf0);
+            foreach (var p in localRegions[leaf0].Halo) haloAll.Add(p + leaf0Offset);
+
+            // Step 2: leaf0 --(b1)--> core1
+            if (!TryAttachSingleK32(regions, localRegions, leaf0, core1, leaf0Offset, haloExceptLeaf0, occAll, haloAll,
+                bridges, usedCounts, prefDir, random, out var core1Offset, out var landing1))
+                continue;
+
+            offsets[core1] = core1Offset;
+            placedBridges.Add(landing1);
+            RecordUse(usedCounts, landing1.Bridge.Option.Template);
+
+            HashSet<Vector2Int> BuildOcc()
+            {
+                var set = new HashSet<Vector2Int>();
+                for (int i = 0; i < regions.Length; i++)
+                    if (offsets[i].HasValue)
+                        foreach (var p in localRegions[i].Occupied) set.Add(p + offsets[i].Value);
+                foreach (var br in placedBridges)
+                    set.UnionWith(br.Bridge.Occupied);
+                return set;
+            }
+
+            HashSet<Vector2Int> BuildHalo(int skipRegion = -1)
+            {
+                var set = new HashSet<Vector2Int>();
+                for (int i = 0; i < regions.Length; i++)
+                    if (i != skipRegion && offsets[i].HasValue)
+                        foreach (var p in localRegions[i].Halo) set.Add(p + offsets[i].Value);
+                foreach (var br in placedBridges)
+                    set.UnionWith(br.Bridge.Halo);
+                return set;
+            }
+
+            // Step 3: dual-bridge close leaf1 on +side (fallback to unconstrained side)
+            bool closedLeaf1 = TryCloseDualK32WithFallback(regions, localRegions, core0, core1, leaf1,
+                offsets[core0].Value, core1Offset, pairLookups[leaf1], BuildOcc(), BuildHalo(core0), BuildHalo(core1), BuildHalo(),
+                bridges, usedCounts, +1, random, out var leaf1Offset, out var landing1U, out var landing1V);
+            if (!closedLeaf1) continue;
+
+            offsets[leaf1] = leaf1Offset;
+            placedBridges.Add(landing1U);
+            placedBridges.Add(landing1V);
+            RecordUse(usedCounts, landing1U.Bridge.Option.Template);
+            RecordUse(usedCounts, landing1V.Bridge.Option.Template);
+
+            // Step 4: dual-bridge close leaf2 on -side (fallback to unconstrained side)
+            bool closedLeaf2 = TryCloseDualK32WithFallback(regions, localRegions, core0, core1, leaf2,
+                offsets[core0].Value, core1Offset, pairLookups[leaf2], BuildOcc(), BuildHalo(core0), BuildHalo(core1), BuildHalo(),
+                bridges, usedCounts, -1, random, out var leaf2Offset, out var landing2U, out var landing2V);
+            if (!closedLeaf2) continue;
+
+            offsets[leaf2] = leaf2Offset;
+            placedBridges.Add(landing2U);
+            placedBridges.Add(landing2V);
+
+            strips = new List<Strip>();
+            joins = new List<Join>();
+            for (int i = 0; i < regions.Length; i++)
+                TriangleAppendRegion(regions[i], offsets[i].Value, strips, joins);
+            foreach (var br in placedBridges)
+                TriangleAppendBridge(br, strips, joins, versionRandom);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryAttachSingleK32(Region[] regions, TriangleRegion[] localRegions, int hostIdx, int targetIdx,
+        Vector2Int hostOffset, HashSet<Vector2Int> forbiddenHaloForBridge, HashSet<Vector2Int> occAll, HashSet<Vector2Int> haloAll,
+        Template[] bridges, Dictionary<string, int> usedCounts, Vector2Int? prefDir, Random random,
+        out Vector2Int targetOffset, out TriangleLanding landing)
+    {
+        targetOffset = default;
+        landing = default;
+        var allOpts = TriangleBridgeOptions(bridges, usedCounts);
+        var opts = TriangleOptionsForPair(allOpts, regions[hostIdx].TypeId, regions[targetIdx].TypeId);
+        if (opts.Count == 0) return false;
+
+        var orderedPorts = new List<TrianglePort>(localRegions[hostIdx].Ports);
+        TriangleShuffle(orderedPorts, random);
+        if (prefDir.HasValue)
+        {
+            var d = prefDir.Value;
+            orderedPorts.Sort((a, b) =>
+            {
+                int da = a.Direction.x * d.x + a.Direction.y * d.y;
+                int db = b.Direction.x * d.x + b.Direction.y * d.y;
+                return db.CompareTo(da);
+            });
+        }
+
+        var bList = TriangleBridgeCandidatesForPorts(localRegions[hostIdx], hostOffset, orderedPorts, opts,
+            forbiddenHaloForBridge, Vector2Int.zero, null, random, true, 32, 36);
+        foreach (var br in bList)
+        {
+            foreach (var exit in br.Exits)
+            {
+                var needDir = -exit.Direction;
+                foreach (var port in localRegions[targetIdx].Ports)
+                {
+                    if (port.Direction != needDir) continue;
+                    var offset = exit.Outside - port.Cell;
+                    bool fits = true;
+                    foreach (var c in localRegions[targetIdx].Occupied)
+                    {
+                        var wp = c + offset;
+                        if (occAll.Contains(wp) || haloAll.Contains(wp) || br.Occupied.Contains(wp))
+                        {
+                            fits = false;
+                            break;
+                        }
+                    }
+                    if (!fits) continue;
+                    targetOffset = offset;
+                    landing = new TriangleLanding(br, exit, port.Move(offset));
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static bool TryCloseDualK32WithFallback(Region[] regions, TriangleRegion[] localRegions, int u, int v, int leaf,
+        Vector2Int offsetU, Vector2Int offsetV,
+        Dictionary<(Vector2Int, Vector2Int, Vector2Int), List<(TrianglePort, TrianglePort)>> pairLookup,
+        HashSet<Vector2Int> occAll, HashSet<Vector2Int> haloExceptU, HashSet<Vector2Int> haloExceptV, HashSet<Vector2Int> haloAll,
+        Template[] bridges, Dictionary<string, int> usedCounts, int sideSign, Random random,
+        out Vector2Int leafOffset, out TriangleLanding landingU, out TriangleLanding landingV)
+    {
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            int curSide = attempt == 0 ? sideSign : 0;
+            if (TryCloseDualK32(regions, localRegions, u, v, leaf, offsetU, offsetV, pairLookup,
+                occAll, haloExceptU, haloExceptV, haloAll, bridges, usedCounts, curSide, random,
+                out leafOffset, out landingU, out landingV))
+                return true;
+        }
+        leafOffset = default;
+        landingU = landingV = default;
+        return false;
+    }
+
+    private static bool TryCloseDualK32(Region[] regions, TriangleRegion[] localRegions, int u, int v, int leaf,
+        Vector2Int offsetU, Vector2Int offsetV,
+        Dictionary<(Vector2Int, Vector2Int, Vector2Int), List<(TrianglePort, TrianglePort)>> pairLookup,
+        HashSet<Vector2Int> occAll, HashSet<Vector2Int> haloExceptU, HashSet<Vector2Int> haloExceptV, HashSet<Vector2Int> haloAll,
+        Template[] bridges, Dictionary<string, int> usedCounts, int sideSign, Random random,
+        out Vector2Int leafOffset, out TriangleLanding landingU, out TriangleLanding landingV)
+    {
+        leafOffset = default;
+        landingU = landingV = default;
+
+        var allOpts = TriangleBridgeOptions(bridges, usedCounts);
+        var optsU = TriangleOptionsForPair(allOpts, regions[u].TypeId, regions[leaf].TypeId);
+        var optsV = TriangleOptionsForPair(allOpts, regions[v].TypeId, regions[leaf].TypeId);
+        if (optsU.Count == 0 || optsV.Count == 0) return false;
+
+        var centerU = RegionCentroid(localRegions[u], offsetU);
+        var centerV = RegionCentroid(localRegions[v], offsetV);
+        float axisDx = centerV.x - centerU.x;
+        float axisDy = centerV.y - centerU.y;
+        float CrossScore(float px, float py) => (px - centerU.x) * axisDy - (py - centerU.y) * axisDx;
+
+        List<TrianglePort> SortPorts(TriangleRegion reg, Vector2Int regOffset, Vector2 targetCenter, HashSet<Vector2Int> haloExcept)
+        {
+            var open = new List<TrianglePort>();
+            foreach (var p in reg.Ports)
+            {
+                var wp = p.Move(regOffset).Outside;
+                if (!occAll.Contains(wp) && !haloExcept.Contains(wp))
+                    open.Add(p);
+            }
+            if (sideSign != 0)
+            {
+                var bySide = new List<TrianglePort>();
+                foreach (var p in open)
+                {
+                    var wp = p.Move(regOffset).Outside;
+                    if (sideSign * CrossScore(wp.x, wp.y) >= -2f)
+                        bySide.Add(p);
+                }
+                if (bySide.Count >= 6) open = bySide;
+            }
+            open.Sort((a, b) =>
+            {
+                var wa = a.Move(regOffset).Outside;
+                var wb = b.Move(regOffset).Outside;
+                float da = Vector2.SqrMagnitude(new Vector2(wa.x - targetCenter.x, wa.y - targetCenter.y));
+                float db = Vector2.SqrMagnitude(new Vector2(wb.x - targetCenter.x, wb.y - targetCenter.y));
+                return da.CompareTo(db);
+            });
+            return open;
+        }
+
+        var portsU = SortPorts(localRegions[u], offsetU, centerV, haloExceptU);
+        var portsV = SortPorts(localRegions[v], offsetV, centerU, haloExceptV);
+        var candU = TriangleBridgeCandidatesForPorts(localRegions[u], offsetU, portsU, optsU, haloExceptU, Vector2Int.zero, null, random, true, 32, 36);
+        var candV = TriangleBridgeCandidatesForPorts(localRegions[v], offsetV, portsV, optsV, haloExceptV, Vector2Int.zero, null, random, true, 32, 36);
+        if (candU.Count == 0 || candV.Count == 0) return false;
+
+        bool found = false;
+        double bestScore = double.NegativeInfinity;
+        int probes = 0;
+
+        foreach (var bU in candU)
+        {
+            foreach (var bV in candV)
+            {
+                if (!TriangleHasCapacity(bU.Option.Template,
+                    bU.Option.Template.FamilyId == bV.Option.Template.FamilyId ? 2 : 1, usedCounts)) continue;
+                bool touch = false;
+                foreach (var p in bV.Occupied) if (bU.Halo.Contains(p)) { touch = true; break; }
+                if (touch) continue;
+
+                foreach (var exitU in bU.Exits)
+                {
+                    if (occAll.Contains(exitU.Outside) || haloAll.Contains(exitU.Outside) || bV.Occupied.Contains(exitU.Outside)) continue;
+                    foreach (var exitV in bV.Exits)
+                    {
+                        if (++probes > TriangleClosingProbes) break;
+                        if (occAll.Contains(exitV.Outside) || haloAll.Contains(exitV.Outside) || bU.Occupied.Contains(exitV.Outside)) continue;
+                        var key = (exitV.Outside - exitU.Outside, -exitU.Direction, -exitV.Direction);
+                        if (!pairLookup.TryGetValue(key, out var matches)) continue;
+                        foreach (var (portU, portV) in matches)
+                        {
+                            var offset = exitU.Outside - portU.Cell;
+                            bool fits = true;
+                            foreach (var c in localRegions[leaf].Occupied)
+                            {
+                                var wp = c + offset;
+                                if (occAll.Contains(wp) || haloAll.Contains(wp) ||
+                                    bU.Occupied.Contains(wp) || bV.Occupied.Contains(wp))
+                                {
+                                    fits = false;
+                                    break;
+                                }
+                            }
+                            if (!fits) continue;
+
+                            var cNew = RegionCentroid(localRegions[leaf], offset);
+                            double sideBonus = sideSign != 0 ? System.Math.Sign(CrossScore(cNew.x, cNew.y)) * sideSign * 40d : 0d;
+                            double distSpread = System.Math.Abs(
+                                Vector2.Distance(cNew, centerU) - Vector2.Distance(cNew, centerV));
+                            double score = 100d + sideBonus - distSpread * 2d;
+                            if (!found || score > bestScore)
+                            {
+                                found = true;
+                                bestScore = score;
+                                leafOffset = offset;
+                                landingU = new TriangleLanding(bU, exitU, portU.Move(offset));
+                                landingV = new TriangleLanding(bV, exitV, portV.Move(offset));
+                            }
+                        }
+                    }
+                    if (probes > TriangleClosingProbes || (found && bestScore > 110d)) break;
+                }
+                if (probes > TriangleClosingProbes || (found && bestScore > 110d)) break;
+            }
+            if (probes > TriangleClosingProbes || (found && bestScore > 110d)) break;
+        }
+
+        return found;
+    }
+
+    private static List<TriangleBridge> TriangleBridgeCandidatesForPorts(TriangleRegion host, Vector2Int hostOffset,
+        List<TrianglePort> ports, List<TriangleBridgeOption> options, HashSet<Vector2Int> thirdRegionHalo,
+        Vector2Int thirdRegionOffset, HashSet<Vector2Int> otherBridgeHalo, Random random, bool weightedFamilies,
+        int maxPortsToSearch, int maxBridgePlacements)
+    {
+        var result = new List<TriangleBridge>();
+        var optionOrder = new List<TriangleBridgeOption>(options);
+        var byRoot = new Dictionary<Template, List<TriangleBridgeOption>>();
+        var roots = new List<Template>();
+        if (weightedFamilies)
+            foreach (var option in options)
+            {
+                if (!byRoot.TryGetValue(option.Template, out var familyOptions))
+                {
+                    byRoot.Add(option.Template, familyOptions = new List<TriangleBridgeOption>());
+                    roots.Add(option.Template);
+                }
+                familyOptions.Add(option);
+            }
+        for (int p = 0; p < ports.Count && p < maxPortsToSearch; p++)
+        {
+            var port = ports[p].Move(hostOffset);
+            if (TriangleBridgeBlocked(port.Outside, host, hostOffset, thirdRegionHalo, thirdRegionOffset, otherBridgeHalo))
+                continue;
+
+            if (weightedFamilies)
+            {
+                optionOrder.Clear();
+                var rootOrder = new List<Template>(WeightedOrder(roots, random));
+                foreach (var root in rootOrder)
+                    TriangleShuffle(byRoot[root], random);
+                for (int rotationOrAnchor = 0; optionOrder.Count < options.Count; rotationOrAnchor++)
+                    foreach (var root in rootOrder)
+                        if (rotationOrAnchor < byRoot[root].Count)
+                            optionOrder.Add(byRoot[root][rotationOrAnchor]);
+            }
+            else TriangleShuffle(optionOrder, random);
+
+            int placedForPort = 0;
+            for (int i = 0; i < optionOrder.Count && i < TriangleOptionProbesPerPort; i++)
+            {
+                var option = optionOrder[i];
+                var origin = port.Outside - option.Anchor;
+                bool fits = true;
+                foreach (var cell in option.Variant.Cells)
+                {
+                    if (!TriangleBridgeBlocked(origin + cell.Position, host, hostOffset,
+                        thirdRegionHalo, thirdRegionOffset, otherBridgeHalo))
+                        continue;
+                    fits = false;
+                    break;
+                }
+                if (!fits) continue;
+
+                var exits = new List<TrianglePort>();
+                foreach (var exit in option.Exits)
+                {
+                    var worldExit = exit.Move(origin);
+                    if (!host.Halo.Contains(worldExit.Outside - hostOffset) &&
+                        !TriangleBridgeBlocked(worldExit.Outside, host, hostOffset,
+                            thirdRegionHalo, thirdRegionOffset, otherBridgeHalo))
+                        exits.Add(worldExit);
+                }
+                if (exits.Count == 0) continue;
+
+                TriangleShuffle(exits, random);
+                result.Add(new TriangleBridge(option, port, origin, exits));
+                if (result.Count >= maxBridgePlacements)
+                    return result;
+                if (++placedForPort >= TriangleOptionsPerPort)
+                    break;
+            }
+        }
+        return result;
     }
 }

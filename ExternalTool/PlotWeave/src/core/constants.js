@@ -179,15 +179,47 @@ export const SHAPE_STYLES = Object.freeze([
 
 export const SHAPE_STYLE_IDS = Object.freeze(SHAPE_STYLES.map((s) => s.id));
 
-/** 四种内置地牢区域类型（城市、工厂、郊区、太空）。 */
+/** 内置地牢区域类型（不同阶视为独立区域类型：城市/郊区/工厂各含1阶与2阶，太空为3阶）。 */
 export const DUNGEON_REGION_PRESETS = Object.freeze([
-  Object.freeze({ id: 'city', name: '城市', shortName: '城市', color: '#d9a441', description: '街区、商铺与高架廊道' }),
-  Object.freeze({ id: 'factory', name: '工厂', shortName: '工厂', color: '#d97b6c', description: '流水线、重工车间与精英防线' }),
-  Object.freeze({ id: 'suburb', name: '郊区', shortName: '郊区', color: '#7fb685', description: '外围遗迹、事件频发与休整营地' }),
-  Object.freeze({ id: 'space', name: '太空', shortName: '太空', color: '#6aa9c9', description: '轨道舱段、气闸与深空高压区' }),
+  Object.freeze({ id: 'city_1', biome: 'city', tier: 1, name: '城市 1阶', shortName: '城1', color: '#a78bfa', description: '外城街区、商铺与高架廊道（1阶）' }),
+  Object.freeze({ id: 'city_2', biome: 'city', tier: 2, name: '城市 2阶', shortName: '城2', color: '#7c3aed', description: '核心城区、高压主干与高阶防线（2阶）' }),
+  Object.freeze({ id: 'suburb_1', biome: 'suburb', tier: 1, name: '郊区 1阶', shortName: '郊1', color: '#7fb685', description: '外围遗迹、事件频发与休整营地（1阶）' }),
+  Object.freeze({ id: 'suburb_2', biome: 'suburb', tier: 2, name: '郊区 2阶', shortName: '郊2', color: '#3b8c52', description: '深层荒野、异变营地与高危遗迹（2阶）' }),
+  Object.freeze({ id: 'factory_1', biome: 'factory', tier: 1, name: '工厂 1阶', shortName: '厂1', color: '#f0b35a', description: '外围产线、机修车间与轻型防线（1阶）' }),
+  Object.freeze({ id: 'factory_2', biome: 'factory', tier: 2, name: '工厂 2阶', shortName: '厂2', color: '#d97724', description: '重工核心、高危熔炉与精英防线（2阶）' }),
+  Object.freeze({ id: 'space_3', biome: 'space', tier: 3, name: '太空 3阶', shortName: '太3', color: '#6aa9c9', description: '轨道舱段、气闸与深空高压区（3阶）' }),
 ]);
 
 export const DUNGEON_REGION_IDS = Object.freeze(DUNGEON_REGION_PRESETS.map((r) => r.id));
+
+/** 旧版不带阶数的区域 ID 到默认阶数类型的兼容映射。 */
+export const LEGACY_REGION_TYPE_MAP = Object.freeze({
+  city: 'city_1',
+  suburb: 'suburb_1',
+  factory: 'factory_1',
+  space: 'space_3',
+  region_a: 'city_1',
+  region_b: 'factory_1',
+  region_c: 'suburb_1',
+});
+
+/** 提取区域类型的基础生态名（如 city_2 -> city），用于兼容旧版不带阶数的模板 regionIds。 */
+export function baseBiomeOfRegionType(regionTypeId) {
+  const id = String(regionTypeId || '').trim();
+  if (!id) return '';
+  const preset = DUNGEON_REGION_PRESETS.find((r) => r.id === id);
+  if (preset) return preset.biome;
+  return id.replace(/_\d+$/, '');
+}
+
+/** 提取区域类型的阶数（默认 1）。 */
+export function tierOfRegionType(regionTypeId) {
+  const id = String(regionTypeId || '').trim();
+  const preset = DUNGEON_REGION_PRESETS.find((r) => r.id === id);
+  if (preset) return preset.tier;
+  const m = id.match(/_(\d+)$/);
+  return m ? Math.max(1, Number(m[1]) || 1) : 1;
+}
 
 /** 全局默认格子类型配置（仅包含资源值与难度值两个数值属性）。 */
 export const DEFAULT_CELL_TYPES = Object.freeze([
@@ -282,6 +314,18 @@ export const DEFAULT_CELL_TYPES = Object.freeze([
     icon: '✚',
     color: '#89b8a5',
     resource: 15,
+    difficulty: 0,
+    supportsOffset: false,
+    defaultOffset: 0,
+    builtin: true,
+  }),
+  Object.freeze({
+    id: 'teleport',
+    name: '传送',
+    short: '传送',
+    icon: '⟰',
+    color: '#38bdf8',
+    resource: 0,
     difficulty: 0,
     supportsOffset: false,
     defaultOffset: 0,

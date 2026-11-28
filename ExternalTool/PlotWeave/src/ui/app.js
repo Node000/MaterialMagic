@@ -22,9 +22,10 @@ import { TemplateEditorView } from './template-editor.js';
 import { FloorEditorView } from './floor-editor.js';
 import { MapPoolsEditor } from './map-pools-editor.js';
 import { WorldView } from './world-view.js';
-import { parseWorldPools, serializeWorldPools } from '../core/world-pools.js';
+import { parseWorldPools, serializeWorldPools, worldEntryToFloorProfile } from '../core/world-pools.js';
 import { parseTemplateLibrary, serializeTemplateLibrary, validateStripTemplate } from '../core/strip-templates.js';
-import { recomputeFloorMetrics, recomputeFloorProgression } from '../core/floor-generator.js';
+import { generateFloorMap, recomputeFloorMetrics, recomputeFloorProgression } from '../core/floor-generator.js';
+import { floorSharedWalls } from '../core/floor-contacts.js';
 import {
   clear,
   downloadBlob,
@@ -334,6 +335,57 @@ function boot() {
     if (!response.ok) throw Object.assign(Error(data.error), { details: data.details });
     return data;
   }
+  async function generatePoolStandalone({ config, poolId, entryId, seed }) {
+    const pool = config?.pools?.find((p) => p.id === poolId);
+    const entry = pool?.entries?.find((e) => e.id === entryId);
+    if (!entry) throw Error(`找不到地图池条目：${poolId} / ${entryId}`);
+    let stripTemplates = store.dungeon.stripTemplates;
+    let cellTypes = store.dungeon.cellTypes;
+    if (entry.patternLibraryId) {
+      try {
+        const res = await fetch(`/api/map-pools/pattern?id=${encodeURIComponent(entry.patternLibraryId)}`, { cache: 'no-store' });
+        if (res.ok) {
+          const payload = await res.json();
+          if (Array.isArray(payload?.data?.stripTemplates) && payload.data.stripTemplates.length > 0) {
+            stripTemplates = payload.data.stripTemplates;
+            if (Array.isArray(payload.data.cellTypes) && payload.data.cellTypes.length > 0) {
+              cellTypes = payload.data.cellTypes;
+            }
+          }
+        }
+      } catch { /* 回退到编辑器当前模板库 */ }
+    }
+    const profile = worldEntryToFloorProfile(entry);
+    const attempts = profile.regions.length >= 4 ? 28 : 18;
+    const map = generateFloorMap({
+      profile,
+      stripTemplates,
+      cellTypes,
+      seed: String(seed),
+      attempts,
+    });
+    const floor = makeFloorFile(map);
+    const sharedWalls = floorSharedWalls(floor);
+    if (map.stats) map.stats.sharedWalls = sharedWalls;
+    const stripCounts = map.regions.map((r) => map.strips.filter((s) => s.role !== 'bridge' && s.regionId === r.id).length);
+    return {
+      floor,
+      floorMap: map,
+      metrics: {
+        resource: map.stats.totalResource,
+        difficulty: map.stats.totalDifficulty,
+        resourceWithinBudget: map.stats.resourceInRange,
+        difficultyWithinBudget: map.stats.difficultyInRange,
+        stripCounts,
+        sharedWallEdges: sharedWalls.edges.length,
+        longestSharedWallRun: sharedWalls.longest,
+      },
+      diagnostics: {
+        errors: map.errors.map((e) => e.message),
+        warnings: map.warnings.map((w) => w.message),
+      },
+    };
+  }
   const poolsEditor = new MapPoolsEditor(wsPools, {
     store,
     getPools: () => store.dungeon.mapPools,
@@ -352,8 +404,11 @@ function boot() {
       publishedRevision = revision;
       return config;
     },
-    preview: args => poolApi('preview', args),
-    explorePreview: (args, signal) => poolApi('explore', args, signal),
+    preview: args => generatePoolStandalone(args),
+    explorePreview: async (args) => {
+      const { floor } = await generatePoolStandalone(args);
+      return { floor };
+    },
     publish: async ({ config }) => {
       if (publishedRevision === undefined) throw Error('请先刷新已发布状态，再发布。');
       const result = await poolApi('publish', { config, revision: publishedRevision });

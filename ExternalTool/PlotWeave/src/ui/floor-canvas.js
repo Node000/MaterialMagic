@@ -380,7 +380,7 @@ export class FloorCanvas {
       h(
         'div',
         { class: 'hover-sub' },
-        `当前格：${def.icon} ${def.name} (${cell.x},${cell.y})${cell.isPortal ? ' [出入口]' : ''}${cell.enemyLevel != null ? ` · 敌人 Lv.${cell.enemyLevel}${cell.difficultyOffset ? ` (偏移 ${cell.difficultyOffset > 0 ? '+' : ''}${cell.difficultyOffset})` : ''}` : ''}`,
+        `当前格：${def.icon} ${def.name} (${cell.x},${cell.y})${cell.isPortal ? ' [出入口]' : ''}${cell.entryTag ? ` [入口:${cell.entryTag}]` : ''}${cell.teleport ? ` [单向传送→${cell.teleport.targetLevel}级]` : ''}${cell.enemyLevel != null ? ` · 敌人 Lv.${cell.enemyLevel}${cell.difficultyOffset ? ` (偏移 ${cell.difficultyOffset > 0 ? '+' : ''}${cell.difficultyOffset})` : ''}` : ''}`,
       ),
     ];
     if (Number.isFinite(strip.resource) || Number.isFinite(strip.difficulty)) {
@@ -765,7 +765,13 @@ export class FloorCanvas {
           ctx.fillText(def.icon, cx, showSub ? cy - scale * 0.17 : cy);
 
           if (showSub && !(ui.floorShowLevels && cell.enemyLevel != null)) {
-            const fullLabel = def.name || def.short || '';
+            let fullLabel = def.name || def.short || '';
+            if (cell.type === 'teleport' && cell.teleport?.targetLevel) {
+              fullLabel = `→${cell.teleport.targetLevel}级`;
+            } else if (cell.type === 'spawn' && cell.entryTag) {
+              const shortTag = cell.entryTag.replace(/^from_/, '').replace('city_', '城').replace('suburb_', '郊').replace('factory_', '厂').replace('space_', '太');
+              fullLabel = `入·${shortTag}`;
+            }
             const labelScale = fullLabel.length >= 3 ? 0.21 : 0.25;
             ctx.font = `700 ${clamp(Math.round(scale * labelScale), 8, 12)}px sans-serif`;
             ctx.fillText(fullLabel, cx, cy + scale * 0.25);

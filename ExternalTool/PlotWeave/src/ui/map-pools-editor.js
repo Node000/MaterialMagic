@@ -1,26 +1,25 @@
 import { DEFAULT_CELL_TYPES, DUNGEON_REGION_PRESETS, clamp } from '../core/constants.js';
 import { FloorExploration, EXPLORATION_RADIUS, explorationDirection } from '../core/floor-exploration.js';
 import { validateFloorFile } from '../core/floor-file.js';
-import { POOL_KIND, POOL_VERSION, RING_SPACING, validateMapPools } from '../core/map-pools.js';
+import { MAX_REGION_SLOTS, POOL_KIND, POOL_VERSION, RING_SPACING, defaultRegionLinksForCount, validateMapPools } from '../core/map-pools.js';
 import { cellTypeMap } from '../core/strip-templates.js';
 import { downloadBlob, h, icon, mount, slugify } from './dom.js';
 import { FloorCanvas } from './floor-canvas.js';
 import { toast } from './modals.js';
 import { adaptPoolPreviewToFloorMap, regionPaletteForEntry } from './pool-floor-adapter.js';
 
-const SLOTS = ['A', 'B', 'C'];
-const REGION_TYPES = ['city', 'factory', 'suburb', 'space'];
+const slotLabel = (index) => (index < 26 ? String.fromCharCode(65 + index) : `R${index + 1}`);
+const REGION_TYPES = [...DUNGEON_REGION_PRESETS.map((r) => r.id), 'city', 'factory', 'suburb', 'space'];
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const entryKey = (pool, entry) => JSON.stringify([pool.id, entry.id]);
-const effectiveEntry = ({ id, name, weight, patternLibraryId, regions, budget, progression, ringSpacing }) => ({
-  id,
-  name,
-  weight,
-  patternLibraryId,
-  regions,
-  budget,
-  progression,
-  ringSpacing,
+const effectiveEntry = ({
+  id, name, weight, patternLibraryId, regions, regionLinks, guarantees,
+  teleportsOut, entryPoints, budget, progression, ringSpacing, spawnRegionSlot,
+  minCycleLength, minLoopsPerRegion, extraLoopChance, looseness, allowCrossing, crossChance, localClustering,
+}) => ({
+  id, name, weight, patternLibraryId, regions, regionLinks, guarantees,
+  teleportsOut, entryPoints, budget, progression, ringSpacing, spawnRegionSlot,
+  minCycleLength, minLoopsPerRegion, extraLoopChance, looseness, allowCrossing, crossChance, localClustering,
 });
 const ringSpacingLabels = { legacy: '现有', balanced: '均衡', spacious: '舒展' };
 const previewKey = (pool, entry, seed) => JSON.stringify([pool.id, effectiveEntry(entry), seed]);
@@ -39,8 +38,8 @@ const supportsConfig = (config) =>
           entry &&
           entry.budget &&
           entry.progression &&
-          entry.regions?.length === 3 &&
           Array.isArray(entry.regions) &&
+          entry.regions.length >= 1 &&
           entry.regions.every(Boolean),
       ),
   );
@@ -592,6 +591,7 @@ export class MapPoolsEditor {
       if (!response.metrics || typeof response.metrics !== 'object') throw Error('预览结果缺少指标。');
       const map = adaptPoolPreviewToFloorMap({
         floor,
+        floorMap: response.floorMap || null,
         metrics: response.metrics,
         layout: response.layout || null,
         entry,
@@ -1231,15 +1231,37 @@ export class MapPoolsEditor {
         this.regionOptions,
       );
 
-      // 3. 三区域配置（与旧单层工具风格完全统一）
+      // 3. 可变区域配置（1 ~ 12 区）
       const slotPalettes = regionPaletteForEntry(entry);
       const regionsSection = h(
         'div',
         { class: 'section' },
-        h('div', { class: 'section-title' }, h('span', null, '三区域顺序（A → B → C）')),
-        h('div', { class: 'field-hint', style: { marginBottom: '8px' } }, 'A 为出生区；三槽位可复用相同区域类型 ID。'),
-        ...SLOTS.map((slot, index) => {
-          const pal = slotPalettes[index];
+        h(
+          'div',
+          { class: 'section-title' },
+          h('span', null, `区域配置 (${entry.regions.length} 区)`),
+          entry.regions.length < MAX_REGION_SLOTS
+            ? h(
+                'button',
+                {
+                  class: 'link-btn',
+                  type: 'button',
+                  disabled: Boolean(this.busy),
+                  onclick: () =>
+                    this.modify((_config, _pool, item) => {
+                      const nextPreset = DUNGEON_REGION_PRESETS[item.regions.length % DUNGEON_REGION_PRESETS.length];
+                      item.regions.push({ regionTypeId: nextPreset.id, stripMin: 4, stripMax: 6, maxNoLoop: 1 });
+                      item.regionLinks = defaultRegionLinksForCount(item.regions.length);
+                    }),
+                },
+                '+ 添加区域',
+              )
+            : null,
+        ),
+        h('div', { class: 'field-hint', style: { marginBottom: '8px' } }, '不同阶视为独立区域类型（如 city_1 / city_2）；可自由增删区域数量。'),
+        ...entry.regions.map((_, index) => {
+          const slot = slotLabel(index);
+          const pal = slotPalettes[index] || { color: '#6aa9c9' };
           return h(
             'div',
             { class: 'floor-region-card' },
@@ -1263,18 +1285,88 @@ export class MapPoolsEditor {
                   ),
               }),
               index === 0
-                ? h('span', { class: 'pill spawn' }, `${slot} · 出生区`)
+                ? h('span', { class: 'pill spawn' }, `${slot} · 出生`)
                 : h('span', { class: 'pill' }, `${slot} · 翼区`),
+              entry.regions.length > 1
+                ? h(
+                    'button',
+                    {
+                      class: 'tree-action',
+                      type: 'button',
+                      title: '移除此区域',
+                      disabled: Boolean(this.busy),
+                      onclick: () =>
+                        this.modify((_config, _pool, item) => {
+                          if (item.regions.length <= 1) return;
+                          item.regions.splice(index, 1);
+                          item.regionLinks = defaultRegionLinksForCount(item.regions.length);
+                        }),
+                    },
+                    icon('trash', 12),
+                  )
+                : null,
             ),
             h(
               'div',
               { class: 'form-row-3', style: { marginTop: '7px' } },
-              numeric('最少条带', ['regions', index, 'stripMin'], { min: 3, max: 20 }),
-              numeric('最多条带', ['regions', index, 'stripMax'], { min: 3, max: 20 }),
+              numeric('最少条带', ['regions', index, 'stripMin'], { min: 3, max: 24 }),
+              numeric('最多条带', ['regions', index, 'stripMax'], { min: 3, max: 24 }),
               numeric('最多非环', ['regions', index, 'maxNoLoop'], { max: 20 }, { title: '非环端点条带上限' }),
             ),
           );
         }),
+      );
+
+      // 3.5 拓扑结构、环路控制与保底
+      const topoSection = h(
+        'div',
+        { class: 'section' },
+        h('div', { class: 'section-title' }, h('span', null, '拓扑结构、环路与保底')),
+        h(
+          'div',
+          { class: 'form-row-3' },
+          numeric('最小环长度', ['minCycleLength'], { min: 3, max: 20, placeholder: '4' }),
+          numeric('最少环数', ['minLoopsPerRegion'], { min: 1, max: 6, placeholder: '1' }),
+          numeric('额外成环率', ['extraLoopChance'], { min: 0, max: 1, step: 0.05, placeholder: '0.4' }),
+        ),
+        h(
+          'div',
+          { class: 'form-row-2', style: { marginTop: '6px' } },
+          numeric('结构松散度', ['looseness'], { min: 0, max: 1, step: 0.05, placeholder: '0.55' }),
+          numeric('交叉倾向', ['crossChance'], { min: 0, max: 1, step: 0.05, placeholder: '0.25' }),
+        ),
+        h(
+          'div',
+          { class: 'form-row-2', style: { marginTop: '6px' } },
+          h(
+            'label',
+            { class: 'checkbox-row' },
+            h('input', {
+              type: 'checkbox',
+              checked: Boolean(entry.localClustering),
+              disabled: Boolean(this.busy),
+              onchange: (e) => this.modify((_c, _p, item) => { item.localClustering = e.target.checked; }, { rebuild: false }),
+            }),
+            h('span', null, '局部密集堆积'),
+          ),
+          h(
+            'label',
+            { class: 'checkbox-row' },
+            h('input', {
+              type: 'checkbox',
+              checked: entry.allowCrossing !== false,
+              disabled: Boolean(this.busy),
+              onchange: (e) => this.modify((_c, _p, item) => { item.allowCrossing = e.target.checked; }, { rebuild: false }),
+            }),
+            h('span', null, '允许区内交叉'),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'form-row-2', style: { marginTop: '6px' } },
+          numeric('商店保底', ['guarantees', 'shopMin'], { min: 0, max: 20, placeholder: '1' }),
+          numeric('休整保底', ['guarantees', 'restMin'], { min: 0, max: 20, placeholder: '1' }),
+        ),
       );
 
       // 4. 目标预算区间
@@ -1311,7 +1403,7 @@ export class MapPoolsEditor {
         ),
       );
 
-      sections.push(recipeSection, regionsSection, budgetSection, progSection);
+      sections.push(recipeSection, regionsSection, topoSection, budgetSection, progSection);
     }
 
     this.leftBodyEl = h('div', { class: 'panel-body' }, ...sections);
