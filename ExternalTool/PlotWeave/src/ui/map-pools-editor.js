@@ -156,7 +156,7 @@ function drawExploration(cells, cellTypes = DEFAULT_CELL_TYPES) {
   const svg = svgElement('svg', {
     class: 'pools-walk-svg',
     role: 'img',
-    'aria-label': '探索地图：高亮框标记当前位置，暗格仅显示地图轮廓',
+    'aria-label': '探索地图：高亮框标记当前位置，亮格为当前视野，暗格为已探索记忆',
     viewBox: `${left} ${top} ${width} ${height}`,
   });
 
@@ -173,7 +173,7 @@ function drawExploration(cells, cellTypes = DEFAULT_CELL_TYPES) {
   const overlayNodes = [];
 
   for (const cell of cells) {
-    const { x, y, visible, current, type, enemyLevel, borders } = cell;
+    const { x, y, visible, explored, current, type, enemyLevel, borders } = cell;
     for (const [dir, bx, by, axis] of [
       ['N', x, y, 'h'],
       ['E', x + 1, y, 'v'],
@@ -190,15 +190,16 @@ function drawExploration(cells, cellTypes = DEFAULT_CELL_TYPES) {
       }
     }
 
-    if (!visible) {
+    if (!explored) {
       hiddenTiles.push(`M${x} ${y}h1v1h-1z`);
       continue;
     }
 
+    const memory = !visible;
     const def = cellDefFor(type, cellTypes);
     const isEmpty = !type || type === 'empty';
     const tileRect = svgElement('rect', {
-      class: `pools-walk-cell${isEmpty ? ' is-empty' : ''}${current ? ' is-current' : ''}`,
+      class: `pools-walk-cell${isEmpty ? ' is-empty' : ''}${current ? ' is-current' : ''}${memory ? ' is-explored' : ''}`,
       x,
       y,
       width: 1,
@@ -207,7 +208,7 @@ function drawExploration(cells, cellTypes = DEFAULT_CELL_TYPES) {
     });
     const title = svgElement('title');
     const fullName = contentName(cell, cellTypes);
-    title.textContent = current ? `当前位置：${fullName}` : fullName;
+    title.textContent = current ? `当前位置：${fullName}` : memory ? `已探索：${fullName}` : fullName;
     tileRect.append(title);
     svg.append(tileRect);
 
@@ -226,7 +227,7 @@ function drawExploration(cells, cellTypes = DEFAULT_CELL_TYPES) {
 
     if (!isEmpty) {
       const iconText = svgElement('text', {
-        class: 'pools-walk-icon',
+        class: `pools-walk-icon${memory ? ' is-memory' : ''}`,
         x: x + 0.5,
         y: y + (Number.isFinite(enemyLevel) ? 0.36 : 0.41),
       });
@@ -236,7 +237,7 @@ function drawExploration(cells, cellTypes = DEFAULT_CELL_TYPES) {
       if (Number.isFinite(enemyLevel)) {
         overlayNodes.push(
           svgElement('rect', {
-            class: 'pools-walk-enemy-bg',
+            class: `pools-walk-enemy-bg${memory ? ' is-memory' : ''}`,
             x: x + 0.2,
             y: y + 0.58,
             width: 0.6,
@@ -245,7 +246,7 @@ function drawExploration(cells, cellTypes = DEFAULT_CELL_TYPES) {
           }),
         );
         const lvl = svgElement('text', {
-          class: 'pools-walk-enemy-text',
+          class: `pools-walk-enemy-text${memory ? ' is-memory' : ''}`,
           x: x + 0.5,
           y: y + 0.74,
         });
@@ -253,7 +254,7 @@ function drawExploration(cells, cellTypes = DEFAULT_CELL_TYPES) {
         overlayNodes.push(lvl);
       } else {
         const nameText = svgElement('text', {
-          class: 'pools-walk-label',
+          class: `pools-walk-label${memory ? ' is-memory' : ''}`,
           x: x + 0.5,
           y: y + 0.76,
         });
@@ -768,7 +769,7 @@ export class MapPoolsEditor {
         h(
           'div',
           { class: 'floor-cell-legend pools-walk-help-chip', id: 'pools-walk-help' },
-          `WASD / 方向键移动 · 视野 ${EXPLORATION_RADIUS} 格（曼哈顿距离）· 走过的格子保持可见`,
+          `WASD / 方向键移动 · 视野 ${EXPLORATION_RADIUS} 格（墙体遮挡）· 走过的格子保留暗色记忆`,
         ),
       ),
       h(

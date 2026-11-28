@@ -139,6 +139,7 @@ export class TemplateEditorView {
     this.draft = null;
     this.draftIsNew = false;
     this.leftScrollTop = 0;
+    this.centerScrollTop = 0;
     this.collapsedFolders = loadCollapsedFolders();
     this.dirty = false;
     this.gridCells = [];
@@ -172,6 +173,15 @@ export class TemplateEditorView {
     });
     mount(this.leftEl, this.leftHeadEl, this.leftListEl);
     this.centerEl = h('section', { class: 'stage tpl-stage' });
+    // The canvas column is the middle scroller. Keep it mounted too, so editing
+    // a cell or the toolbar does not recreate it and jump back to the top.
+    this.centerToolbarEl = h('div');
+    this.centerBodyEl = h('div', { class: 'tpl-canvas-wrap compact' });
+    this.centerSummaryEl = h('footer', { class: 'statusbar tpl-statusbar' });
+    this.centerBodyEl.addEventListener('scroll', () => {
+      this.centerScrollTop = this.centerBodyEl.scrollTop;
+    });
+    mount(this.centerEl, this.centerToolbarEl, this.centerBodyEl, this.centerSummaryEl);
     this.rightEl = h('aside', { class: 'panel tpl-inspector' });
     this.rightBodyEl = h('div', { class: 'panel-body' });
     mount(this.rightEl, this.rightBodyEl);
@@ -972,6 +982,7 @@ export class TemplateEditorView {
   /* ---------------- 中央：大号双层工具栏 + 醒目资源/难度卡 + 9×9 单链画布 ---------------- */
 
   renderCenter() {
+    const previousScroll = this.centerBodyEl?.scrollTop ?? this.centerScrollTop ?? 0;
     const { cellTypes } = this.store.dungeon;
     const tMap = cellTypeMap(cellTypes);
     const metrics = computeTemplateMetrics(this.draft, cellTypes);
@@ -1372,29 +1383,26 @@ export class TemplateEditorView {
         : h('span', { class: 'field-hint', style: { margin: 0 } }, '点击画布中任意格子，即可修改类型、设置出入口格或调整敌人等级偏移'),
     );
 
-    const summaryBar = h(
-      'footer',
-      { class: 'statusbar tpl-statusbar' },
-      check.ok
-        ? h('span', { class: 'status-item' }, h('span', { class: 'status-dot ok' }), '开放通路连通性校验通过')
-        : h('span', { class: 'status-item' }, h('span', { class: 'status-dot err' }), check.errors[0]?.message || '校验未通过'),
-      h('span', { class: 'spacer' }),
-      h('span', { class: 'status-item' }, locked ? '家族结构已锁定，可编辑格子内容' : '「+」添加相邻格 · 墙体工具编辑共享边 · 右键擦除'),
+    const summaryStatus = check.ok
+      ? h('span', { class: 'status-item' }, h('span', { class: 'status-dot ok' }), '开放通路连通性校验通过')
+      : h('span', { class: 'status-item' }, h('span', { class: 'status-dot err' }), check.errors[0]?.message || '校验未通过');
+    const summaryHint = h(
+      'span',
+      { class: 'status-item' },
+      locked ? '家族结构已锁定，可编辑格子内容' : '「+」添加相邻格 · 墙体工具编辑共享边 · 右键擦除',
     );
 
+    mount(this.centerToolbarEl, toolbarWrap);
     mount(
-      this.centerEl,
-      toolbarWrap,
-      h(
-        'div',
-        { class: 'tpl-canvas-wrap compact' },
-        banner,
-        metricsHero,
-        h('div', { class: 'tpl-grid-stage' }, gridEl),
-        cellInspectorBar,
-      ),
-      summaryBar,
+      this.centerBodyEl,
+      banner,
+      metricsHero,
+      h('div', { class: 'tpl-grid-stage' }, gridEl),
+      cellInspectorBar,
     );
+    mount(this.centerSummaryEl, summaryStatus, h('span', { class: 'spacer' }), summaryHint);
+    this.centerBodyEl.scrollTop = previousScroll;
+    this.centerScrollTop = this.centerBodyEl.scrollTop;
   }
 
   onAddGridCell(gx, gy) {

@@ -169,6 +169,21 @@ html[data-theme="light"] .pools-walk-host {
   fill-opacity: 1;
 }
 
+.pools-walk-cell.is-explored {
+  fill-opacity: 0.24;
+}
+
+.pools-walk-cell.is-explored.is-empty {
+  fill: rgba(62, 74, 88, 0.22);
+}
+
+.pools-walk-icon.is-memory,
+.pools-walk-label.is-memory,
+.pools-walk-enemy-text.is-memory,
+.pools-walk-enemy-bg.is-memory {
+  opacity: 0.48;
+}
+
 .pools-walk-fog-fill {
   fill: #171f29;
 }

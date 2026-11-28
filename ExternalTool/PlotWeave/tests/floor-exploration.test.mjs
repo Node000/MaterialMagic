@@ -41,23 +41,28 @@ test('exploration starts at the canonical spawn and only walks open edges and do
   assert.equal(walk.move('N'), false, 'there is no edge back to the adjacent combat cell');
 });
 
-test('the whole silhouette is shown, but only the two-cell Manhattan diamond reveals content', () => {
+test('the whole silhouette is shown, but walls block the two-cell sight radius', () => {
   const initial = structuredClone(floor);
   const walk = new FloorExploration(floor);
   assert.equal(EXPLORATION_RADIUS, 2);
   assert.equal(walk.view().length, floor.cells.length);
   assert.equal(find(walk, 11, -3).enemyLevel, 3);
-  assert.equal(find(walk, 12, -3).type, 'empty', 'two cells straight ahead');
-  assert.equal(find(walk, 11, -2).type, 'private-content', 'one horizontal and one vertical step');
-  assert.equal(find(walk, 10, -2).type, 'shop', 'walls affect movement, not geometric sight distance');
-  assert.deepEqual(find(walk, 12, -2), { x: 12, y: -2, visible: false, borders: { E: 'outline', S: 'outline' } });
+  assert.equal(find(walk, 12, -3).type, 'empty', 'two cells straight ahead through the door');
+  assert.equal(find(walk, 11, -2).visible, false, 'diagonal sight is blocked by the north wall');
+  assert.equal(find(walk, 10, -2).visible, false, 'the shop behind the south wall is not visible');
+  assert.equal(find(walk, 10, -2).explored, false);
+  assert.deepEqual(find(walk, 12, -2), {
+    x: 12, y: -2, visible: false, explored: false, borders: { E: 'outline', S: 'outline' },
+  });
   assert.equal(find(walk, 12, -3).borders.S, 'fog', 'a door to a hidden cell is not disclosed');
   assert.doesNotMatch(JSON.stringify(walk.view()), /hidden-reward|PRIVATE_STRIP|123456|private-floor/);
+
   walk.move('E');
-  assert.equal(find(walk, 12, -2).enemyLevel, 99);
+  assert.equal(find(walk, 12, -2).visible, false, 'the corner wall still blocks the diagonal');
+  walk.move('E');
+  assert.equal(find(walk, 12, -2).enemyLevel, 99, 'standing beside it reveals the cell');
+  assert.equal(find(walk, 12, -2).visible, true);
   assert.equal(find(walk, 12, -3).borders.S, 'door');
-  walk.move('W');
-  assert.equal(find(walk, 12, -2).visible, false, 'an unvisited cell returns to fog');
   assert.deepEqual(floor, initial, 'movement does not mutate the input floor');
 });
 
@@ -73,8 +78,12 @@ test('walked cells stay revealed across the fixed full-map projection', () => {
   for (let i = 1; i < len; i += 1) assert.equal(walk.move('E'), true);
   assert.deepEqual(walk.view().map(({ x, y }) => [x, y]), footprint);
   assert.equal(current(walk).x, 112);
-  assert.equal(find(walk, 101, 150).enemyLevel, 7, 'walked content stays visible even far away');
-  assert.equal(find(walk, 100, 150).visible, true, 'spawn counts as walked');
+  assert.equal(current(walk).visible, true);
+  assert.equal(find(walk, 101, 150).enemyLevel, 7, 'walked content stays as explored memory');
+  assert.equal(find(walk, 101, 150).visible, false, 'memory is not current line of sight');
+  assert.equal(find(walk, 101, 150).explored, true);
+  assert.equal(find(walk, 100, 150).visible, false, 'the spawn is outside the current two-cell radius');
+  assert.equal(find(walk, 100, 150).explored, true, 'the spawn remains in the explored memory');
   assert.equal(find(walk, 101, 150).borders.E, 'open');
 });
 
