@@ -63,6 +63,8 @@ export class WorldView {
     this.slotResults = Array(WORLD_TIER_COUNT).fill(null);
     this.slotCanvases = Array(WORLD_TIER_COUNT).fill(null);
     this.zoomCanvas = null;
+    this.patternCatalog = [];
+    this.patternLibraryCache = new Map();
 
     this.poolAutoSync = true;
     this.lastPublishedRevision = null;
@@ -267,13 +269,39 @@ export class WorldView {
     }
 
     try {
+      let chosenEntry = entryId ? pool?.entries?.find((e) => e.id === entryId) : null;
+      if (!chosenEntry && pool?.entries?.length) chosenEntry = pool.entries[0];
+      let stripTemplates = this.store.dungeon.stripTemplates;
+      let cellTypes = this.store.dungeon.cellTypes;
+      const libId = chosenEntry?.patternLibraryId;
+      if (libId && typeof fetch === 'function' && window.location?.protocol !== 'file:') {
+        const cached = this.patternLibraryCache.get(libId);
+        if (cached) {
+          stripTemplates = cached.stripTemplates;
+          cellTypes = cached.cellTypes;
+        } else {
+          try {
+            const res = await fetch(`/api/map-pools/pattern?id=${encodeURIComponent(libId)}`, { cache: 'no-store' });
+            if (res.ok) {
+              const payload = await res.json();
+              if (Array.isArray(payload?.data?.stripTemplates) && payload.data.stripTemplates.length > 0) {
+                stripTemplates = payload.data.stripTemplates;
+                if (Array.isArray(payload.data.cellTypes) && payload.data.cellTypes.length > 0) {
+                  cellTypes = payload.data.cellTypes;
+                }
+                this.patternLibraryCache.set(libId, { stripTemplates, cellTypes });
+              }
+            }
+          } catch { /* 回退到编辑器当前模板库 */ }
+        }
+      }
       const result = generateWorldTierMap({
         worldPools: wp,
         tierIndex,
         entryId,
         seed,
-        stripTemplates: this.store.dungeon.stripTemplates,
-        cellTypes: this.store.dungeon.cellTypes,
+        stripTemplates,
+        cellTypes,
       });
       result.engine = wantUnity ? 'offline-fallback' : 'offline';
       this.slotResults[tierIndex] = result;
@@ -384,9 +412,11 @@ export class WorldView {
   initPublishedAutoSync() {
     if (typeof window === 'undefined' || typeof fetch !== 'function') return;
     if (window.location?.protocol === 'file:') return;
+    void this.pollPatternCatalog();
     void this.pollPublishedPools({ initial: true });
     this._poolPollTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
+        void this.pollPatternCatalog();
         void this.pollPublishedPools();
       }
     }, 5000);
@@ -398,6 +428,23 @@ export class WorldView {
         void this.pollPublishedPools();
       }
     });
+  }
+
+  async pollPatternCatalog() {
+    try {
+      const res = await fetch('/api/map-pools/patterns', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = Array.isArray(data?.patterns) ? data.patterns : (Array.isArray(data) ? data : []);
+      if (!list.length) return;
+      const prevKey = this.patternCatalog.map((p) => `${p.id}:${p.sha256}`).join('|');
+      const nextKey = list.map((p) => `${p.id}:${p.sha256}`).join('|');
+      if (prevKey !== nextKey) {
+        this.patternCatalog = list;
+        this.patternLibraryCache.clear();
+        this.renderEntryEditor();
+      }
+    } catch { /* ignore */ }
   }
 
   async pollPublishedPools({ initial = false, force = false } = {}) {
@@ -833,16 +880,41 @@ export class WorldView {
         ),
         h(
           'label',
-          { class: 'mini-field', title: '导出给 Unity 读取时使用的 Pattern 模板库 ID' },
+          { class: 'mini-field', title: '选择 Patterns 目录下的条带模板库文件（如 test10-midleCUBE）' },
           h('span', null, '模板库 ID'),
-          h('input', {
-            class: 'input mono-input',
-            type: 'text',
-            value: entry.patternLibraryId || 'Sample',
-            onchange: (e) => mutateEntry((t) => {
-              t.patternLibraryId = e.target.value.trim() || 'Sample';
-            }, '修改模板库 ID'),
-          }),
+          this.patternCatalog.length > 0
+            ? h(
+                'select',
+                {
+                  class: 'select',
+                  onchange: (e) => mutateEntry((t) => {
+                    t.patternLibraryId = e.target.value || 'test10-midleCUBE';
+                  }, '修改模板库 ID'),
+                },
+                ...(() => {
+                  const curId = entry.patternLibraryId || 'test10-midleCUBE';
+                  const hasCur = this.patternCatalog.some((p) => p.id === curId);
+                  const opts = this.patternCatalog.map((p) =>
+                    h(
+                      'option',
+                      { value: p.id, selected: p.id === curId },
+                      p.templateCount ? `${p.id} (${p.templateCount}条)` : p.id,
+                    ),
+                  );
+                  if (!hasCur) {
+                    opts.unshift(h('option', { value: curId, selected: true }, curId));
+                  }
+                  return opts;
+                })(),
+              )
+            : h('input', {
+                class: 'input mono-input',
+                type: 'text',
+                value: entry.patternLibraryId || 'test10-midleCUBE',
+                onchange: (e) => mutateEntry((t) => {
+                  t.patternLibraryId = e.target.value.trim() || 'test10-midleCUBE';
+                }, '修改模板库 ID'),
+              }),
         ),
         h(
           'label',

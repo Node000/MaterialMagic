@@ -120,6 +120,40 @@ internal static partial class SecondFloorPatternGenerator
         public readonly List<Strip> Strips = new List<Strip>();
         public readonly List<Join> Joins = new List<Join>();
         public Region(string typeId) => TypeId = typeId;
+
+        public Region RotateQuarterTurns(int turns)
+        {
+            int t = ((turns % 4) + 4) % 4;
+            if (t == 0) return this;
+            Vector2Int Rot(Vector2Int p) =>
+                t == 1 ? new Vector2Int(p.y, -p.x) :
+                t == 2 ? new Vector2Int(-p.x, -p.y) :
+                         new Vector2Int(-p.y, p.x);
+
+            var r = new Region(TypeId);
+            foreach (var s in Strips)
+            {
+                var rotCells = new SecondFloorPatternLibrary.Cell[s.Variant.Cells.Count];
+                for (int i = 0; i < rotCells.Length; i++)
+                {
+                    var c = s.Variant.Cells[i];
+                    rotCells[i] = c.At(Rot(s.Origin + c.Position), i);
+                }
+                var rotEdges = new SecondFloorPatternLibrary.Edge[s.Variant.Edges.Count];
+                for (int i = 0; i < rotEdges.Length; i++)
+                {
+                    var e = s.Variant.Edges[i];
+                    rotEdges[i] = new SecondFloorPatternLibrary.Edge(rotCells[e.AIndex], rotCells[e.BIndex]);
+                }
+                var rotVar = new Variant((s.Variant.QuarterTurns + t) % 4, rotCells, rotEdges);
+                r.Strips.Add(new Strip(s.Index, s.Slot, s.Template, rotVar, Vector2Int.zero));
+            }
+            foreach (var j in Joins)
+            {
+                r.Joins.Add(new Join(j.Left, j.Right, Rot(j.From), Rot(j.To)));
+            }
+            return r;
+        }
     }
 
     internal static Layout Generate(SecondFloorPatternLibrary library, IReadOnlyList<SlotSettings> slots, int seed,

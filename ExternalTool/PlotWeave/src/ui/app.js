@@ -463,7 +463,7 @@ function boot() {
           entries: [
             {
               ...entry,
-              patternLibraryId: entry.patternLibraryId || 'Sample',
+              patternLibraryId: entry.patternLibraryId || 'test10-midleCUBE',
             },
           ],
         },

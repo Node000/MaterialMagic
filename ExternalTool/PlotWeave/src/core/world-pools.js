@@ -152,7 +152,7 @@ export function createWorldMapEntry(levelIndex = 0, existingEntries = [], overri
       id: `level${level + 1}_map_${seq}`,
       name: levelPresets.name,
       weight: 1,
-      patternLibraryId: 'Sample',
+      patternLibraryId: 'test10-midleCUBE',
       ringSpacing: 'balanced',
       spawnRegionSlot: levelPresets.spawnRegionSlot,
       regions: levelPresets.regions,
@@ -231,7 +231,7 @@ export function normalizeWorldMapEntry(raw, levelIndex = 0) {
 
   const rawWeight = Number(source.weight);
   const weight = Number.isFinite(rawWeight) && rawWeight > 0 ? Math.round(rawWeight * 1000) / 1000 : 1;
-  const patternLibraryId = String(source.patternLibraryId || 'Sample').trim() || 'Sample';
+  const patternLibraryId = String(source.patternLibraryId || 'test10-midleCUBE').trim() || 'test10-midleCUBE';
   const ringSpacing = RING_SPACING.includes(source.ringSpacing) ? source.ringSpacing : 'balanced';
 
   return {
@@ -417,7 +417,7 @@ export function serializeWorldPools(worldPools) {
         id: entry.id,
         name: entry.name,
         weight: entry.weight,
-        patternLibraryId: entry.patternLibraryId || 'Sample',
+        patternLibraryId: entry.patternLibraryId || 'test10-midleCUBE',
         ringSpacing: entry.ringSpacing || 'balanced',
         spawnRegionSlot: spawnSlotToJson(entry.spawnRegionSlot, entry.regions.length),
         minCycleLength: entry.topology.minCycleLength,

@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   createDefaultFloorProfile,
@@ -282,5 +285,26 @@ test('出生点唯一性与A1隔离：多出生模板库下全图仅 1 个出生
       }
       assert.equal(spawnCells.length, 1, `Level ${levelIdx + 1} 出生点格数应为 1，实际为 ${spawnCells.length}`);
     }
+  }
+
+  assert.equal(wp.pools[0].entries[0].patternLibraryId, 'test10-midleCUBE');
+  assert.equal(wp.pools[1].entries[0].patternLibraryId, 'test10-midleCUBE');
+  assert.equal(wp.pools[2].entries[0].patternLibraryId, 'test10-midleCUBE');
+
+  // 验证使用项目实际 test10-midleCUBE.patterns.json 生成三级地图与报错种子 -779386330
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const test10Path = path.resolve(here, '../../../Assets/Resources/Data/Maps/Patterns/test10-midleCUBE.patterns.json');
+  const test10Data = JSON.parse(fs.readFileSync(test10Path, 'utf8').replace(/^\uFEFF/, ''));
+  for (let levelIdx = 0; levelIdx < WORLD_TIER_COUNT; levelIdx += 1) {
+    const res10 = generateWorldTierMap({
+      worldPools: wp,
+      tierIndex: levelIdx,
+      entryId: '',
+      seed: levelIdx === 0 ? '-779386330' : `TEST10-L${levelIdx + 1}`,
+      stripTemplates: test10Data.stripTemplates,
+      cellTypes: test10Data.cellTypes,
+    });
+    const val10 = validateFloorMap(res10.map);
+    assert.equal(val10.ok, true, `test10 Level ${levelIdx + 1} errors: ${val10.errors.map((e) => e.message).join('; ')}`);
   }
 });
