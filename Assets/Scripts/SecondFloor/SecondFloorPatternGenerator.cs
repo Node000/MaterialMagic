@@ -30,7 +30,11 @@ internal static partial class SecondFloorPatternGenerator
     {
         public readonly int? SpawnRegionSlot;
         public readonly int MinCycleLength;
+        public readonly int MinLoopsPerRegion;
         public readonly double ExtraLoopChance;
+        public readonly double Looseness;
+        public readonly bool AllowCrossing;
+        public readonly double CrossChance;
         public readonly bool LocalClustering;
         public readonly IReadOnlyList<(int From, int To)> RegionLinks;
         public readonly SecondFloorMapPools.GuaranteeSettings Guarantees;
@@ -47,11 +51,16 @@ internal static partial class SecondFloorPatternGenerator
         public TopologyOptions(int? spawnRegionSlot, int minCycleLength, double extraLoopChance, bool localClustering,
             IReadOnlyList<(int From, int To)> regionLinks, SecondFloorMapPools.GuaranteeSettings guarantees,
             IReadOnlyList<SecondFloorMapPools.TeleportOutSpec> teleportsOut,
-            IReadOnlyList<SecondFloorMapPools.EntryPointSpec> entryPoints)
+            IReadOnlyList<SecondFloorMapPools.EntryPointSpec> entryPoints,
+            int minLoopsPerRegion = 1, double looseness = 0d, bool allowCrossing = false, double crossChance = 0d)
         {
             SpawnRegionSlot = spawnRegionSlot;
             MinCycleLength = Math.Max(3, minCycleLength);
+            MinLoopsPerRegion = Math.Max(1, Math.Min(8, minLoopsPerRegion));
             ExtraLoopChance = Math.Max(0d, Math.Min(1d, extraLoopChance));
+            Looseness = Math.Max(0d, Math.Min(1d, looseness));
+            AllowCrossing = allowCrossing;
+            CrossChance = Math.Max(0d, Math.Min(1d, crossChance));
             LocalClustering = localClustering;
             RegionLinks = regionLinks;
             Guarantees = guarantees;
@@ -97,6 +106,7 @@ internal static partial class SecondFloorPatternGenerator
     {
         public readonly int Left, Right;
         public readonly Vector2Int From, To;
+        public bool IsCross => From == To;
         public Join(int left, int right, Vector2Int from, Vector2Int to)
         {
             Left = left; Right = right; From = from; To = to;
@@ -162,7 +172,7 @@ internal static partial class SecondFloorPatternGenerator
 
         for (int i = 0; i < regionCount; i++)
         {
-            if (pools[i].Sum(t => t.SpawnEligible || t.NoLoop ? 0 : Capacity(t)) < (i == spawnSlot ? 2 : 3))
+            if (pools[i].Sum(t => t.SpawnEligible || HasSpawnCell(t) || t.NoLoop ? 0 : Capacity(t)) < (i == spawnSlot ? 2 : 3))
                 throw new InvalidOperationException($"Region {slots[i].RegionTypeId} has insufficient normal patterns to make a ring.");
         }
         var spawns = spawnsBySlot[spawnSlot];
@@ -170,7 +180,7 @@ internal static partial class SecondFloorPatternGenerator
         foreach (var template in spawns)
             if (template.Variants[0].Cells.Count(c => c.Type == "spawn") != 1)
                 throw new InvalidOperationException($"Spawn pattern '{template.Id}' must contain exactly one spawn cell.");
-        var bridges = library.FamilyRoots.Where(t => t.Role == "bridge" && Capacity(t) > 0).ToArray();
+        var bridges = library.FamilyRoots.Where(t => t.Role == "bridge" && !HasSpawnCell(t) && Capacity(t) > 0).ToArray();
         foreach (var (u, v) in regionLinks)
         {
             var a = slots[u].RegionTypeId;
@@ -180,7 +190,8 @@ internal static partial class SecondFloorPatternGenerator
         }
 
         var normalizedTopology = new TopologyOptions(spawnSlot, minCycleLength, topology.ExtraLoopChance, topology.LocalClustering,
-            regionLinks, topology.Guarantees, topology.TeleportsOut, topology.EntryPoints);
+            regionLinks, topology.Guarantees, topology.TeleportsOut, topology.EntryPoints,
+            topology.MinLoopsPerRegion, topology.Looseness, topology.AllowCrossing, topology.CrossChance);
         var random = new Random(seed);
         // Content choices must not perturb the seeded root ordering or geometry search.
         var versionRandom = new Random(seed ^ 0x56455253);
@@ -241,17 +252,21 @@ internal static partial class SecondFloorPatternGenerator
         var region = new Region(settings.RegionTypeId);
         var count = new Dictionary<string, int>(used);
         var owners = new Dictionary<Vector2Int, (Strip Strip, bool IsPort)>();
+        var crossPositions = new HashSet<Vector2Int>();
         bool ring = false;
         int noLoopCount = 0;
         int effectiveMinCycle = Math.Min(Math.Max(3, topology.MinCycleLength), settings.StripCount);
+        int targetMinLoops = Math.Max(1, topology.MinLoopsPerRegion);
         bool useMinCycleCheck = effectiveMinCycle > 3;
-        bool useExtraLoops = topology.ExtraLoopChance > 0d;
+        bool useExtraLoops = topology.ExtraLoopChance > 0d || targetMinLoops > 1;
+        bool useLooseness = topology.Looseness > 0d;
+        bool useCrossing = topology.AllowCrossing && topology.CrossChance > 0d;
         bool useClustering = topology.LocalClustering && settings.StripCount >= 5;
         int clusterQuota = useClustering ? Math.Min(3, Math.Max(2, settings.StripCount * 2 / 5)) : 0;
         var clusterStrips = new HashSet<int>();
         int clusterPlaced = 0;
 
-        var firstRoot = WeightedOrder(isSpawnSlot ? spawnTemplates : templates.Where(t => !t.SpawnEligible && !t.NoLoop), random)
+        var firstRoot = WeightedOrder(isSpawnSlot ? spawnTemplates : templates.Where(t => !t.SpawnEligible && !HasSpawnCell(t) && !t.NoLoop), random)
             .FirstOrDefault(t => Used(count, t) < Capacity(t));
         if (firstRoot == null) return null;
         var first = SelectVersion(firstRoot, versionRandom);
@@ -260,17 +275,21 @@ internal static partial class SecondFloorPatternGenerator
         while (region.Strips.Count < settings.StripCount)
         {
             int left = settings.StripCount - region.Strips.Count;
-            // Respect minCycleLength: cannot close a cycle of length K with fewer than K - 1 existing strips.
-            bool tryClose = !ring && region.Strips.Count >= effectiveMinCycle - 1;
-            var eligible = WeightedOrder(templates.Where(t => !t.SpawnEligible && Used(count, t) < Capacity(t) &&
-                (!t.NoLoop || (ring && noLoopCount < settings.MaxNoLoop))), random)
+            int cycleCount = region.Joins.Count - region.Strips.Count + 1;
+            // Respect minCycleLength & minLoopsPerRegion: close cycles once enough strips exist.
+            bool needPrimaryRing = !ring && region.Strips.Count >= effectiveMinCycle - 1;
+            bool needMoreLoops = cycleCount < targetMinLoops && region.Strips.Count >= effectiveMinCycle - 1;
+            bool tryClose = needPrimaryRing || needMoreLoops;
+            bool allowNoLoopNow = ring && cycleCount >= targetMinLoops && noLoopCount < settings.MaxNoLoop;
+            var eligible = WeightedOrder(templates.Where(t => !t.SpawnEligible && !HasSpawnCell(t) && Used(count, t) < Capacity(t) &&
+                (!t.NoLoop || allowNoLoopNow)), random)
                 .Select(root => SelectVersion(root, versionRandom)).ToArray();
             if (tryClose && TryPlace(eligible, 2)) continue;
-            if ((tryClose && left == 1) || !TryPlace(eligible, 1)) return null;
+            if ((needPrimaryRing && left == 1) || !TryPlace(eligible, 1)) return null;
         }
         if (!ring) return null;
 
-        // Post-placement green-line pass: open additional doors between adjacent non-noLoop strips when cycle length >= minCycleLength.
+        // Post-placement pass: satisfy minLoopsPerRegion first, then open extra doors by extraLoopChance.
         if (useExtraLoops)
         {
             AddExtraAdjacentDoors();
@@ -316,7 +335,13 @@ internal static partial class SecondFloorPatternGenerator
         {
             bool restricted = strip.Variant.Cells.Any(c => c.IsPortal);
             foreach (var cell in strip.Variant.Cells)
-                owners.Add(strip.Origin + cell.Position, (strip, !restricted || cell.IsPortal));
+            {
+                var pos = strip.Origin + cell.Position;
+                if (owners.ContainsKey(pos))
+                    crossPositions.Add(pos);
+                else
+                    owners.Add(pos, (strip, !restricted || cell.IsPortal));
+            }
             region.Strips.Add(strip);
             RecordUse(count, strip.Template);
             if (strip.Template.NoLoop) noLoopCount++;
@@ -353,7 +378,9 @@ internal static partial class SecondFloorPatternGenerator
             {
                 if (HasJoin(item.Key.Item1, item.Key.Item2)) continue;
                 if (ShortestStripPath(item.Key.Item1, item.Key.Item2) + 1 < effectiveMinCycle) continue;
-                if (random.NextDouble() >= topology.ExtraLoopChance) continue;
+                int cycleCount = region.Joins.Count - region.Strips.Count + 1;
+                bool mustOpen = cycleCount < targetMinLoops;
+                if (!mustOpen && random.NextDouble() >= topology.ExtraLoopChance) continue;
                 var doors = pairDoors[item.Key];
                 region.Joins.Add(doors[random.Next(doors.Count)]);
             }
@@ -366,11 +393,76 @@ internal static partial class SecondFloorPatternGenerator
                 .Distinct().OrderBy(_ => random.Next()).ToArray();
             int probes = PlacementProbes;
             bool inClusterPhase = useClustering && clusterStrips.Count > 0 && clusterPlaced < clusterQuota && requiredJoins == 1;
-            bool improve = spacing != SecondFloorMapPools.RingSpacing.Legacy || inClusterPhase || useExtraLoops;
+            bool improve = spacing != SecondFloorMapPools.RingSpacing.Legacy || inClusterPhase || useExtraLoops || useLooseness;
             int index = startIndex + region.Strips.Count;
             Func<int, int, bool> validCyclePair = useMinCycleCheck
                 ? (a, b) => ShortestStripPath(a, b) + 2 >= effectiveMinCycle
                 : (Func<int, int, bool>)null;
+
+            // 预计算当前区域质心（供 looseness 松散度评分使用）
+            double centroidX = 0d, centroidY = 0d;
+            if (useLooseness && owners.Count > 0)
+            {
+                foreach (var pos in owners.Keys) { centroidX += pos.x; centroidY += pos.y; }
+                centroidX /= owners.Count;
+                centroidY /= owners.Count;
+            }
+
+            // 若开启交叉且本步允许交叉，先按 crossChance 尝试单格正交交叉放置
+            bool tryCrossFirst = useCrossing && requiredJoins == 1 && random.NextDouble() < topology.CrossChance;
+            if (tryCrossFirst)
+            {
+                var crossHosts = owners
+                    .Where(p => p.Value.IsPort && !p.Value.Strip.Template.NoLoop && !crossPositions.Contains(p.Key))
+                    .OrderBy(_ => random.Next())
+                    .ToArray();
+                foreach (var template in candidates)
+                {
+                    if (template.NoLoop) continue;
+                    foreach (var variant in PlacementVariants(template).OrderBy(_ => random.Next()))
+                    {
+                        bool restricted = variant.Cells.Any(c => c.IsPortal);
+                        var ports = variant.Cells.Where(c => !restricted || c.IsPortal).OrderBy(_ => random.Next()).ToArray();
+                        foreach (var hostEntry in crossHosts)
+                        {
+                            var hostPos = hostEntry.Key;
+                            var hostStrip = hostEntry.Value.Strip;
+                            bool hostIsEmpty = false;
+                            bool hostIsSpawn = false;
+                            foreach (var hc in hostStrip.Variant.Cells)
+                            {
+                                if (hostStrip.Origin + hc.Position == hostPos)
+                                {
+                                    hostIsEmpty = hc.Type == "empty";
+                                    hostIsSpawn = hc.Type == "spawn";
+                                    break;
+                                }
+                            }
+                            if (hostIsSpawn) continue;
+
+                            foreach (var port in ports)
+                            {
+                                if (!hostIsEmpty && port.Type != "empty") continue;
+                                if (port.Type == "spawn") continue;
+                                var origin = hostPos - port.Position;
+                                bool overlapOk = true;
+                                foreach (var c in variant.Cells)
+                                {
+                                    var p = origin + c.Position;
+                                    if (p == hostPos) continue;
+                                    if (owners.ContainsKey(p)) { overlapOk = false; break; }
+                                }
+                                if (!overlapOk) continue;
+                                var crossJoin = new Join(hostStrip.Index, index, hostPos, hostPos);
+                                var strip = new Strip(index, slot, template, variant, origin);
+                                Add(strip);
+                                region.Joins.Add(crossJoin);
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
 
             foreach (var template in candidates)
             {
@@ -438,6 +530,15 @@ internal static partial class SecondFloorPatternGenerator
                         }
 
                         double score = ContactCost(contacts, spacing, joins) - ClosureBonus(joins, spacing);
+                        if (useLooseness)
+                        {
+                            double sx = 0d, sy = 0d;
+                            foreach (var c in variant.Cells) { sx += origin.x + c.Position.x; sy += origin.y + c.Position.y; }
+                            sx /= variant.Cells.Count;
+                            sy /= variant.Cells.Count;
+                            double dist = Math.Abs(sx - centroidX) + Math.Abs(sy - centroidY);
+                            score += contacts.Count * topology.Looseness * 12d - dist * topology.Looseness * 2.5d;
+                        }
                         if (joins.Length == 2 && requiredJoins == 1) score -= 18;
                         if (inClusterPhase)
                         {
@@ -514,6 +615,12 @@ internal static partial class SecondFloorPatternGenerator
         // 先构造可变格表，支持多入口点、单向传送格与商店/休整保底修正
         var tileRecords = new List<(Strip Strip, Vector2Int Pos, string Type, int DifficultyOffset, string StripId)>();
         var edges = new List<(Vector2Int From, Vector2Int To, SecondFloorEdgeKind Kind)>();
+        var seenEdges = new HashSet<(Vector2Int, Vector2Int)>();
+        void AddEdgeOnce(Vector2Int a, Vector2Int b, SecondFloorEdgeKind kind)
+        {
+            var key = a.x < b.x || (a.x == b.x && a.y <= b.y) ? (a, b) : (b, a);
+            if (seenEdges.Add(key)) edges.Add((a, b, kind));
+        }
         foreach (var strip in strips)
         {
             var stripId = $"s{strip.Index}";
@@ -523,13 +630,17 @@ internal static partial class SecondFloorPatternGenerator
                 tileRecords.Add((strip, strip.Origin + cell.Position, actualType, cell.DifficultyOffset, stripId));
             }
             foreach (var edge in strip.Variant.Edges)
-                edges.Add((strip.Origin + edge.A, strip.Origin + edge.B, SecondFloorEdgeKind.Open));
+                AddEdgeOnce(strip.Origin + edge.A, strip.Origin + edge.B, SecondFloorEdgeKind.Open);
         }
-        foreach (var join in joins) edges.Add((join.From, join.To, SecondFloorEdgeKind.Door));
+        foreach (var join in joins)
+        {
+            if (join.IsCross) continue;
+            AddEdgeOnce(join.From, join.To, SecondFloorEdgeKind.Door);
+        }
 
         var lockedPositions = new HashSet<Vector2Int> { spawn };
 
-        // 1. 多入口点分配（如 2级地图的 3 个对应入口点）
+        // 1. 多入口点分配（A1：全图仅保留 1 个出生点格，额外入口点作为安全落脚空格挂接 EntryPoint）
         var resolvedEntries = new List<SecondFloorFloorMap.EntryPoint>();
         var entryStripIndices = new List<int>();
         if (topology.EntryPoints != null && topology.EntryPoints.Count > 0)
@@ -561,7 +672,8 @@ internal static partial class SecondFloorPatternGenerator
                 if (chosenRecordIdx >= 0)
                 {
                     var rec = tileRecords[chosenRecordIdx];
-                    tileRecords[chosenRecordIdx] = (rec.Strip, rec.Pos, "spawn", 0, rec.StripId);
+                    string entryCellType = rec.Pos == spawn ? "spawn" : "empty";
+                    tileRecords[chosenRecordIdx] = (rec.Strip, rec.Pos, entryCellType, 0, rec.StripId);
                     lockedPositions.Add(rec.Pos);
                     entryStripIndices.Add(rec.Strip.Index);
                     resolvedEntries.Add(new SecondFloorFloorMap.EntryPoint(spec.Id, spec.EntryTag, spec.SourceRegionTypeId, rec.Pos));
@@ -681,7 +793,8 @@ internal static partial class SecondFloorPatternGenerator
         }
         if (distance.Contains(-1)) throw new InvalidOperationException("Generated strip graph is disconnected.");
 
-        var tiles = new List<SecondFloorFloorMap.Tile>(tileRecords.Count);
+        var tilesByPos = new Dictionary<Vector2Int, (string Type, int? EnemyLevel, List<string> StripIds)>(tileRecords.Count);
+        var tileOrder = new List<Vector2Int>(tileRecords.Count);
         var stripResourceMap = new Dictionary<int, double>();
         var stripDifficultyMap = new Dictionary<int, double>();
         foreach (var rec in tileRecords)
@@ -694,7 +807,24 @@ internal static partial class SecondFloorPatternGenerator
             stripDifficultyMap[rec.Strip.Index] = (stripDifficultyMap.TryGetValue(rec.Strip.Index, out var sd) ? sd : 0d) + diff;
             int? enemyLevel = hasDef && type.SupportsOffset
                 ? (int)Math.Min(maxLevel, Math.Max(1L, (long)level + rec.DifficultyOffset)) : (int?)null;
-            tiles.Add(new SecondFloorFloorMap.Tile(rec.Pos, rec.Type, enemyLevel, new[] { rec.StripId }));
+            if (!tilesByPos.TryGetValue(rec.Pos, out var merged))
+            {
+                tileOrder.Add(rec.Pos);
+                tilesByPos[rec.Pos] = (rec.Type, enemyLevel, new List<string> { rec.StripId });
+            }
+            else
+            {
+                if (!merged.StripIds.Contains(rec.StripId)) merged.StripIds.Add(rec.StripId);
+                // 交叉重叠格：保留非空格（优先 spawn/teleport）
+                if (merged.Type == "empty" && rec.Type != "empty")
+                    tilesByPos[rec.Pos] = (rec.Type, enemyLevel, merged.StripIds);
+            }
+        }
+        var tiles = new List<SecondFloorFloorMap.Tile>(tileOrder.Count);
+        foreach (var pos in tileOrder)
+        {
+            var merged = tilesByPos[pos];
+            tiles.Add(new SecondFloorFloorMap.Tile(pos, merged.Type, merged.EnemyLevel, merged.StripIds.ToArray()));
         }
 
         double totalResource = 0;
@@ -729,6 +859,7 @@ internal static partial class SecondFloorPatternGenerator
         return cell.TypePool[cell.TypePool.Count - 1].Type;
     }
 
+    private static bool HasSpawnCell(Template t) => t.Variants[0].Cells.Any(c => c.Type == "spawn");
     private static int Capacity(Template t) => t.InstanceLimit;
     private static int Used(Dictionary<string, int> counts, Template t) => counts.TryGetValue(t.FamilyId, out int count) ? count : 0;
     private static void RecordUse(Dictionary<string, int> counts, Template t) => counts[t.FamilyId] = Used(counts, t) + 1;

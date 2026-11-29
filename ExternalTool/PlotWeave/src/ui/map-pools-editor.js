@@ -290,6 +290,8 @@ export class MapPoolsEditor {
       publish,
       loadPublished,
       listPatterns,
+      getEngine = null,
+      setEngine = null,
     },
   ) {
     Object.assign(this, {
@@ -303,6 +305,8 @@ export class MapPoolsEditor {
       publish,
       loadPublished,
       listPatterns,
+      getEngine,
+      setEngine,
     });
     this.poolIndex = 0;
     this.entryIndex = 0;
@@ -599,6 +603,8 @@ export class MapPoolsEditor {
         cellTypes: this.getCellTypes(),
         stripTemplates: this.getStripTemplates(),
       });
+      const engine = response.engine || 'unity';
+      const publishApproved = response.publishApproved !== false;
       this.previews.set(key, {
         floor,
         metrics: response.metrics,
@@ -607,8 +613,24 @@ export class MapPoolsEditor {
         entry,
         seed,
         map,
+        engine,
+        publishApproved,
       });
-      this.setStatus('action', `已生成「${entry.name}」的预览（种子 ${seed}）。`, 'success');
+      if (engine === 'offline-fallback') {
+        this.setStatus(
+          'action',
+          `Unity 未响应，已自动回退为浏览器离线预览（种子 ${seed}；发布前请打开 Unity Edit Mode 重验）。`,
+          'warning',
+        );
+      } else if (engine === 'offline') {
+        this.setStatus(
+          'action',
+          `已通过浏览器离线生成「${entry.name}」的预览（种子 ${seed}；发布前需切回 Unity 实时模式预览）。`,
+          'info',
+        );
+      } else {
+        this.setStatus('action', `已通过 Unity 生成「${entry.name}」的实时预览（种子 ${seed}，与实机一致）。`, 'success');
+      }
       window.requestAnimationFrame(() => this.canvas?.fit());
     });
   }
@@ -853,7 +875,8 @@ export class MapPoolsEditor {
       if (!pool.entries.length) empty += 1;
       for (const entry of pool.entries) {
         total += 1;
-        if (this.resultFor(pool, entry)) approved += 1;
+        const previewRes = this.resultFor(pool, entry);
+        if (previewRes && previewRes.publishApproved !== false) approved += 1;
       }
     }
     const issues = validateMapPools(config);
@@ -1450,8 +1473,28 @@ export class MapPoolsEditor {
       h('span', null, '探索测试'),
     );
 
+    const currentEngine = this.getEngine ? this.getEngine() : 'unity';
+    const engineSelect = this.getEngine && this.setEngine
+      ? h(
+          'select',
+          {
+            class: 'select',
+            style: { width: 'auto', minWidth: '122px', height: '28px', fontSize: '12px', padding: '0 8px' },
+            title: '选择地图生成引擎：Unity 实时与游戏运行时 100% 一致且可发布；浏览器离线用于未开 Unity 时的白盒预览',
+            value: currentEngine,
+            onchange: (e) => {
+              this.setEngine(e.target.value);
+              this.renderToolbar();
+            },
+          },
+          h('option', { value: 'unity', selected: currentEngine === 'unity' }, 'Unity 实时'),
+          h('option', { value: 'offline', selected: currentEngine === 'offline' }, '浏览器离线'),
+        )
+      : null;
+
     mount(
       this.toolbarEl,
+      engineSelect,
       this.exploreBtn,
       h(
         'div',
@@ -1605,13 +1648,18 @@ export class MapPoolsEditor {
     const map = result.map;
     const st = map.stats;
     const budgetBad = st.resourceInRange === false || st.difficultyInRange === false;
+    const engineLabel = result.engine === 'offline'
+      ? '浏览器离线'
+      : result.engine === 'offline-fallback'
+        ? '离线回退'
+        : 'Unity 实时';
     mount(
       this.statusbarEl,
       h(
         'span',
         { class: 'status-item' },
-        h('span', { class: `status-dot ${budgetBad ? 'warn' : 'ok'}` }),
-        budgetBad ? '预算超出目标区间' : '预览有效',
+        h('span', { class: `status-dot ${budgetBad ? 'warn' : result.publishApproved === false ? 'warn' : 'ok'}` }),
+        `${engineLabel} · ${budgetBad ? '预算超出目标区间' : '预览有效'}`,
       ),
       h('span', { class: 'status-item' }, `物理格 ${st.tileCount} · 条带 ${st.strips}（区 ${st.regionStripCount} + 桥 ${st.bridges}）`),
       h('span', { class: 'status-item' }, `门 ${st.doors} · 交叉 ${st.crossings} · 贴边 ${st.sharedWalls.edges.length}（最长 ${st.sharedWalls.longest}）`),

@@ -225,3 +225,62 @@ test('完整地图三级池：5区K3,2(1级)、单区3入口(2级)、太空(3级
   const issues = validateWorldPools(bad);
   assert.ok(issues.some((m) => m.includes('最小环长度')));
 });
+
+test('出生点唯一性与A1隔离：多出生模板库下全图仅 1 个出生点格，且普通条带绝不使用带出生点模板', () => {
+  const cellTypes = defaultCellTypes();
+  const baseTemplates = createDefaultStripTemplates(cellTypes);
+  // 模拟生产库（含大量不限区域的预设出生点模板 + 1 个未勾 spawnEligible 但含 spawn 格的模板）
+  const extraSpawnTemplates = Array.from({ length: 10 }, (_, idx) => ({
+    ...structuredClone(baseTemplates.find((t) => t.spawnEligible)),
+    id: `tpl_extra_spawn_${idx + 1}`,
+    name: `预设出生点_${idx + 1}`,
+    regionIds: [],
+    generation: { weight: 8, max: 10, unique: false },
+  }));
+  const unmarkedSpawn = {
+    ...structuredClone(baseTemplates.find((t) => t.spawnEligible)),
+    id: 'tpl_unmarked_spawn',
+    name: '未标记但含出生格模板',
+    spawnEligible: false,
+    regionIds: [],
+    generation: { weight: 8, max: 10, unique: false },
+  };
+  const stripTemplates = [...baseTemplates, ...extraSpawnTemplates, unmarkedSpawn];
+  const spawnTemplateIds = new Set(
+    stripTemplates
+      .filter((t) => t.spawnEligible || (t.cells || []).some((c) => c.type === 'spawn'))
+      .map((t) => t.id),
+  );
+
+  const wp = createDefaultWorldPools();
+  for (let levelIdx = 0; levelIdx < WORLD_TIER_COUNT; levelIdx += 1) {
+    for (let s = 1; s <= 2; s += 1) {
+      const res = generateWorldTierMap({
+        worldPools: wp,
+        tierIndex: levelIdx,
+        entryId: '',
+        seed: `SPAWN-UNIQ-L${levelIdx + 1}-${s}`,
+        stripTemplates,
+        cellTypes,
+      });
+      const val = validateFloorMap(res.map);
+      assert.equal(val.ok, true, `Level ${levelIdx + 1} seed ${s}: ${val.errors.map((e) => e.message).join('; ')}`);
+
+      const spawnCells = [];
+      for (const strip of res.map.strips) {
+        const isSpawnStrip = strip.id === res.map.spawn.stripId;
+        if (!isSpawnStrip) {
+          assert.equal(
+            spawnTemplateIds.has(strip.templateId),
+            false,
+            `非出生条带 ${strip.id} 误用了带出生点模板 ${strip.templateId}`,
+          );
+        }
+        for (const cell of strip.cells) {
+          if (cell.type === 'spawn') spawnCells.push(`${strip.id}:${cell.index}`);
+        }
+      }
+      assert.equal(spawnCells.length, 1, `Level ${levelIdx + 1} 出生点格数应为 1，实际为 ${spawnCells.length}`);
+    }
+  }
+});

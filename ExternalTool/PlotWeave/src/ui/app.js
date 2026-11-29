@@ -26,6 +26,7 @@ import { parseWorldPools, serializeWorldPools, worldEntryToFloorProfile } from '
 import { parseTemplateLibrary, serializeTemplateLibrary, validateStripTemplate } from '../core/strip-templates.js';
 import { generateFloorMap, recomputeFloorMetrics, recomputeFloorProgression } from '../core/floor-generator.js';
 import { floorSharedWalls } from '../core/floor-contacts.js';
+import { adaptPoolPreviewToFloorMap } from './pool-floor-adapter.js';
 import {
   clear,
   downloadBlob,
@@ -235,7 +236,19 @@ function boot() {
 
   const templateEditor = new TemplateEditorView({ root: wsTemplates, store });
   const floorEditor = new FloorEditorView({ root: wsFloor, store });
-  const worldView = new WorldView({ root: wsWorld, store });
+  let genEngine = 'unity';
+  try {
+    const savedEngine = localStorage.getItem('plotweave:gen-engine:v1');
+    if (savedEngine === 'unity' || savedEngine === 'offline') genEngine = savedEngine;
+  } catch { /* ignore */ }
+  const getEngine = () => genEngine;
+  const setEngine = (next) => {
+    genEngine = next === 'offline' ? 'offline' : 'unity';
+    try { localStorage.setItem('plotweave:gen-engine:v1', genEngine); } catch { /* ignore */ }
+    poolsEditor?.renderToolbar?.();
+    worldView?.renderToolbar?.();
+  };
+  let worldView = null;
 
   const MODE_TABS = [
     { id: 'templates', label: '条带模板' },
@@ -332,8 +345,24 @@ function boot() {
     });
     if (!response.headers.get('content-type')?.includes('application/json')) throw Error('请用 npm start 启动本机 PlotWeave，再使用地图池预览和发布。');
     const data = await response.json();
-    if (!response.ok) throw Object.assign(Error(data.error), { details: data.details });
+    if (!response.ok) throw Object.assign(Error(data.error), { details: data.details, status: response.status });
     return data;
+  }
+  function isUnityUnavailableError(error) {
+    if (!error) return false;
+    if (error.status === 503 || error.status === 404 || error.status === 403) return true;
+    const msg = String(error.message || '');
+    return msg.includes('Unity 没有响应') || msg.includes('请用 npm start') || error.name === 'TypeError';
+  }
+  function toInt32Seed(rawSeed) {
+    if (Number.isInteger(rawSeed) && rawSeed >= -2147483648 && rawSeed <= 2147483647) return rawSeed;
+    const str = String(rawSeed ?? '0');
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i += 1) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h | 0;
   }
   async function generatePoolStandalone({ config, poolId, entryId, seed }) {
     const pool = config?.pools?.find((p) => p.id === poolId);
@@ -384,8 +413,88 @@ function boot() {
         errors: map.errors.map((e) => e.message),
         warnings: map.warnings.map((w) => w.message),
       },
+      engine: 'offline',
+      publishApproved: false,
     };
   }
+  async function previewWithEngine(args, signal) {
+    if (genEngine === 'offline') {
+      return generatePoolStandalone(args);
+    }
+    try {
+      const data = await poolApi('preview', args, signal);
+      return { ...data, engine: 'unity', publishApproved: true };
+    } catch (error) {
+      if (isUnityUnavailableError(error)) {
+        const fallback = await generatePoolStandalone(args);
+        return { ...fallback, engine: 'offline-fallback', fallbackReason: error.message, publishApproved: false };
+      }
+      throw error;
+    }
+  }
+  async function exploreWithEngine(args, signal) {
+    if (genEngine === 'offline') {
+      const { floor } = await generatePoolStandalone(args);
+      return { floor };
+    }
+    try {
+      return await poolApi('explore', args, signal);
+    } catch (error) {
+      if (isUnityUnavailableError(error)) {
+        const { floor } = await generatePoolStandalone(args);
+        return { floor };
+      }
+      throw error;
+    }
+  }
+  async function previewWorldViaUnity({ worldPools, tierIndex, entry, seed }) {
+    const pool = worldPools?.pools?.[tierIndex];
+    if (!pool || !entry) throw Error('找不到目标级地图配置。');
+    const intSeed = toInt32Seed(seed);
+    const normalizedConfig = {
+      kind: 'plotweave-map-pools',
+      schemaVersion: 1,
+      pools: [
+        {
+          id: pool.id,
+          name: pool.name,
+          tier: pool.tier ?? (tierIndex + 1),
+          level: pool.level ?? (tierIndex + 1),
+          entries: [
+            {
+              ...entry,
+              patternLibraryId: entry.patternLibraryId || 'Sample',
+            },
+          ],
+        },
+      ],
+    };
+    const data = await poolApi('preview', {
+      config: normalizedConfig,
+      poolId: pool.id,
+      entryId: entry.id,
+      seed: intSeed,
+    });
+    const map = adaptPoolPreviewToFloorMap({
+      floor: data.floor,
+      metrics: data.metrics,
+      layout: data.layout || null,
+      entry,
+      seed: intSeed,
+      cellTypes: store.dungeon.cellTypes,
+      stripTemplates: store.dungeon.stripTemplates,
+    });
+    map.engine = 'unity';
+    return { map, seed: intSeed, engine: 'unity' };
+  }
+  worldView = new WorldView({
+    root: wsWorld,
+    store,
+    getEngine,
+    setEngine,
+    previewViaUnity: previewWorldViaUnity,
+    isUnityUnavailableError,
+  });
   const poolsEditor = new MapPoolsEditor(wsPools, {
     store,
     getPools: () => store.dungeon.mapPools,
@@ -404,11 +513,10 @@ function boot() {
       publishedRevision = revision;
       return config;
     },
-    preview: args => generatePoolStandalone(args),
-    explorePreview: async (args) => {
-      const { floor } = await generatePoolStandalone(args);
-      return { floor };
-    },
+    getEngine,
+    setEngine,
+    preview: (args, signal) => previewWithEngine(args, signal),
+    explorePreview: (args, signal) => exploreWithEngine(args, signal),
     publish: async ({ config }) => {
       if (publishedRevision === undefined) throw Error('请先刷新已发布状态，再发布。');
       const result = await poolApi('publish', { config, revision: publishedRevision });

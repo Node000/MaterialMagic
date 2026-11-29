@@ -418,15 +418,45 @@ export function adaptPoolPreviewToFloorMap({
     regionStats.every((r) => r.strips > 0) &&
     bridgeStrips.every((b) => (b.bridgeBetween?.length || 0) === 2);
 
+  // 还原 Unity 回传的传送点、多入口点与实际出生区域槽位
+  const teleports = Array.isArray(floor.teleports) ? floor.teleports : [];
+  const entryPoints = Array.isArray(floor.entryPoints) ? floor.entryPoints : [];
+  const tpByPos = new Map(teleports.map((tp) => [coordKey(tp.x, tp.y), tp]));
+  const epByPos = new Map(entryPoints.map((ep) => [coordKey(ep.x, ep.y), ep]));
+  let shopCount = 0;
+  let restCount = 0;
+  const countedPos = new Set();
+  for (const strip of strips) {
+    for (const cell of strip.cells) {
+      const ck = coordKey(cell.x, cell.y);
+      if (tpByPos.has(ck)) cell.teleport = tpByPos.get(ck);
+      if (epByPos.has(ck)) cell.entryTag = epByPos.get(ck).entryTag;
+      if (!countedPos.has(ck)) {
+        countedPos.add(ck);
+        if (cell.type === 'shop') shopCount += 1;
+        if (cell.type === 'rest') restCount += 1;
+      }
+    }
+  }
+  const spawnRegionSlot = Number.isInteger(layout?.spawnRegionSlot)
+    ? layout.spawnRegionSlot
+    : (spawnOwner?.strip?.slot ?? 0);
+  if (spawnRegionSlot >= 0 && spawnRegionSlot < regions.length) {
+    regions.forEach((r, idx) => { r.role = idx === spawnRegionSlot ? 'start' : 'wing'; });
+  }
+
   return {
     id: floor.id,
     _renderKey: `${floor.id}:${seed}:${floor.cells.length}:${floor.edges.length}`,
     seed: floor.seed ?? seed,
     profileName: entry?.name || '地图生成池预览',
+    spawnRegionSlot,
     regions,
     strips,
     links,
     physicalEdges: floor.edges,
+    teleports,
+    entryPoints,
     spawn: spawnOwner
       ? {
           stripId: spawnOwner.strip.id,
@@ -453,6 +483,10 @@ export function adaptPoolPreviewToFloorMap({
       totalDifficulty,
       resourceInRange,
       difficultyInRange,
+      shopCount,
+      restCount,
+      teleportCount: teleports.length,
+      entryPointCount: entryPoints.length,
       maxDistance,
       minLevel: Number.isFinite(minLv) ? minLv : baseLevel,
       maxLevel: maxLv || baseLevel,

@@ -37,9 +37,20 @@ import { confirmDialog, toast } from './modals.js';
 const RING_SPACING_LABELS = { legacy: '现有', balanced: '均衡', spacious: '舒展' };
 
 export class WorldView {
-  constructor({ root, store }) {
+  constructor({
+    root,
+    store,
+    getEngine = null,
+    setEngine = null,
+    previewViaUnity = null,
+    isUnityUnavailableError = null,
+  }) {
     this.root = root;
     this.store = store;
+    this.getEngine = getEngine;
+    this.setEngine = setEngine;
+    this.previewViaUnity = previewViaUnity;
+    this.isUnityUnavailableError = isUnityUnavailableError;
 
     this.collapsedTiers = new Set();
     this.selectedTierIndex = 0;
@@ -193,12 +204,68 @@ export class WorldView {
     this.zoomCanvas?.render();
   }
 
-  /* ---------------- 生成逻辑（单张 & 一键四张） ---------------- */
+  /* ---------------- 生成逻辑（单张 & 一键三张） ---------------- */
 
-  generateSlot(tierIndex, { silent = false } = {}) {
+  async generateSlot(tierIndex, { silent = false } = {}) {
     const wp = this.getPools();
+    const pool = wp.pools[tierIndex];
     const entryId = this.slotEntryFilter[tierIndex] || '';
     const seed = randomSeed();
+    const wantUnity = (this.getEngine ? this.getEngine() : 'offline') === 'unity' && typeof this.previewViaUnity === 'function';
+
+    if (wantUnity && pool?.entries?.length) {
+      let chosenEntry = entryId ? pool.entries.find((e) => e.id === entryId) : null;
+      const pickedRandomly = !chosenEntry;
+      if (!chosenEntry) {
+        const totalWeight = pool.entries.reduce((s, e) => s + Math.max(0.01, Number(e.weight) || 1), 0);
+        let r = Math.random() * totalWeight;
+        chosenEntry = pool.entries[pool.entries.length - 1];
+        for (const e of pool.entries) {
+          r -= Math.max(0.01, Number(e.weight) || 1);
+          if (r <= 0) { chosenEntry = e; break; }
+        }
+      }
+      try {
+        const unityRes = await this.previewViaUnity({ worldPools: wp, tierIndex, entry: chosenEntry, seed });
+        const result = {
+          poolId: pool.id,
+          poolName: pool.name,
+          entryId: chosenEntry.id,
+          entryName: chosenEntry.name,
+          pickedRandomly,
+          seed: unityRes.seed,
+          engine: 'unity',
+          map: unityRes.map,
+        };
+        this.slotResults[tierIndex] = result;
+        this.renderSlot(tierIndex);
+        this.renderStatusbar();
+        window.requestAnimationFrame(() => {
+          this.slotCanvases[tierIndex]?.resize();
+          this.slotCanvases[tierIndex]?.fit();
+        });
+        if (!silent) {
+          const spawnRegion = result.map.regions[result.map.spawnRegionSlot ?? 0];
+          toast(
+            `已通过 Unity 生成 ${result.poolName}：${result.entryName}${pickedRandomly ? '（随机抽取）' : ''}`,
+            {
+              type: 'success',
+              detail: `Unity 实时 · 出生 ${slotLetter(result.map.spawnRegionSlot ?? 0)}·${spawnRegion?.shortName || ''} · ${result.map.strips.length} 条带 · 商${result.map.stats.shopCount ?? 0} 休${result.map.stats.restCount ?? 0}`,
+            },
+          );
+        }
+        return { ok: true, result };
+      } catch (error) {
+        const unavailable = this.isUnityUnavailableError ? this.isUnityUnavailableError(error) : false;
+        if (!unavailable) {
+          console.error(error);
+          if (!silent) toast(`${WORLD_TIER_NAMES[tierIndex]} Unity 生成失败：${error.message}`, { type: 'error' });
+          return { ok: false, error };
+        }
+        // Unity 未启动时平滑回退到浏览器离线生成
+      }
+    }
+
     try {
       const result = generateWorldTierMap({
         worldPools: wp,
@@ -208,6 +275,7 @@ export class WorldView {
         stripTemplates: this.store.dungeon.stripTemplates,
         cellTypes: this.store.dungeon.cellTypes,
       });
+      result.engine = wantUnity ? 'offline-fallback' : 'offline';
       this.slotResults[tierIndex] = result;
       this.renderSlot(tierIndex);
       this.renderStatusbar();
@@ -217,11 +285,12 @@ export class WorldView {
       });
       if (!silent) {
         const spawnRegion = result.map.regions[result.map.spawnRegionSlot ?? 0];
+        const engineTag = result.engine === 'offline-fallback' ? 'Unity 未响应·离线回退' : '浏览器离线';
         toast(
           `已生成 ${result.poolName}：${result.entryName}${result.pickedRandomly ? '（随机抽取）' : ''}`,
           {
-            type: result.map.errors.length === 0 ? 'success' : 'warning',
-            detail: `出生 ${slotLetter(result.map.spawnRegionSlot ?? 0)}·${spawnRegion?.shortName || ''} · ${result.map.strips.length} 条带 · 商${result.map.stats.shopCount ?? 0} 休${result.map.stats.restCount ?? 0}`,
+            type: result.map.errors.length === 0 ? (result.engine === 'offline-fallback' ? 'info' : 'success') : 'warning',
+            detail: `${engineTag} · 出生 ${slotLetter(result.map.spawnRegionSlot ?? 0)}·${spawnRegion?.shortName || ''} · ${result.map.strips.length} 条带 · 商${result.map.stats.shopCount ?? 0} 休${result.map.stats.restCount ?? 0}`,
           },
         );
       }
@@ -234,17 +303,27 @@ export class WorldView {
     }
   }
 
-  generateAllFour() {
+  async generateAllFour() {
     let okCount = 0;
     const errors = [];
+    let unityCount = 0;
     for (let i = 0; i < WORLD_TIER_COUNT; i += 1) {
-      const res = this.generateSlot(i, { silent: true });
-      if (res.ok) okCount += 1;
-      else errors.push(`${WORLD_TIER_NAMES[i]}：${res.error.message}`);
+      const res = await this.generateSlot(i, { silent: true });
+      if (res.ok) {
+        okCount += 1;
+        if (res.result?.engine === 'unity') unityCount += 1;
+      } else {
+        errors.push(`${WORLD_TIER_NAMES[i]}：${res.error.message}`);
+      }
     }
     this.renderStatusbar();
+    const suffix = unityCount === WORLD_TIER_COUNT
+      ? '（Unity 实时）'
+      : unityCount > 0
+        ? `（${unityCount} 张 Unity / ${okCount - unityCount} 张离线）`
+        : '（浏览器离线）';
     if (errors.length === 0) {
-      toast(`已一键生成全部 ${WORLD_TIER_COUNT} 级地图`, { type: 'success' });
+      toast(`已一键生成全部 ${WORLD_TIER_COUNT} 级地图${suffix}`, { type: 'success' });
     } else {
       toast(`完成 ${okCount}/${WORLD_TIER_COUNT} 张生成，有 ${errors.length} 项失败`, {
         type: 'warning',
@@ -1413,15 +1492,35 @@ export class WorldView {
       { key: 'floorShowHeatmap', label: '距离热力', icon: 'spawn' },
     ];
 
+    const currentEngine = this.getEngine ? this.getEngine() : 'offline';
+    const engineSelect = this.getEngine && this.setEngine
+      ? h(
+          'select',
+          {
+            class: 'select',
+            style: { width: 'auto', minWidth: '122px', height: '28px', fontSize: '12px', padding: '0 8px' },
+            title: '选择地图生成引擎：Unity 实时与游戏实机完全一致；浏览器离线用于未开 Unity 时的快速推演',
+            value: currentEngine,
+            onchange: (e) => {
+              this.setEngine(e.target.value);
+              this.renderToolbar();
+            },
+          },
+          h('option', { value: 'unity', selected: currentEngine === 'unity' }, 'Unity 实时'),
+          h('option', { value: 'offline', selected: currentEngine === 'offline' }, '浏览器离线'),
+        )
+      : null;
+
     mount(
       this.toolbarEl,
+      engineSelect,
       h(
         'button',
         {
           class: 'btn primary',
           type: 'button',
           id: 'btn-world-generate-all',
-          onclick: () => this.generateAllFour(),
+          onclick: () => void this.generateAllFour(),
         },
         icon('generate', 14),
         h('span', null, '一键生成三张'),

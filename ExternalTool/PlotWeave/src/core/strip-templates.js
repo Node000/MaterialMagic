@@ -474,6 +474,16 @@ export function validateStripTemplate(template, cellTypes = DEFAULT_CELL_TYPES, 
   if (template.role === 'bridge' && template.spawnEligible) {
     warn('template.bridge.spawn', `桥接条带「${template.name}」不建议同时勾选为出生点候选。`);
   }
+  const spawnCellCount = cells.filter((c) => c.type === 'spawn').length;
+  if (spawnCellCount > 1) {
+    err('template.spawn.multiple', `条带「${template.name}」包含 ${spawnCellCount} 个出生点格，每个模板最多只允许 1 个。`);
+  }
+  if (template.spawnEligible && spawnCellCount !== 1) {
+    err('template.spawn.missingCell', `条带「${template.name}」已标记为出生点候选，但包含 ${spawnCellCount} 个出生点格（必须恰好 1 个）。`);
+  }
+  if (!template.spawnEligible && spawnCellCount > 0) {
+    warn('template.spawn.unmarked', `条带「${template.name}」包含出生点格但未标记为出生点候选，普通生成将跳过此模板。`);
+  }
   if (template.role === 'bridge' && template.noLoop) {
     err('template.bridge.noLoop', `桥接条带「${template.name}」不能标记为非环。`);
   }

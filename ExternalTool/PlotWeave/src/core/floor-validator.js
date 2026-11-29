@@ -562,6 +562,38 @@ export function validateFloorMap(map) {
     issues.push(issue('error', 'floor.unreachable', `存在不可达条带：可达 ${stats.reachable}/${stats.strips}。`));
   }
 
+  // 5.1 出生点唯一性校验（A1：全图仅允许唯一 1 个出生点格，且必须位于出生条带）
+  const spawnCells = [];
+  for (const strip of strips) {
+    for (const cell of strip.cells || []) {
+      if (cell.type === 'spawn') {
+        spawnCells.push({ stripId: strip.id, templateName: strip.templateName, cellIndex: cell.index });
+      }
+    }
+  }
+  if (spawnCells.length > 1) {
+    issues.push(
+      issue(
+        'error',
+        'floor.spawn.duplicate',
+        `单层地图只能有 1 个出生点格，当前出现 ${spawnCells.length} 个（${spawnCells.map((s) => s.stripId).join(', ')}）。`,
+      ),
+    );
+  }
+  if (map?.spawn?.stripId) {
+    for (const sc of spawnCells) {
+      if (sc.stripId !== map.spawn.stripId) {
+        issues.push(
+          issue(
+            'error',
+            'floor.spawn.nonSpawnStrip',
+            `非出生条带「${sc.templateName}(${sc.stripId})」出现了出生点格。`,
+          ),
+        );
+      }
+    }
+  }
+
   // 5.5 非环属性校验（noLoop 条带度数必须严格 === 1，且不超过区域 maxNoLoop 上限）
   const degree = new Map(strips.map((s) => [s.id, 0]));
   for (const link of links) {

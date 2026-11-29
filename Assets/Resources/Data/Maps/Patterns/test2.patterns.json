@@ -1356,7 +1356,7 @@
       "description": "",
       "role": "normal",
       "noLoop": false,
-      "spawnEligible": true,
+      "spawnEligible": false,
       "regionIds": [],
       "allowRotate": true,
       "cells": [

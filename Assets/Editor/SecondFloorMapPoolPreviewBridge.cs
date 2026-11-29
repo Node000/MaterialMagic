@@ -225,6 +225,25 @@ internal static class SecondFloorMapPoolPreviewBridge
             AddEdge(map, tile.Position, Vector2Int.down, "S", edges);
         }
 
+        var teleports = map.Teleports.Select(tp => new
+        {
+            id = tp.Id,
+            x = tp.Position.x,
+            y = -tp.Position.y,
+            targetLevel = tp.TargetLevel,
+            targetRegionTypeId = tp.TargetRegionTypeId,
+            entryTag = tp.EntryTag,
+            oneWay = tp.OneWay
+        }).ToArray();
+        var entryPoints = map.EntryPoints.Select(ep => new
+        {
+            id = ep.Id,
+            entryTag = ep.EntryTag,
+            sourceRegionTypeId = ep.SourceRegionTypeId,
+            x = ep.Position.x,
+            y = -ep.Position.y
+        }).ToArray();
+
         return new
         {
             floor = new
@@ -234,7 +253,9 @@ internal static class SecondFloorMapPoolPreviewBridge
                 id = map.Id,
                 spawn = new { x = map.Spawn.x, y = -map.Spawn.y },
                 cells,
-                edges
+                edges,
+                teleports,
+                entryPoints
             },
             metrics = new
             {
@@ -249,6 +270,7 @@ internal static class SecondFloorMapPoolPreviewBridge
             layout = new
             {
                 seed = generated.Seed,
+                spawnRegionSlot = generated.SpawnRegionSlot,
                 stripCounts = generated.StripCounts,
                 strips = generated.Strips.Select(strip => new
                 {

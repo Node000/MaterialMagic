@@ -116,14 +116,19 @@ public sealed class SecondFloorMapPools
         /// <summary>Null means random across eligible region slots; 0..N-1 pins spawn to a specific slot.</summary>
         public int? SpawnRegionSlot { get; }
         public int MinCycleLength { get; }
+        public int MinLoopsPerRegion { get; }
         public double ExtraLoopChance { get; }
+        public double Looseness { get; }
+        public bool AllowCrossing { get; }
+        public double CrossChance { get; }
         public bool LocalClustering { get; }
 
         internal Entry(string id, string name, double weight, string patternLibraryId, string patternSha256,
             RegionSlot[] regions, BudgetTargets budget, LevelProgression progression, RingSpacing spacing,
             int? spawnRegionSlot = 0, int minCycleLength = 3, double extraLoopChance = 0d, bool localClustering = false,
             (int From, int To)[] regionLinks = null, GuaranteeSettings? guarantees = null,
-            TeleportOutSpec[] teleportsOut = null, EntryPointSpec[] entryPoints = null)
+            TeleportOutSpec[] teleportsOut = null, EntryPointSpec[] entryPoints = null,
+            int minLoopsPerRegion = 1, double looseness = 0d, bool allowCrossing = false, double crossChance = 0d)
         {
             Id = id;
             Name = name;
@@ -140,7 +145,11 @@ public sealed class SecondFloorMapPools
             Spacing = spacing;
             SpawnRegionSlot = spawnRegionSlot;
             MinCycleLength = Math.Max(3, minCycleLength);
+            MinLoopsPerRegion = Math.Max(1, Math.Min(8, minLoopsPerRegion));
             ExtraLoopChance = Math.Max(0d, Math.Min(1d, extraLoopChance));
+            Looseness = Math.Max(0d, Math.Min(1d, looseness));
+            AllowCrossing = allowCrossing;
+            CrossChance = Math.Max(0d, Math.Min(1d, crossChance));
             LocalClustering = localClustering;
         }
     }
@@ -432,7 +441,11 @@ public sealed class SecondFloorMapPools
             entry.RegionLinks,
             entry.Guarantees,
             entry.TeleportsOut,
-            entry.EntryPoints);
+            entry.EntryPoints,
+            entry.MinLoopsPerRegion,
+            entry.Looseness,
+            entry.AllowCrossing,
+            entry.CrossChance);
         var result = SecondFloorPatternGenerator.Generate(library, slots, seed, progression.BaseLevel,
             progression.LevelPerHop, progression.MaxLevel, targetDistance, mapId, entry.Spacing, topology);
         if (double.IsInfinity(result.Resource) || double.IsNaN(result.Resource) ||
@@ -531,9 +544,21 @@ public sealed class SecondFloorMapPools
         int minCycleLength = entry.Property("minCycleLength") != null
             ? Integer(entry, "minCycleLength", 3, 20)
             : (topology?.Property("minCycleLength") != null ? Integer(topology, "minCycleLength", 3, 20) : 3);
+        int minLoopsPerRegion = entry.Property("minLoopsPerRegion") != null
+            ? Integer(entry, "minLoopsPerRegion", 1, 8)
+            : (topology?.Property("minLoopsPerRegion") != null ? Integer(topology, "minLoopsPerRegion", 1, 8) : 1);
         double extraLoopChance = entry.Property("extraLoopChance") != null
             ? UnitInterval(entry, "extraLoopChance")
             : (topology?.Property("extraLoopChance") != null ? UnitInterval(topology, "extraLoopChance") : 0d);
+        double looseness = entry.Property("looseness") != null
+            ? UnitInterval(entry, "looseness")
+            : (topology?.Property("looseness") != null ? UnitInterval(topology, "looseness") : 0d);
+        bool allowCrossing = entry.Property("allowCrossing") != null
+            ? BooleanField(entry, "allowCrossing")
+            : (topology?.Property("allowCrossing") != null && BooleanField(topology, "allowCrossing"));
+        double crossChance = entry.Property("crossChance") != null
+            ? UnitInterval(entry, "crossChance")
+            : (topology?.Property("crossChance") != null ? UnitInterval(topology, "crossChance") : 0d);
         bool localClustering = entry.Property("localClustering") != null
             ? BooleanField(entry, "localClustering")
             : (topology?.Property("localClustering") != null && BooleanField(topology, "localClustering"));
@@ -542,7 +567,8 @@ public sealed class SecondFloorMapPools
             new BudgetTargets(resourceMin, resourceMax, difficultyMin, difficultyMax),
             new LevelProgression(baseLevel, (float)levelPerHop, maxLevel), spacing,
             spawnRegionSlot, minCycleLength, extraLoopChance, localClustering,
-            regionLinks, guarantees, teleportsOut, entryPoints);
+            regionLinks, guarantees, teleportsOut, entryPoints,
+            minLoopsPerRegion, looseness, allowCrossing, crossChance);
     }
 
     private static (int From, int To)[] ReadRegionLinks(JObject entry, int regionCount)

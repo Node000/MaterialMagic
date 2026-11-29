@@ -462,6 +462,11 @@ function prepareTemplateVersion(template, cellTypes, familyId, familyVersionCoun
     };
   });
 
+  const spawnCellCount = template.cells.filter((c) => c.type === 'spawn').length;
+  const hasSpawnCell = spawnCellCount > 0;
+  const isValidSpawnTemplate = template.role === 'normal' && Boolean(template.spawnEligible) && spawnCellCount === 1;
+  const isSpawnExcluded = Boolean(template.spawnEligible) || hasSpawnCell;
+
   return {
     familyId,
     familyVersionCount,
@@ -470,6 +475,10 @@ function prepareTemplateVersion(template, cellTypes, familyId, familyVersionCoun
     metrics,
     rotations,
     signature: metrics.shapeSignature,
+    spawnCellCount,
+    hasSpawnCell,
+    isValidSpawnTemplate,
+    isSpawnExcluded,
   };
 }
 
@@ -531,12 +540,13 @@ function eligiblePoolForRegion(
   regionId,
   role,
   usedCounts,
-  { relaxMax = false, spawnOnly = false, allowNoLoop = true } = {},
+  { relaxMax = false, spawnOnly = false, excludeSpawn = !spawnOnly, allowNoLoop = true } = {},
 ) {
   return prepared.filter((entry) => {
     if (entry.template.role !== role) return false;
     if (role === 'normal' && !templateMatchesRegion(entry.template, regionId)) return false;
-    if (spawnOnly && !entry.template.spawnEligible) return false;
+    if (spawnOnly && !entry.isValidSpawnTemplate) return false;
+    if (excludeSpawn && entry.isSpawnExcluded) return false;
     if (!allowNoLoop && entry.template.noLoop) return false;
     if (!relaxMax) {
       const cap = entry.template.generation.unique
@@ -579,7 +589,8 @@ function resolvedStripMetrics(cells, entry) {
 
 function buildStripInstance({ id, entry, variant, origin, regionId, role, bridgeBetween = null, typeRng }) {
   const cells = placeCellsAt(variant.cells, origin.x, origin.y).map((cell, idx) => {
-    const type = pickCellType(cell, entry.typeMap, typeRng);
+    const rawType = pickCellType(cell, entry.typeMap, typeRng);
+    const type = role !== 'spawn' && rawType === 'spawn' ? 'empty' : rawType;
     const def = entry.typeMap.get(type) || entry.typeMap.get('empty');
     return {
       index: cell.index,
@@ -709,18 +720,39 @@ function generateLocalRegion({
     return true;
   };
 
-  // 1. 放置区域起始条带（不选非环条带作为第一条）
-  let startPool = isStartRegion
-    ? eligiblePoolForRegion(prepared, regionTypeId, 'normal', localCounts, { spawnOnly: true, allowNoLoop: false })
-    : [];
-  if (!startPool.length) {
-    startPool = eligiblePoolForRegion(prepared, regionTypeId, 'normal', localCounts, { allowNoLoop: false });
+  // 1. 放置区域起始条带（出生区只从预设带出生点模板中抽取，其他区域严格排除带出生点模板）
+  let startPool = [];
+  if (isStartRegion) {
+    startPool = eligiblePoolForRegion(prepared, regionTypeId, 'normal', localCounts, {
+      spawnOnly: true,
+      allowNoLoop: false,
+    });
+    if (!startPool.length) {
+      startPool = eligiblePoolForRegion(prepared, regionTypeId, 'normal', localCounts, {
+        relaxMax: true,
+        spawnOnly: true,
+        allowNoLoop: false,
+      });
+    }
   }
   if (!startPool.length) {
-    startPool = eligiblePoolForRegion(prepared, regionTypeId, 'normal', localCounts, { relaxMax: true, allowNoLoop: false });
+    startPool = eligiblePoolForRegion(prepared, regionTypeId, 'normal', localCounts, {
+      excludeSpawn: true,
+      allowNoLoop: false,
+    });
   }
   if (!startPool.length) {
-    startPool = prepared.filter((e) => !e.template.noLoop);
+    startPool = eligiblePoolForRegion(prepared, regionTypeId, 'normal', localCounts, {
+      relaxMax: true,
+      excludeSpawn: true,
+      allowNoLoop: false,
+    });
+  }
+  if (!startPool.length) {
+    startPool = prepared.filter((e) => !e.isSpawnExcluded && !e.template.noLoop);
+  }
+  if (!startPool.length) {
+    startPool = prepared.filter((e) => !e.isSpawnExcluded);
   }
   if (!startPool.length) startPool = prepared;
 
@@ -757,17 +789,20 @@ function generateLocalRegion({
     const allowNoLoopNow = cycleCount >= topology.minLoopsPerRegion && noLoopPlaced < maxNoLoop;
 
     let pool = eligiblePoolForRegion(prepared, regionTypeId, 'normal', localCounts, {
+      excludeSpawn: true,
       allowNoLoop: allowNoLoopNow,
     });
     if (!pool.length) {
       pool = eligiblePoolForRegion(prepared, regionTypeId, 'normal', localCounts, {
         relaxMax: true,
+        excludeSpawn: true,
         allowNoLoop: allowNoLoopNow,
       });
     }
     if (!pool.length) {
-      pool = prepared.filter((e) => allowNoLoopNow || !e.template.noLoop);
+      pool = prepared.filter((e) => !e.isSpawnExcluded && (allowNoLoopNow || !e.template.noLoop));
     }
+    if (!pool.length) pool = prepared.filter((e) => !e.isSpawnExcluded);
     if (!pool.length) pool = prepared;
 
     // 预算引导采样排序
@@ -2363,7 +2398,8 @@ function convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng)
         if (entry.template.role !== role) continue;
         const stripRegionType = regionMap.get(strip.regionId)?.regionTypeId || strip.regionId;
         if (role === 'normal' && !templateMatchesRegion(entry.template, stripRegionType)) continue;
-        if (mustSpawn && !entry.template.spawnEligible) continue;
+        if (mustSpawn && !entry.isValidSpawnTemplate) continue;
+        if (!mustSpawn && entry.isSpawnExcluded) continue;
         if (entry.signature !== strip.shapeSignature) continue;
         // 非环硬约束检查
         if (entry.template.noLoop) {
@@ -2439,6 +2475,7 @@ function convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng)
         .filter((entry) => {
           if (entry.familyId === leaf.familyId) return false;
           if (entry.template.role !== 'normal') return false;
+          if (entry.isSpawnExcluded) return false;
           const leafRegionType = regionMap.get(leaf.regionId)?.regionTypeId || leaf.regionId;
           if (!templateMatchesRegion(entry.template, leafRegionType)) return false;
           if (entry.template.noLoop) {
@@ -2634,7 +2671,16 @@ function assignTeleportsAndEntries(map, profile, cellTypes, rng) {
       }
 
       if (chosen && chosen.cell) {
-        chosen.cell.type = 'spawn';
+        const isPrimarySpawn =
+          map.spawn &&
+          chosen.strip.id === map.spawn.stripId &&
+          chosen.cellIndex === map.spawn.cellIndex;
+        // A1：全图仅保留 1 个出生点格（来自预设出生点模板）；额外入口点作为安全落脚空格并挂 entryTag，不再改写为 spawn
+        if (isPrimarySpawn) {
+          chosen.cell.type = 'spawn';
+        } else {
+          chosen.cell.type = 'empty';
+        }
         chosen.cell.difficultyOffset = 0;
         chosen.cell.enemyLevel = null;
         chosen.cell.entryTag = spec.entryTag;
@@ -2974,7 +3020,7 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
     const candidateSlots = tier1Slots.length > 0 && tier1Slots.length < regionCount ? tier1Slots : allSlots;
     const eligibleSlots = candidateSlots.filter((idx) => {
       const rType = regions[idx].regionTypeId || regions[idx].id;
-      return prepared.some((e) => e.template.role === 'normal' && e.template.spawnEligible && templateMatchesRegion(e.template, rType));
+      return prepared.some((e) => e.isValidSpawnTemplate && templateMatchesRegion(e.template, rType));
     });
     const pool = eligibleSlots.length ? eligibleSlots : candidateSlots;
     resolvedSpawnSlot = rng.pick(pool) ?? 0;
@@ -2988,9 +3034,10 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
     return local;
   });
 
-  let bridgePool = prepared.filter((e) => e.template.role === 'bridge' && e.template.generation.max > 0);
-  if (!bridgePool.length) bridgePool = prepared.filter((e) => e.template.role === 'bridge');
-  if (!bridgePool.length) bridgePool = prepared.filter((e) => !e.template.noLoop);
+  let bridgePool = prepared.filter((e) => e.template.role === 'bridge' && !e.isSpawnExcluded && e.template.generation.max > 0);
+  if (!bridgePool.length) bridgePool = prepared.filter((e) => e.template.role === 'bridge' && !e.isSpawnExcluded);
+  if (!bridgePool.length) bridgePool = prepared.filter((e) => !e.isSpawnExcluded && !e.template.noLoop);
+  if (!bridgePool.length) bridgePool = prepared.filter((e) => !e.isSpawnExcluded);
   if (!bridgePool.length) bridgePool = prepared;
 
   const pickBridge = (usedMap) => {

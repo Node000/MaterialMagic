@@ -753,22 +753,23 @@ export class FloorCanvas {
         }
 
         const def = tMap.get(cell.type) || tMap.get('empty') || { icon: '·', name: cell.type || '' };
-        if (cell.type !== 'empty') {
+        if (cell.type !== 'empty' || cell.entryTag) {
           const showSub = scale >= 24;
+          const isExtraEntry = cell.type === 'empty' && Boolean(cell.entryTag);
           ctx.save();
-          ctx.fillStyle = pal.cellText;
+          ctx.fillStyle = isExtraEntry ? '#7dd3fc' : pal.cellText;
           ctx.shadowColor = pal.cellTextShadow;
           ctx.shadowBlur = 3;
           ctx.font = `700 ${clamp(Math.round(scale * (showSub ? 0.38 : 0.46)), 10, 22)}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(def.icon, cx, showSub ? cy - scale * 0.17 : cy);
+          ctx.fillText(isExtraEntry ? '↘' : def.icon, cx, showSub ? cy - scale * 0.17 : cy);
 
           if (showSub && !(ui.floorShowLevels && cell.enemyLevel != null)) {
             let fullLabel = def.name || def.short || '';
             if (cell.type === 'teleport' && cell.teleport?.targetLevel) {
               fullLabel = `→${cell.teleport.targetLevel}级`;
-            } else if (cell.type === 'spawn' && cell.entryTag) {
+            } else if (cell.entryTag) {
               const shortTag = cell.entryTag.replace(/^from_/, '').replace('city_', '城').replace('suburb_', '郊').replace('factory_', '厂').replace('space_', '太');
               fullLabel = `入·${shortTag}`;
             }
