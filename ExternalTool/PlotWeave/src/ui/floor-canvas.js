@@ -805,6 +805,16 @@ export class FloorCanvas {
       }
     }
 
+    // 区域预览的候选桥口位于格边，避开格内的功能文字。
+    if (map.regionPreview && map.ports?.length) {
+      ctx.fillStyle = pal.bridgeDoor;
+      for (const port of map.ports) {
+        ctx.beginPath();
+        ctx.arc(toX(port.x + 0.5 + 0.46 * (port.nx - port.x)), toY(port.y + 0.5 + 0.46 * (port.ny - port.y)), Math.max(2, scale * 0.08), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     // 6. 出生点光圈强调
     if (map.spawn) {
       const sx = toX(map.spawn.x + 0.5);

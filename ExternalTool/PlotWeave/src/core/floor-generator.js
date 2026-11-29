@@ -208,6 +208,35 @@ export function createDefaultFloorProfile() {
 
 const SLOT_FALLBACK_COLORS = ['#a78bfa', '#7fb685', '#f0b35a', '#3b8c52', '#d97724', '#7c3aed', '#6aa9c9'];
 
+function localRecipeFields(r, index) {
+  const out = {};
+  const fail = key => { throw new Error(`区域槽 ${index + 1}（${r.recipeId || r.regionTypeId || ''}）的 ${key} 配置无效。`); };
+  for (const key of ['recipeId', 'patternLibraryId', 'ringSpacing', 'topology', 'budget', 'guarantees']) {
+    if (r[key] === undefined) continue;
+    if (['recipeId', 'patternLibraryId'].includes(key) && (typeof r[key] !== 'string' || !r[key].trim())) fail(key);
+    if (key === 'ringSpacing' && !['legacy', 'balanced', 'spacious'].includes(r[key])) fail(key);
+    if (['topology', 'budget', 'guarantees'].includes(key) && !isObject(r[key])) fail(key);
+    out[key] = clone(r[key]);
+  }
+  const check = (obj, key, min, max, int = false) => {
+    const v = obj?.[key];
+    if (v !== undefined && (!Number.isFinite(v) || v < min || v > max || (int && !Number.isInteger(v)))) fail(key);
+  };
+  if (Object.keys(out).length) {
+    check(r, 'stripMin', 3, 24, true); check(r, 'stripMax', r.stripMin ?? 3, 24, true); check(r, 'maxNoLoop', 0, 20, true);
+  }
+  check(r.topology, 'minLoopsPerRegion', 1, 6, true);
+  check(r.topology, 'minCycleLength', 3, Math.min(20, r.stripMax ?? 24), true);
+  for (const k of ['crossChance', 'extraLoopChance', 'looseness']) check(r.topology, k, 0, 1);
+  for (const k of ['allowCrossing', 'localClustering']) if (r.topology?.[k] !== undefined && typeof r.topology[k] !== 'boolean') fail(k);
+  for (const k of ['shopMin', 'restMin']) check(r.guarantees, k, 0, 99, true);
+  for (const kind of ['resource', 'difficulty']) {
+    const lo = r.budget?.[kind + 'Min'], hi = r.budget?.[kind + 'Max'];
+    if (lo != null && (!Number.isFinite(lo) || lo < 0) || hi != null && (!Number.isFinite(hi) || hi < 0) || lo != null && hi != null && lo > hi) fail(kind);
+  }
+  return out;
+}
+
 export function normalizeFloorProfile(raw) {
   const source = isObject(raw) ? raw : {};
   const defaultIds = ['city', 'factory', 'suburb'];
@@ -242,7 +271,7 @@ export function normalizeFloorProfile(raw) {
     const baseName = preset ? preset.name : typeId;
     const baseShort = preset ? preset.shortName : typeId;
     const name = migratedLegacy ? baseName : (String(r.name || baseName).trim() || baseName);
-    const shortName = migratedLegacy ? baseShort : (String(r.shortName || name).trim() || baseShort);
+    const shortName = migratedLegacy ? baseShort : (String(r.shortName || r.name || baseShort).trim() || baseShort);
     const tier = clamp(Math.round(Number(r.tier ?? tierOfRegionType(typeId)) || 1), 1, 9);
     let color = !migratedLegacy && isHexColor(r.color)
       ? r.color.toLowerCase()
@@ -254,6 +283,7 @@ export function normalizeFloorProfile(raw) {
 
     return {
       ...regionTemplateFields(r),
+      ...localRecipeFields(r, index),
       id: slotId,
       regionTypeId: typeId,
       tier,
@@ -361,8 +391,10 @@ function weightedStats(items, valueFn) {
 export function estimateFloorBudget(rawProfile, rawTemplates, rawCellTypes = DEFAULT_CELL_TYPES) {
   const profile = normalizeFloorProfile(rawProfile);
   const cellTypes = normalizeCellTypes(rawCellTypes);
-  const templates = prepareTemplates(rawTemplates, cellTypes);
+  return estimatePreparedBudget(profile, prepareTemplates(rawTemplates, cellTypes));
+}
 
+function estimatePreparedBudget(profile, templates) {
   const normalPool = templates.filter((x) => x.template.role !== 'bridge' && x.template.generation.max > 0);
   const bridgePool = templates.filter((x) => x.template.role === 'bridge' && x.template.generation.max > 0);
   const effectiveNormal = normalPool.length ? normalPool : templates;
@@ -378,8 +410,16 @@ export function estimateFloorBudget(rawProfile, rawTemplates, rawCellTypes = DEF
   const bStatsD = weightedStats(effectiveBridge, (x) => x.metrics.difficulty);
 
   const bridgeCount = profile.regionLinks.length;
-  const expectedR = expectedRegionStrips * nStatsR.mean + bridgeCount * bStatsR.mean;
-  const expectedD = expectedRegionStrips * nStatsD.mean + bridgeCount * bStatsD.mean;
+  const estimateNormals = (kind, mean) => {
+    if (!profile.regions.some(r => r.patternLibraryId)) return expectedRegionStrips * mean;
+    return profile.regions.reduce((sum, region) => {
+      const pool = normalPool.filter(entry => slotAllows(region, entry));
+      const typical = weightedStats(pool, entry => entry.metrics[kind]).mean * (region.stripMin + region.stripMax) / 2;
+      return sum + clamp(typical, region.budget?.[kind + 'Min'] ?? 0, region.budget?.[kind + 'Max'] ?? Infinity);
+    }, 0);
+  };
+  const expectedR = estimateNormals('resource', nStatsR.mean) + bridgeCount * bStatsR.mean;
+  const expectedD = estimateNormals('difficulty', nStatsD.mean) + bridgeCount * bStatsD.mean;
   const padR = Math.max(25, expectedR * 0.16, nStatsR.mean * 0.8);
   const padD = Math.max(25, expectedD * 0.16, nStatsD.mean * 0.8);
 
@@ -537,10 +577,12 @@ function prepareTemplates(rawTemplates, cellTypes) {
 }
 
 function slotAllows(region, entry) {
-  return !!region && templateMatchesRegion(entry.template, region.regionTypeId || region.id)
-    && (region.allowedTemplateIds !== undefined
+  if (!region || !templateMatchesRegion(entry.template, region.regionTypeId || region.id)) return false;
+  if (entry.template.role === 'bridge' && region.patternLibraryId) return !entry.libraryId;
+  if (entry.libraryId !== region.patternLibraryId) return false;
+  return (region.allowedTemplateIds !== undefined
       ? region.allowedTemplateIds.includes(entry.template.id)
-      : region.allowedTemplateFamilyIds === undefined || region.allowedTemplateFamilyIds.includes(entry.familyId));
+      : region.allowedTemplateFamilyIds === undefined || region.allowedTemplateFamilyIds.includes(entry.rootId ?? entry.familyId));
 }
 
 function eligiblePoolForRegion(
@@ -903,6 +945,7 @@ function generateLocalRegion({
       // 收集可开门的相邻已有条带（过滤掉非环宿主与非出入口格）
       const doorTargets = new Map();
       let clusterWallContacts = 0;
+      let wallContacts = 0;
       for (const cell of placedCells) {
         const canConnectHere = cellAllowsConnection(placedCells, cell.index);
         for (const dirId of DIR_IDS) {
@@ -910,6 +953,7 @@ function generateLocalRegion({
           const nk = coordKey(cell.x + d.dx, cell.y + d.dy);
           const owners = cellOwners.get(nk);
           if (!owners) continue;
+          wallContacts += 1;
           for (const owner of owners) {
             if (clusterAnchorIds.has(owner.stripId)) clusterWallContacts += 1;
             if (!canConnectHere) continue;
@@ -1052,7 +1096,8 @@ function generateLocalRegion({
       const cCenter = centroidOfCells(placedCells);
       const distCenter = Math.hypot(cCenter.x - regionCenter.x, cCenter.y - regionCenter.y);
 
-      let score = loosenessScore;
+      const spacingPenalty = region.ringSpacing === 'spacious' ? 12 : region.ringSpacing === 'balanced' ? 4 : 0;
+      let score = loosenessScore - spacingPenalty * Math.max(0, wallContacts - chosenLinks.length);
       if (needCycleNow && closesLoop) score += 1000 + closedCycleLen * 12;
       else if (closesLoop) score += 42 + closedLeafCount * 18 + Math.min(closedCycleLen, 8) * 4;
 
@@ -2358,25 +2403,41 @@ function applyTemplateToStripSameShape(strip, entry, variant, typeRng) {
   strip.cells = remappedCells;
 }
 
+function localBudgetDistance(totals, budget) {
+  return ['resource', 'difficulty'].reduce((sum, kind) => sum + rangeDist(totals[kind], budget?.[kind + 'Min'] ?? 0, budget?.[kind + 'Max'] ?? Infinity), 0);
+}
+
 function convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng) {
   const { resourceMin, resourceMax, difficultyMin, difficultyMax } = targetBudget;
   const regionMap = new Map(profile.regions.map((r) => [r.id, r]));
 
   const totalError = () => {
-    let r = 0;
-    let d = 0;
+    let r = 0, d = 0, localError = 0;
+    const totals = new Map();
     for (const s of map.strips) {
-      r += Number(s.resource) || 0;
-      d += Number(s.difficulty) || 0;
+      r += s.resource;
+      d += s.difficulty;
+      if (s.role === 'bridge' || !regionMap.get(s.regionId)?.budget) continue;
+      const local = totals.get(s.regionId) || { resource: 0, difficulty: 0 };
+      local.resource += s.resource;
+      local.difficulty += s.difficulty;
+      totals.set(s.regionId, local);
     }
-    return {
-      r,
-      d,
-      err: rangeDist(r, resourceMin, resourceMax) + rangeDist(d, difficultyMin, difficultyMax),
-    };
+    for (const [id, local] of totals) localError += localBudgetDistance(local, regionMap.get(id).budget);
+    return { r, d, totals, localError, err: localError + rangeDist(r, resourceMin, resourceMax) + rangeDist(d, difficultyMin, difficultyMax) };
   };
 
   let cur = totalError();
+  const projectedError = (strip, entry) => {
+    const dr = entry.metrics.resource - strip.resource, dd = entry.metrics.difficulty - strip.difficulty;
+    const local = strip.role !== 'bridge' && cur.totals.get(strip.regionId);
+    let localError = cur.localError;
+    if (local) {
+      const budget = regionMap.get(strip.regionId).budget;
+      localError += localBudgetDistance({ resource: local.resource + dr, difficulty: local.difficulty + dd }, budget) - localBudgetDistance(local, budget);
+    }
+    return localError + rangeDist(cur.r + dr, resourceMin, resourceMax) + rangeDist(cur.d + dd, difficultyMin, difficultyMax);
+  };
   if (cur.err === 0) return;
 
   const counts = new Map();
@@ -2428,11 +2489,7 @@ function convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng)
         if (!variant) continue;
         if (!variantCompatibleWithLinks(strip, variant, map.links, map.strips)) continue;
 
-        const nextR = cur.r - strip.resource + entry.metrics.resource;
-        const nextD = cur.d - strip.difficulty + entry.metrics.difficulty;
-        const nextErr =
-          rangeDist(nextR, resourceMin, resourceMax) +
-          rangeDist(nextD, difficultyMin, difficultyMax);
+        const nextErr = projectedError(strip, entry);
         if (nextErr < cur.err && (!bestMove || nextErr < bestMove.nextErr)) {
           bestMove = { strip, entry, variant, nextErr };
         }
@@ -2497,20 +2554,9 @@ function convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng)
             ? Math.min(1, entry.template.generation.max)
             : entry.template.generation.max;
           if ((counts.get(entry.familyId) || 0) >= cap) return false;
-          const nr = cur.r - leaf.resource + entry.metrics.resource;
-          const nd = cur.d - leaf.difficulty + entry.metrics.difficulty;
-          const ne = rangeDist(nr, resourceMin, resourceMax) + rangeDist(nd, difficultyMin, difficultyMax);
-          return ne < cur.err;
+          return projectedError(leaf, entry) < cur.err;
         })
-        .sort((a, b) => {
-          const ea =
-            rangeDist(cur.r - leaf.resource + a.metrics.resource, resourceMin, resourceMax) +
-            rangeDist(cur.d - leaf.difficulty + a.metrics.difficulty, difficultyMin, difficultyMax);
-          const eb =
-            rangeDist(cur.r - leaf.resource + b.metrics.resource, resourceMin, resourceMax) +
-            rangeDist(cur.d - leaf.difficulty + b.metrics.difficulty, difficultyMin, difficultyMax);
-          return ea - eb;
-        });
+        .sort((a, b) => projectedError(leaf, a) - projectedError(leaf, b));
 
       const hostPorts = rng
         .shuffle(exteriorDoorPorts(host.cells, otherOcc))
@@ -2818,7 +2864,7 @@ function enforceCellGuarantees(map, guarantees, cellTypes) {
       ...cell._guaranteeSource });
     delete cell._guaranteeSource;
   }
-  const plan = planCellGuarantees(snapshot, regions.size, guarantees);
+  const plan = planCellGuarantees(snapshot, regions.size, guarantees, map.regions.map(r => r.guarantees));
   const touched = new Set();
   map.guaranteePlan = { patches: plan.patches.map(p => {
     const {strip, cell} = refs[p.index];
@@ -2927,13 +2973,13 @@ export function recomputeFloorMetrics(map, cellTypes = DEFAULT_CELL_TYPES) {
  * 单次尝试与多轮重试择优入口
  * ------------------------------------------------------------------ */
 
-function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, attempt, createdAt }) {
+function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, attempt, createdAt, previewStart }) {
   const rng = new RNG(seed);
   const typeRng = new RNG(`${seed}:types:${attempt}`);
   const regions = profile.regions;
   const regionCount = regions.length;
   const regionLinks = profile.regionLinks || [];
-  const counts = regions.map((r) => rng.int(r.stripMin, r.stripMax));
+  const counts = regions.map((r) => rng.int(Math.max(r.stripMin, r.topology?.minCycleLength ?? 0), r.stripMax));
   const totalStrips = counts.reduce((s, c) => s + c, 0) + regionLinks.length;
 
   const targetMidR = (targetBudget.resourceMin + targetBudget.resourceMax) / 2;
@@ -2942,6 +2988,12 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
   const makeRegionWithCycle = (region, count, isStart, prefix, globalCounts) => {
     const slotPrepared = prepared.filter(e => slotAllows(region, e) && e.template.role === 'normal' && e.template.generation.max > 0);
     if (!slotPrepared.some(e => !e.isSpawnExcluded && !e.template.noLoop)) throw new Error(`区域 ${region.id} 没有可用的普通成环条带。`);
+    const topology = { ...profile.topology, ...region.topology };
+    const targetFor = (kind, midpoint) => {
+      const fallback = midpoint * count / Math.max(1, totalStrips);
+      const lo = region.budget?.[kind + 'Min'], hi = region.budget?.[kind + 'Max'];
+      return lo != null && hi != null ? (lo + hi) / 2 : clamp(fallback, lo ?? 0, hi ?? Infinity);
+    };
     let bestLocal = null;
     for (let retry = 0; retry < 10; retry += 1) {
       const subRng = retry === 0 ? rng : new RNG(`${seed}:${prefix}:r${retry}`);
@@ -2950,11 +3002,8 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
         targetCount: count,
         isStartRegion: isStart,
         prepared: slotPrepared,
-        topology: profile.topology,
-        budgetHint: {
-          targetR: (targetMidR * count) / Math.max(1, totalStrips),
-          targetD: (targetMidD * count) / Math.max(1, totalStrips),
-        },
+        topology,
+        budgetHint: { targetR: targetFor('resource', targetMidR), targetD: targetFor('difficulty', targetMidD) },
         globalCounts,
         rng: subRng,
         typeRng,
@@ -2967,7 +3016,7 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
       ) {
         bestLocal = local;
       }
-      if (local.cycles >= profile.topology.minLoopsPerRegion && local.strips.length >= count) break;
+      if (local.cycles >= topology.minLoopsPerRegion && local.strips.length >= count) return local;
     }
     return bestLocal;
   };
@@ -2988,6 +3037,7 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
     resolvedSpawnSlot = clamp(Math.round(Number(profile.spawnRegionSlot) || 0), 0, Math.max(0, regionCount - 1));
   }
 
+  if (previewStart === false) resolvedSpawnSlot = -1;
   const localRegions = regions.map((region, idx) => {
     const local = makeRegionWithCycle(region, counts[idx], resolvedSpawnSlot === idx, `r${idx}`, globalCounts);
     for (const s of local.strips) globalCounts.set(s.familyId, (globalCounts.get(s.familyId) || 0) + 1);
@@ -3121,7 +3171,8 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
     progression: clone(profile.progression),
     strips,
     links,
-    spawn: {
+    ...(previewStart !== null ? { regionPreview: true } : {}),
+    spawn: previewStart === false ? null : {
       stripId: spawnStrip.id,
       regionId: spawnStrip.regionId,
       cellIndex: spawnCellIdx,
@@ -3172,23 +3223,59 @@ function resolveCrossOverlapConflicts(map, cellTypes) {
   return map;
 }
 
-export function generateFloorMap({
+export function generateRegionPreview({ recipe, stripTemplates, cellTypes, seed, isStartRegion = false } = {}) {
+  if (!recipe || !Array.isArray(stripTemplates) || !stripTemplates.length) throw new Error('区域预览需要配方和非空 Pattern 库。');
+  const slot = { ...recipe, recipeId: recipe.recipeId || recipe.id };
+  const map = generateMap({ profile: { regions: [slot], regionLinks: [], budget: recipe.budget },
+    regionLibraries: new Map([[slot.patternLibraryId, stripTemplates]]), stripTemplates, cellTypes, seed }, Boolean(isStartRegion));
+  // Exclude enclosed courtyards: a free adjacent cell alone cannot lead outside the region.
+  const occupied = occupiedSetOfStrips(map.strips);
+  const { minX, minY, maxX, maxY } = map.stats.bounds;
+  const queue = [[minX - 1, minY - 1]];
+  const exterior = new Set([coordKey(...queue[0])]);
+  for (let i = 0; i < queue.length; i++) {
+    const [x, y] = queue[i];
+    for (const dir of DIR_IDS) {
+      const nx = x + DIRECTIONS[dir].dx, ny = y + DIRECTIONS[dir].dy;
+      if (nx < minX - 1 || nx > maxX + 1 || ny < minY - 1 || ny > maxY + 1) continue;
+      const key = coordKey(nx, ny);
+      if (occupied.has(key) || exterior.has(key)) continue;
+      exterior.add(key);
+      queue.push([nx, ny]);
+    }
+  }
+  map.ports = regionExteriorPorts(map).filter(port => exterior.has(coordKey(port.nx, port.ny)));
+  return map;
+}
+
+export function generateFloorMap(options) { return generateMap(options); }
+
+function generateMap({
   profile: rawProfile,
   stripTemplates: rawTemplates,
   cellTypes: rawCellTypes = DEFAULT_CELL_TYPES,
   seed: rawSeed = null,
   attempts = 18,
   createdAt = null,
-} = {}) {
+  regionLibraries = new Map(),
+} = {}, previewStart = null) {
   const profile = normalizeFloorProfile(rawProfile);
   const cellTypes = normalizeCellTypes(rawCellTypes);
-  const prepared = prepareTemplates(rawTemplates, cellTypes);
+  const prepared = Array.isArray(rawTemplates) && !rawTemplates.length ? [] : prepareTemplates(rawTemplates, cellTypes);
+  for (const libraryId of new Set(profile.regions.map(r => r.patternLibraryId).filter(Boolean))) {
+    const raw = regionLibraries instanceof Map && regionLibraries.get(libraryId);
+    if (!Array.isArray(raw) || !raw.length) throw new Error(`区域 Pattern 库「${libraryId}」缺失或没有条带。`);
+    for (const entry of prepareTemplates(raw, cellTypes)) {
+      if (entry.template.role === 'normal') prepared.push({ ...entry, libraryId, rootId: entry.familyId,
+        familyId: JSON.stringify([libraryId, entry.familyId]) });
+    }
+  }
   if (!prepared.length) {
     throw new Error('没有可用的条带模板，请先在「条带模板」中创建模板。');
   }
 
   const seed = normalizeSeed(rawSeed || randomSeed());
-  const targetBudget = estimateFloorBudget(profile, prepared.map((p) => p.template), cellTypes);
+  const targetBudget = estimatePreparedBudget(profile, prepared);
 
   let best = null;
   let bestRank = -Infinity;
@@ -3200,6 +3287,7 @@ export function generateFloorMap({
       prepared,
       cellTypes,
       targetBudget,
+      previewStart,
       seed: attemptSeed,
       attempt,
       createdAt,
@@ -3210,10 +3298,10 @@ export function generateFloorMap({
     candidate.id = `floor_${seed.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 48)}`;
 
     const errCount = candidate.errors.length;
-    const budgetDist =
-      rangeDist(candidate.stats.totalResource, targetBudget.resourceMin, targetBudget.resourceMax) +
+    const localDist = candidate.stats.regions.reduce((sum, stats, i) => sum + localBudgetDistance(stats, profile.regions[i].budget), 0);
+    const budgetDist = localDist + rangeDist(candidate.stats.totalResource, targetBudget.resourceMin, targetBudget.resourceMax) +
       rangeDist(candidate.stats.totalDifficulty, targetBudget.difficultyMin, targetBudget.difficultyMax);
-    const inBudget = candidate.stats.resourceInRange && candidate.stats.difficultyInRange;
+    const inBudget = budgetDist === 0;
     const rank =
       (errCount === 0 ? 100000 : -errCount * 10000) +
       (inBudget ? 10000 : -budgetDist * 20) +

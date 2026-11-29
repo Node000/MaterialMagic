@@ -148,12 +148,23 @@ internal static class SecondFloorMapPoolPreviewBridge
         if (!Sha256Hex.IsMatch(patternHash)) throw new FormatException("Invalid pattern library SHA-256.");
 
         var pools = SecondFloorMapPools.Read(request["config"].ToString(Formatting.None));
-        string recipePatternId = pools.GetEntry(poolId, entryId).PatternLibraryId;
-        if (!string.Equals(recipePatternId, patternId, StringComparison.Ordinal))
-            throw new FormatException($"Entry '{entryId}' in pool '{poolId}' requires pattern library '{recipePatternId}', not '{patternId}'.");
+        var entry = pools.GetEntry(poolId, entryId);
+        bool needsMain = entry.RegionLinks.Count > 0 || entry.Regions.Any(region => region.PatternLibraryId == null);
+        string primary = needsMain ? entry.PatternLibraryId : entry.Regions[0].PatternLibraryId;
+        if (!string.Equals(primary, patternId, StringComparison.Ordinal))
+            throw new FormatException($"Entry '{entryId}' in pool '{poolId}' requires primary library '{primary}', not '{patternId}'.");
 
-        TextAsset patterns = LoadCurrentPatterns(patternId, patternHash);
-        var generated = pools.Generate(poolId, entryId, seed, patterns);
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal) { [primary] = patternHash };
+        foreach (var slot in entry.Regions.Where(region => region.PatternLibraryId != null))
+        {
+            if (slot.PatternSha256 == null || !Sha256Hex.IsMatch(slot.PatternSha256))
+                throw new FormatException($"Missing preview SHA-256 for '{slot.PatternLibraryId}'.");
+            if (hashes.TryGetValue(slot.PatternLibraryId, out var previous) &&
+                !string.Equals(previous, slot.PatternSha256, StringComparison.OrdinalIgnoreCase))
+                throw new FormatException($"Conflicting preview hashes for '{slot.PatternLibraryId}'.");
+            hashes[slot.PatternLibraryId] = slot.PatternSha256;
+        }
+        var generated = pools.Generate(poolId, entryId, seed, id => LoadCurrentPatterns(id, hashes[id]));
         return ExportPreview(generated);
     }
 
@@ -246,6 +257,7 @@ internal static class SecondFloorMapPoolPreviewBridge
 
         return new
         {
+            assemblyVersion = 1,
             floor = new
             {
                 kind = "plotweave-floor-map",

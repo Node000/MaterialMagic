@@ -15,6 +15,8 @@ import { hasConnectedOpenEdges, isOpenChain, needsStrictCross, straightAxis, val
 import { DIRECTIONS } from './constants.js';
 import { boundsOfCells, computeChainOrderMap, coordKey, overlapCells } from './polyomino.js';
 
+import { regionGuaranteeMinimum } from './cell-guarantees.js';
+
 const issue = (level, code, message) => ({ level, code, message });
 
 function pairKey(a, b) {
@@ -134,7 +136,8 @@ export function computeFloorStats(map) {
   }
 
   const adj = buildAdjacency(strips, links);
-  const startId = map?.spawn?.stripId;
+  const previewWithoutSpawn = map?.regionPreview && regions.length === 1 && map.spawnRegionSlot === -1;
+  const startId = map?.spawn?.stripId ?? (previewWithoutSpawn ? strips[0]?.id : null);
   const distances = new Map();
   let maxDistance = 0;
   if (startId && adj.has(startId)) {
@@ -288,7 +291,7 @@ export function computeFloorStats(map) {
   const guaranteesOk =
     shopCount >= (g.shopMin || 0) &&
     restCount >= (g.restMin || 0) &&
-    regionStats.every((r) => r.shopCount >= (g.perRegionShopMin || 0) && r.restCount >= (g.perRegionRestMin || 0));
+    regionStats.every((r, i) => ['shop', 'rest'].every(type => r[type + 'Count'] >= regionGuaranteeMinimum(g, regions[i].guarantees, type)));
 
   return {
     strips: strips.length,
@@ -349,15 +352,21 @@ export function validateFloorMap(map) {
   }
 
   // 1. 区域内部连通性与环路检查
-  const requiredMinCycle = Math.max(3, Math.round(Number(map?.topology?.minCycleLength ?? 3) || 3));
-  for (const r of stats.regions) {
+  for (const [i, r] of stats.regions.entries()) {
+    const region = regions[i];
+    const requiredMinCycle = region.topology?.minCycleLength ?? map?.topology?.minCycleLength ?? 3;
+    const requiredLoops = region.topology?.minLoopsPerRegion ?? map?.topology?.minLoopsPerRegion ?? 1;
+    for (const [kind, label] of [['resource', '资源'], ['difficulty', '难度']]) {
+      const lo = region.budget?.[kind + 'Min'], hi = region.budget?.[kind + 'Max'];
+      if (r[kind] < (lo ?? 0) || r[kind] > (hi ?? Infinity)) issues.push(issue('warning', `floor.region.budget.${kind}`, `区域「${r.name}」${label}量 ${r[kind]} 超出目标范围 [${lo ?? 0}, ${hi ?? '不限'}]。`));
+    }
     if (r.strips === 0) {
       issues.push(issue('error', 'floor.region.empty', `区域「${r.name}」没有任何条带。`));
     } else if (!r.connected) {
       issues.push(issue('error', 'floor.region.disconnected', `区域「${r.name}」内部不连通（${r.components} 个分量）。`));
     }
-    if (r.cycles < 1) {
-      issues.push(issue('error', 'floor.region.noCycle', `区域「${r.name}」内部未形成环路（当前环数 ${r.cycles}）。`));
+    if (r.cycles < requiredLoops) {
+      issues.push(issue('error', 'floor.region.noCycle', `区域「${r.name}」需要至少 ${requiredLoops} 个环，当前 ${r.cycles} 个。`));
     } else {
       const effectiveMin = Math.min(requiredMinCycle, r.strips);
       if (effectiveMin > 3 && Number.isFinite(r.minCycleLength) && r.minCycleLength < effectiveMin) {
@@ -409,6 +418,9 @@ export function validateFloorMap(map) {
     } else {
       const key = pairKey(...targetRegions);
       pairBridges.set(key, (pairBridges.get(key) || 0) + 1);
+      if (bridge.bridgeBetween && (!Array.isArray(bridge.bridgeBetween) || bridge.bridgeBetween.length !== 2 || ![...targetRegions].every(id => bridge.bridgeBetween.includes(id)))) {
+        issues.push(issue('error', 'floor.bridge.ownership', `桥「${bridge.id}」声明的归属区域与实际连接不一致。`));
+      }
 
       // 校验桥接条带的两扇跨区门是否分别连在不同的两端
       const cells = bridge.cells || [];
@@ -567,7 +579,8 @@ export function validateFloorMap(map) {
   }
 
   // 5. 出生点与可达性
-  if (!map?.spawn || !stripMap.has(map.spawn.stripId)) {
+  const previewWithoutSpawn = map?.regionPreview && regions.length === 1 && map.spawnRegionSlot === -1;
+  if (!previewWithoutSpawn && (!map?.spawn || !stripMap.has(map.spawn.stripId))) {
     issues.push(issue('error', 'floor.spawn.missing', '单层地图缺少有效的出生点。'));
   } else if (!stats.allReachable) {
     issues.push(issue('error', 'floor.unreachable', `存在不可达条带：可达 ${stats.reachable}/${stats.strips}。`));
@@ -655,12 +668,12 @@ export function validateFloorMap(map) {
   }
 
   // 5.7 商店/休整保底校验
-  const g = map?.guarantees;
-  if (g) {
-    for (const r of stats.regions) {
+  const g = map?.guarantees || {};
+  {
+    for (const [i, r] of stats.regions.entries()) {
       for (const [type, label, min, actual] of [
-        ['shop', '商店', g.perRegionShopMin || 0, r.shopCount],
-        ['rest', '休整', g.perRegionRestMin || 0, r.restCount],
+        ['shop', '商店', regionGuaranteeMinimum(g, regions[i].guarantees, 'shop'), r.shopCount],
+        ['rest', '休整', regionGuaranteeMinimum(g, regions[i].guarantees, 'rest'), r.restCount],
       ]) {
         if (actual < min) issues.push(issue('error', `floor.guarantee.region.${type}`, `区域「${r.name || r.regionId}」（${r.regionId}）${label}保底未达标：至少 ${min} 个，当前 ${actual} 个，还差 ${min - actual} 个。`));
       }

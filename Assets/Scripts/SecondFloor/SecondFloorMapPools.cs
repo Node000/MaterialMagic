@@ -181,8 +181,23 @@ public sealed class SecondFloorMapPools
 
         public IReadOnlyList<string> AllowedTemplateIds { get; }
 
-        internal RegionSlot(string regionTypeId, int stripMin, int stripMax, int maxNoLoop, string[] allowedFamilies = null, string[] allowedIds = null)
+        public string PatternLibraryId { get; }
+        public string PatternSha256 { get; }
+        public string RecipeId { get; }
+        public string RecipeName { get; }
+        public long? RecipeRevision { get; }
+        internal SecondFloorPatternGenerator.TopologyOptions? LocalTopology { get; }
+        public RingSpacing? LocalSpacing { get; }
+        public BudgetTargets? LocalBudget { get; }
+        public GuaranteeSettings? LocalGuarantees { get; }
+
+        internal RegionSlot(string regionTypeId, int stripMin, int stripMax, int maxNoLoop, string[] allowedFamilies = null, string[] allowedIds = null,
+            string libraryId = null, string hash = null, string recipeId = null, string recipeName = null, long? revision = null,
+            SecondFloorPatternGenerator.TopologyOptions? topology = null, RingSpacing? spacing = null, BudgetTargets? budget = null, GuaranteeSettings? guarantees = null)
         {
+            PatternLibraryId = libraryId; PatternSha256 = hash;
+            RecipeId = recipeId; RecipeName = recipeName; RecipeRevision = revision;
+            LocalTopology = topology; LocalSpacing = spacing; LocalBudget = budget; LocalGuarantees = guarantees;
             AllowedTemplateIds = allowedIds == null ? null : Array.AsReadOnly(allowedIds);
             AllowedTemplateFamilyIds = allowedFamilies == null ? null : Array.AsReadOnly(allowedFamilies);
             RegionTypeId = regionTypeId;
@@ -254,7 +269,9 @@ public sealed class SecondFloorMapPools
         public BudgetTargets Budget { get; }
         public bool ResourceWithinBudget => Budget.ContainsResource(Resource);
         public bool DifficultyWithinBudget => Budget.ContainsDifficulty(Difficulty);
-        public bool WithinBudget => ResourceWithinBudget && DifficultyWithinBudget;
+        public bool WithinBudget => ResourceWithinBudget && DifficultyWithinBudget && SlotsWithinBudget;
+        public bool SlotsWithinBudget { get; }
+        public IReadOnlyList<(double Resource, double Difficulty)> SlotMetrics { get; }
         /// <summary>The actual number of strips in each ordered region slot, excluding bridges.</summary>
         public IReadOnlyList<int> StripCounts { get; }
         public IReadOnlyList<GeneratedStrip> Strips { get; }
@@ -271,6 +288,11 @@ public sealed class SecondFloorMapPools
             Resource = layout.Resource;
             Difficulty = layout.Difficulty;
             Budget = entry.Budget;
+            SlotMetrics = layout.SlotMetrics;
+            SlotsWithinBudget = true;
+            for (int i = 0; i < entry.Regions.Count; i++)
+                if (entry.Regions[i].LocalBudget is BudgetTargets local && local.HasBounds &&
+                    local.GetDistance(SlotMetrics[i].Resource, SlotMetrics[i].Difficulty) != 0d) SlotsWithinBudget = false;
             StripCounts = Array.AsReadOnly(stripCounts);
             Strips = Array.AsReadOnly(layout.Strips.Select(strip => new GeneratedStrip(strip)).ToArray());
             Joins = Array.AsReadOnly(layout.Joins.Select(join => new GeneratedJoin(join)).ToArray());
@@ -399,51 +421,66 @@ public sealed class SecondFloorMapPools
 
     public GeneratedMap Generate(string poolId, string entryId, int seed)
     {
-        var entry = GetEntry(poolId, entryId);
-        string path = PatternDirectory + entry.PatternLibraryId + PatternSuffix;
-        var patterns = Resources.Load<TextAsset>(path);
-        if (!patterns) throw new InvalidOperationException($"Map pool '{poolId}' entry '{entryId}' requires pattern resource '{path}'.");
-        return Generate(poolId, entry, seed, patterns);
+        return Generate(poolId, entryId, seed, LoadPattern);
     }
 
     /// <summary>Explicit recipe and pattern input for both draft previews and an Inspector-bound runtime preview.</summary>
-    public GeneratedMap Generate(string poolId, string entryId, int seed, TextAsset patterns) =>
-        Generate(poolId, GetEntry(poolId, entryId), seed, patterns);
-
-    private static GeneratedMap Generate(string poolId, Entry entry, int seed, TextAsset patterns)
+    public GeneratedMap Generate(string poolId, string entryId, int seed, TextAsset patterns)
     {
-        string expectedName = entry.PatternLibraryId + PatternSuffix;
-        if (!patterns || !string.Equals(patterns.name, expectedName, StringComparison.Ordinal))
-            throw new InvalidOperationException($"Map pool '{poolId}' entry '{entry.Id}' requires '{expectedName}.json'.");
-        if (entry.PatternSha256 != null)
-        {
-            using (var sha = SHA256.Create())
-            {
-                string actual = BitConverter.ToString(sha.ComputeHash(patterns.bytes)).Replace("-", "").ToLowerInvariant();
-                if (!string.Equals(actual, entry.PatternSha256, StringComparison.Ordinal))
-                    throw new InvalidOperationException($"Pattern '{expectedName}.json' does not match the published SHA-256 for map pool '{poolId}' entry '{entry.Id}'.");
-            }
-        }
+        var entry = GetEntry(poolId, entryId);
+        return Generate(poolId, entryId, seed, id => id == entry.PatternLibraryId ? patterns : LoadPattern(id));
+    }
 
-        var library = SecondFloorPatternLibrary.Read(patterns);
-        var knownIds = new HashSet<string>(library.Templates.Select(t => t.Id), StringComparer.Ordinal);
-        var knownFamilies = new HashSet<string>(library.FamilyRoots.Select(t => t.FamilyId), StringComparer.Ordinal);
+    private static TextAsset LoadPattern(string id) => Resources.Load<TextAsset>(PatternDirectory + id + PatternSuffix);
+
+    public GeneratedMap Generate(string poolId, string entryId, int seed, Func<string, TextAsset> resolvePattern)
+    {
+        if (resolvePattern == null) throw new ArgumentNullException(nameof(resolvePattern));
+        var entry = GetEntry(poolId, entryId);
+        var loaded = new Dictionary<string, (SecondFloorPatternLibrary Library, TextAsset Asset)>(StringComparer.Ordinal);
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        SecondFloorPatternLibrary Resolve(string id, string expectedHash, string context)
+        {
+            if (!loaded.TryGetValue(id, out var data))
+            {
+                var asset = resolvePattern(id);
+                if (!asset || asset.name != id + PatternSuffix)
+                    throw new InvalidOperationException($"{poolId}/{entryId} {context} requires '{id}{PatternSuffix}.json'.");
+                data = (SecondFloorPatternLibrary.Read(asset), asset);
+                loaded.Add(id, data);
+            }
+            if (expectedHash != null)
+            {
+                if (!hashes.TryGetValue(id, out var actual))
+                {
+                    using (var sha = SHA256.Create()) actual = BitConverter.ToString(sha.ComputeHash(data.Asset.bytes)).Replace("-", "").ToLowerInvariant();
+                    hashes.Add(id, actual);
+                }
+                if (actual != expectedHash) throw new InvalidOperationException($"{poolId}/{entryId} {context}: '{id}' does not match the published SHA-256.");
+            }
+            return data.Library;
+        }
+        var library = Resolve(entry.PatternLibraryId, entry.PatternSha256, "main");
         var random = new Random(seed ^ 0x534C4F54);
         var slots = new SecondFloorPatternGenerator.SlotSettings[entry.Regions.Count];
         var counts = new int[slots.Length];
         for (int i = 0; i < slots.Length; i++)
         {
             var region = entry.Regions[i];
+            var slotLibrary = region.PatternLibraryId == null ? library : Resolve(region.PatternLibraryId, region.PatternSha256, $"slot {(char)('A' + i)}");
+            var knownIds = new HashSet<string>(slotLibrary.Templates.Select(t => t.Id), StringComparer.Ordinal);
+            var knownFamilies = new HashSet<string>(slotLibrary.FamilyRoots.Select(t => t.FamilyId), StringComparer.Ordinal);
             counts[i] = random.Next(region.StripMin, region.StripMax + 1);
             if (region.AllowedTemplateIds != null)
             {
                 foreach (var id in region.AllowedTemplateIds)
-                    if (!knownIds.Contains(id)) throw new InvalidOperationException($"区域 {(char)('A' + i)} ({region.RegionTypeId})：模板库 {entry.PatternLibraryId} 中没有模板 {id}，请重新选择或恢复默认。");
+                    if (!knownIds.Contains(id)) throw new InvalidOperationException($"区域 {(char)('A' + i)} ({region.RegionTypeId})：模板库 {region.PatternLibraryId ?? entry.PatternLibraryId} 中没有模板 {id}，请重新选择或恢复默认。");
             }
             else if (region.AllowedTemplateFamilyIds != null)
                 foreach (var family in region.AllowedTemplateFamilyIds)
-                    if (!knownFamilies.Contains(family)) throw new InvalidOperationException($"区域 {(char)('A' + i)} ({region.RegionTypeId})：模板库 {entry.PatternLibraryId} 中没有家族 {family}，请重新选择或恢复默认。");
-            slots[i] = new SecondFloorPatternGenerator.SlotSettings(region.RegionTypeId, counts[i], region.MaxNoLoop, region.AllowedTemplateFamilyIds, region.AllowedTemplateIds);
+                    if (!knownFamilies.Contains(family)) throw new InvalidOperationException($"区域 {(char)('A' + i)} ({region.RegionTypeId})：模板库 {region.PatternLibraryId ?? entry.PatternLibraryId} 中没有家族 {family}，请重新选择或恢复默认。");
+            slots[i] = new SecondFloorPatternGenerator.SlotSettings(region.RegionTypeId, counts[i], region.MaxNoLoop, region.AllowedTemplateFamilyIds, region.AllowedTemplateIds,
+                region.PatternLibraryId == null ? null : slotLibrary, region.LocalTopology, region.LocalSpacing, region.LocalBudget, region.LocalGuarantees);
         }
         var progression = entry.Progression;
         var budget = entry.Budget;
@@ -474,7 +511,9 @@ public sealed class SecondFloorMapPools
     private static SecondFloorMapPools ReadDocument(JObject root)
     {
         CheckFields(root, "kind", "schemaVersion", "pools");
-        if (Text(root, "kind") != "plotweave-map-pools") throw Invalid(root, "kind must be 'plotweave-map-pools'.");
+        string kind = Text(root, "kind");
+        bool assembly = kind == "plotweave-world-assembly";
+        if (!assembly && kind != "plotweave-map-pools") throw Invalid(root, "expected a map pool or world assembly.");
         Integer(root, "schemaVersion", 1, 1);
         var rawPools = ArrayField(root, "pools", 1, 64);
         var pools = new List<Pool>(rawPools.Count);
@@ -493,7 +532,7 @@ public sealed class SecondFloorMapPools
             var entryIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var rawEntry in rawEntries)
             {
-                var entry = ReadEntry(Object(rawEntry));
+                var entry = ReadEntry(Object(rawEntry), assembly);
                 if (!entryIds.Add(entry.Id)) throw Invalid(rawEntry, $"duplicate entry ID '{entry.Id}' in pool '{id}'.");
                 entries.Add(entry);
             }
@@ -502,7 +541,7 @@ public sealed class SecondFloorMapPools
         return new SecondFloorMapPools(pools);
     }
 
-    private static Entry ReadEntry(JObject entry)
+    private static Entry ReadEntry(JObject entry, bool assembly)
     {
         CheckFields(entry, "id", "name", "weight", "patternLibraryId", "patternSha256", "regions", "regionLinks",
             "guarantees", "teleportsOut", "entryPoints", "budget", "progression",
@@ -510,19 +549,16 @@ public sealed class SecondFloorMapPools
             "looseness", "allowCrossing", "crossChance", "localClustering", "topology");
         string id = Id(entry, "id");
         string patternId = Id(entry, "patternLibraryId");
-        string hash = null;
-        if (entry.Property("patternSha256") != null)
-        {
-            hash = Text(entry, "patternSha256");
-            if (!HashPattern.IsMatch(hash)) throw Invalid(entry["patternSha256"], "expected 64 lowercase hexadecimal digits.");
-        }
+        string hash = ReadHash(entry);
 
         var rawRegions = ArrayField(entry, "regions", 1, 12);
         var regions = new RegionSlot[rawRegions.Count];
         for (int i = 0; i < regions.Length; i++)
         {
             var region = Object(rawRegions[i]);
-            CheckFields(region, "regionTypeId", "stripMin", "stripMax", "maxNoLoop", "allowedTemplateFamilyIds", "allowedTemplateIds");
+            if (assembly) CheckFields(region, "regionTypeId", "stripMin", "stripMax", "maxNoLoop", "allowedTemplateFamilyIds", "allowedTemplateIds",
+                "patternLibraryId", "patternSha256", "recipeId", "recipeName", "recipeRevision", "budget", "topology", "guarantees", "ringSpacing");
+            else CheckFields(region, "regionTypeId", "stripMin", "stripMax", "maxNoLoop", "allowedTemplateFamilyIds", "allowedTemplateIds");
             bool exact = region.Property("allowedTemplateIds") != null;
             string field = exact ? "allowedTemplateIds" : "allowedTemplateFamilyIds";
             string[] allowed = null;
@@ -534,8 +570,23 @@ public sealed class SecondFloorMapPools
                 allowed = list.Values<string>().Distinct(StringComparer.Ordinal).ToArray();
             }
             int min = Integer(region, "stripMin", 3, 24);
+            string libraryId = region.Property("patternLibraryId") == null ? null : Id(region, "patternLibraryId");
+            string localHash = ReadHash(region);
+            string recipeId = region.Property("recipeId") == null ? null : Id(region, "recipeId");
+            if ((recipeId != null || localHash != null) && libraryId == null) throw Invalid(region, "pinned recipes and hashes require patternLibraryId.");
+            long? revision = null;
+            if (region.Property("recipeRevision") != null)
+            {
+                double value = Number(region, "recipeRevision", 1);
+                if (value > 9007199254740991d || value != Math.Truncate(value)) throw Invalid(region["recipeRevision"], "expected a positive safe integer.");
+                revision = (long)value;
+            }
+            var localGuarantees = region.Property("guarantees") == null ? (GuaranteeSettings?)null : ReadGuarantees(region);
             regions[i] = new RegionSlot(Id(region, "regionTypeId"), min, Integer(region, "stripMax", min, 24),
-                Integer(region, "maxNoLoop", 0, 20), exact ? null : allowed, exact ? allowed : null);
+                Integer(region, "maxNoLoop", 0, 20), exact ? null : allowed, exact ? allowed : null, libraryId, localHash, recipeId,
+                region.Property("recipeName") == null ? null : Text(region, "recipeName"), revision,
+                ReadLocalTopology(region, entry), region.Property("ringSpacing") == null ? (RingSpacing?)null : ReadSpacing(region),
+                region.Property("budget") == null ? (BudgetTargets?)null : ReadBudget(region, true), localGuarantees);
         }
 
         var regionLinks = ReadRegionLinks(entry, regions.Length);
@@ -543,14 +594,7 @@ public sealed class SecondFloorMapPools
         var teleportsOut = ReadTeleportsOut(entry, regions.Length);
         var entryPoints = ReadEntryPoints(entry, regions.Length);
 
-        var budget = ObjectField(entry, "budget");
-        CheckFields(budget, "resourceMin", "resourceMax", "difficultyMin", "difficultyMax");
-        double? resourceMin = Bound(budget, "resourceMin"), resourceMax = Bound(budget, "resourceMax");
-        double? difficultyMin = Bound(budget, "difficultyMin"), difficultyMax = Bound(budget, "difficultyMax");
-        if (resourceMin.HasValue && resourceMax.HasValue && resourceMin.Value > resourceMax.Value)
-            throw Invalid(budget, "resourceMin must not exceed resourceMax.");
-        if (difficultyMin.HasValue && difficultyMax.HasValue && difficultyMin.Value > difficultyMax.Value)
-            throw Invalid(budget, "difficultyMin must not exceed difficultyMax.");
+        var budget = ReadBudget(entry, false);
 
         var progression = ObjectField(entry, "progression");
         CheckFields(progression, "baseLevel", "levelPerHop", "maxLevel");
@@ -591,11 +635,49 @@ public sealed class SecondFloorMapPools
             : (topology?.Property("localClustering") != null && BooleanField(topology, "localClustering"));
 
         return new Entry(id, Text(entry, "name"), Number(entry, "weight", double.Epsilon), patternId, hash, regions,
-            new BudgetTargets(resourceMin, resourceMax, difficultyMin, difficultyMax),
+            budget,
             new LevelProgression(baseLevel, (float)levelPerHop, maxLevel), spacing,
             spawnRegionSlot, minCycleLength, extraLoopChance, localClustering,
             regionLinks, guarantees, teleportsOut, entryPoints,
             minLoopsPerRegion, looseness, allowCrossing, crossChance);
+    }
+
+    private static string ReadHash(JObject obj)
+    {
+        if (obj.Property("patternSha256") == null) return null;
+        var hash = Text(obj, "patternSha256");
+        if (!HashPattern.IsMatch(hash)) throw Invalid(obj["patternSha256"], "expected 64 lowercase hexadecimal digits.");
+        return hash;
+    }
+
+    private static RingSpacing ReadSpacing(JObject obj) => Text(obj, "ringSpacing") switch
+    {
+        "legacy" => RingSpacing.Legacy, "balanced" => RingSpacing.Balanced, "spacious" => RingSpacing.Spacious,
+        _ => throw Invalid(obj["ringSpacing"], "expected legacy, balanced or spacious.")
+    };
+
+    private static BudgetTargets ReadBudget(JObject obj, bool optionalBounds)
+    {
+        var b = ObjectField(obj, "budget");
+        CheckFields(b, "resourceMin", "resourceMax", "difficultyMin", "difficultyMax");
+        double? Get(string field) => optionalBounds && b.Property(field) == null ? null : Bound(b, field);
+        var result = new BudgetTargets(Get("resourceMin"), Get("resourceMax"), Get("difficultyMin"), Get("difficultyMax"));
+        if (result.ResourceMin > result.ResourceMax || result.DifficultyMin > result.DifficultyMax) throw Invalid(b, "budget minimum must not exceed maximum.");
+        return result;
+    }
+
+    private static SecondFloorPatternGenerator.TopologyOptions? ReadLocalTopology(JObject slot, JObject entry)
+    {
+        if (slot.Property("topology") == null) return null;
+        var local = ObjectField(slot, "topology");
+        CheckFields(local, "minCycleLength", "minLoopsPerRegion", "extraLoopChance", "looseness", "allowCrossing", "crossChance", "localClustering");
+        var parent = entry["topology"] as JObject;
+        JObject Owner(string key) => local.Property(key) != null ? local : entry.Property(key) != null ? entry : parent?.Property(key) != null ? parent : null;
+        int Int(string key, int min, int max, int fallback) => Owner(key) is JObject o ? Integer(o, key, min, max) : fallback;
+        double Rate(string key) => Owner(key) is JObject o ? UnitInterval(o, key) : 0d;
+        bool Flag(string key) => Owner(key) is JObject o && BooleanField(o, key);
+        return new SecondFloorPatternGenerator.TopologyOptions(null, Int("minCycleLength", 3, 20, 3), Rate("extraLoopChance"), Flag("localClustering"),
+            null, GuaranteeSettings.None, null, null, Int("minLoopsPerRegion", 1, 8, 1), Rate("looseness"), Flag("allowCrossing"), Rate("crossChance"));
     }
 
     private static (int From, int To)[] ReadRegionLinks(JObject entry, int regionCount)

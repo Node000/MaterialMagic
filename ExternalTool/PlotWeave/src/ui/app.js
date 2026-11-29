@@ -21,6 +21,7 @@ import { MobileShell } from './mobile.js';
 import { TemplateEditorView } from './template-editor.js';
 import { FloorEditorView } from './floor-editor.js';
 import { MapPoolsEditor } from './map-pools-editor.js';
+import { RegionRecipeEditor } from './region-recipe-editor.js';
 import { WorldView } from './world-view.js';
 import { parseWorldPools, serializeWorldPools, worldEntryToFloorProfile } from '../core/world-pools.js';
 import { parseTemplateLibrary, serializeTemplateLibrary, validateStripTemplate } from '../core/strip-templates.js';
@@ -250,9 +251,13 @@ function boot() {
   };
   let worldView = null;
 
+  const legacyPools = new URLSearchParams(location.search).get('legacyPools') === '1';
+  if (legacyPools) store.setMode('pools');
+  const poolsLabel = legacyPools ? '旧版地图生成池' : '区域配方';
+  wsPools.setAttribute('aria-label', poolsLabel);
   const MODE_TABS = [
     { id: 'templates', label: '条带模板' },
-    { id: 'pools', label: '地图生成池' },
+    { id: 'pools', label: poolsLabel },
     { id: 'world', label: '完整地图' },
   ];
   const modeButtons = new Map();
@@ -280,7 +285,7 @@ function boot() {
   function syncModeViews() {
     const mode = store.mode;
     wsPools.hidden = mode !== 'pools';
-    if (previousMode === 'pools' && mode !== 'pools') poolsEditor.leave();
+    if (previousMode === 'pools' && mode !== 'pools') poolsEditor.leave?.();
     if (mode === 'pools' && previousMode !== mode) void poolsEditor.refresh();
     previousMode = mode;
     wsTemplates.hidden = mode !== 'templates';
@@ -300,7 +305,7 @@ function boot() {
       });
     } else if (mode === 'pools') {
       window.requestAnimationFrame(() => {
-        poolsEditor.resize();
+        poolsEditor.resize?.();
       });
     } else if (mode === 'world') {
       window.requestAnimationFrame(() => {
@@ -446,24 +451,10 @@ function boot() {
     const pool = worldPools?.pools?.[tierIndex];
     if (!pool || !entry) throw Error('找不到目标级地图配置。');
     const intSeed = toInt32Seed(seed);
-    const normalizedConfig = {
-      kind: 'plotweave-map-pools',
-      schemaVersion: 1,
-      pools: [
-        {
-          id: pool.id,
-          name: pool.name,
-          tier: pool.tier ?? (tierIndex + 1),
-          level: pool.level ?? (tierIndex + 1),
-          entries: [
-            {
-              ...entry,
-              patternLibraryId: entry.patternLibraryId || 'test10-midleCUBE',
-            },
-          ],
-        },
-      ],
-    };
+    // Use the same wire representation for preview and release (including slot overrides).
+    const normalizedConfig = JSON.parse(serializeWorldPools(worldPools));
+    const wirePool = normalizedConfig.pools[tierIndex];
+    normalizedConfig.pools = [{...wirePool, entries: wirePool.entries.filter(e => e.id === entry.id)}];
     const data = await poolApi('preview', {
       config: normalizedConfig,
       poolId: pool.id,
@@ -488,9 +479,10 @@ function boot() {
     getEngine,
     setEngine,
     previewViaUnity: previewWorldViaUnity,
+    publishWorld: (config, revision) => poolApi('publish', {config, revision}),
     isUnityUnavailableError,
   });
-  const poolsEditor = new MapPoolsEditor(wsPools, {
+  const poolsEditor = !legacyPools ? new RegionRecipeEditor(wsPools, { store, listPatterns: () => poolApi('patterns') }) : new MapPoolsEditor(wsPools, {
     store,
     getPools: () => store.dungeon.mapPools,
     updatePools: config => store.commitProject(project => { project.dungeon.mapPools = config; }, { label: '编辑地图生成池' }),
@@ -619,11 +611,11 @@ function boot() {
       class: 'btn primary',
       type: 'button',
       id: 'btn-generate',
-      title: '打开地图生成池 (N)',
+      title: `打开${poolsLabel} (N)`,
       onclick: () => store.setMode('pools'),
     },
     icon('generate'),
-    h('span', null, '地图生成池'),
+    h('span', null, poolsLabel),
   );
 
   const themeBtn = h('button', {
@@ -636,7 +628,7 @@ function boot() {
       const theme = toggleTheme();
       canvas.setTheme(theme);
       floorEditor.setTheme(theme);
-      poolsEditor.setTheme(theme);
+      poolsEditor.setTheme?.(theme);
       worldView.setTheme(theme);
       syncThemeButton(theme);
       toast(`已切换到${theme === 'light' ? '亮色' : '暗色'}主题`, { type: 'info' });
@@ -715,7 +707,7 @@ function boot() {
             const theme = toggleTheme();
             canvas.setTheme(theme);
             floorEditor.setTheme(theme);
-            poolsEditor.setTheme(theme);
+            poolsEditor.setTheme?.(theme);
             syncThemeButton(theme);
             toast(`已切换到${theme === 'light' ? '亮色' : '暗色'}主题`, { type: 'info' });
           },
@@ -1285,6 +1277,10 @@ function boot() {
 
     if (mod && key === 's') {
       event.preventDefault();
+      if (store.mode === 'pools' && !legacyPools) {
+        try { poolsEditor.save(); } catch (error) { toast(error.message, { type: 'error' }); return; }
+        if (!directory.handle) return;
+      }
       if (directory.handle) void directoryAction(() => saveDirectory({ project: store.mode !== 'floor', map: store.mode === 'floor' }));
       else directoryMenu();
       return;
@@ -1315,7 +1311,7 @@ function boot() {
     }
     if (key === 'f') {
       if (store.mode === 'floor') floorEditor.fit();
-      else if (store.mode === 'pools') poolsEditor.fit();
+      else if (store.mode === 'pools') poolsEditor.fit?.();
       else if (store.mode === 'world') worldView.fitAll();
       else canvas.fit();
       return;

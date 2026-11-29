@@ -28,6 +28,7 @@ import {
 } from './constants.js';
 import { createSampleProject } from '../data/sample-project.js';
 import { defaultMapPools } from './map-pools.js';
+import { normalizeRegionRecipe } from './region-recipes.js';
 import {
   createDefaultStripTemplates,
   defaultCellTypes,
@@ -293,6 +294,7 @@ export function normalizeProject(raw) {
 
   return {
     ...source,
+    regionRecipes: Array.isArray(source.regionRecipes) ? source.regionRecipes : [],
     app: asString(source.app, APP_ID),
     schemaVersion: Math.max(1, Math.round(asNumber(source.schemaVersion, SCHEMA_VERSION))),
     meta: normalizeMeta(source.meta),
@@ -474,6 +476,14 @@ export function validateProject(project) {
     return { ok: false, errors: issues, warnings: [], issues };
   }
 
+  const recipeIds = new Set();
+  for (const [index, raw] of (project.regionRecipes ?? []).entries()) {
+    try {
+      const recipe = normalizeRegionRecipe(raw);
+      if (recipeIds.has(recipe.id)) throw new Error(`重复的区域配方 ID：${recipe.id}`);
+      recipeIds.add(recipe.id);
+    } catch (cause) { error('regionRecipe.invalid', cause.message, `regionRecipes[${index}]`); }
+  }
   if (project.app !== APP_ID) {
     warn('project.app', `工程标识为「${project.app || '空'}」，不是 ${APP_ID}。`, 'app');
   }

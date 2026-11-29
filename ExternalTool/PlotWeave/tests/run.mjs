@@ -19,3 +19,4 @@ import './floor-exploration.test.mjs';
 import './map-pool-exploration-api.test.mjs';
 import './floor-contacts.test.mjs';
 import './world-pools.test.mjs';
+import './region-recipes.test.mjs';

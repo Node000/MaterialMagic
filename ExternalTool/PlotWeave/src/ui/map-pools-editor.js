@@ -278,6 +278,7 @@ function showNumber(value) {
   return Number.isFinite(value) ? value.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '—';
 }
 
+// Compatibility editor, reachable from the region workspace via ?legacyPools=1.
 export class MapPoolsEditor {
   constructor(
     root,

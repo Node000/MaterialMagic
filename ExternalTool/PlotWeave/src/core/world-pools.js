@@ -19,6 +19,10 @@ import {
 import { POOL_KIND, POOL_VERSION, RING_SPACING, defaultRegionLinksForCount, regionTemplateFields } from './map-pools.js';
 import { RNG, normalizeSeed, randomSeed } from './rng.js';
 
+export const WORLD_ASSEMBLY_KIND = 'plotweave-world-assembly';
+const assemblyFields = ['recipeId', 'recipeName', 'recipeRevision', 'patternLibraryId', 'topology', 'budget', 'guarantees', 'ringSpacing'];
+export const hasSlotAssembly = region => assemblyFields.some(key => region[key] !== undefined);
+export const hasWorldAssembly = world => world.pools.some(pool => pool.entries.some(entry => entry.regions.some(hasSlotAssembly)));
 export const WORLD_TIER_COUNT = 3;
 export const WORLD_TIER_IDS = Object.freeze(['level-1', 'level-2', 'level-3']);
 export const WORLD_TIER_NAMES = Object.freeze(['1级地图', '2级地图', '3级地图（太空）']);
@@ -242,7 +246,13 @@ export function normalizeWorldMapEntry(raw, levelIndex = 0) {
     patternLibraryId,
     ringSpacing,
     spawnRegionSlot: profile.spawnRegionSlot,
-    regions: profile.regions,
+    regions: profile.regions.map((region, index) => {
+      const raw = source.regions?.[index];
+      return { ...region,
+        ...(typeof raw?.recipeName === 'string' ? { recipeName: raw.recipeName } : {}),
+        ...(Number.isSafeInteger(raw?.recipeRevision) ? { recipeRevision: raw.recipeRevision } : {}),
+      };
+    }),
     regionLinks: profile.regionLinks,
     teleportsOut: profile.teleportsOut,
     entryPoints: profile.entryPoints,
@@ -334,7 +344,7 @@ export function normalizeWorldPools(raw) {
 
 export function worldEntryToFloorProfile(entry) {
   const normalized = normalizeWorldMapEntry(entry);
-  return normalizeFloorProfile({
+  const profile = normalizeFloorProfile({
     id: normalized.id,
     name: normalized.name,
     description: normalized.description,
@@ -348,6 +358,7 @@ export function worldEntryToFloorProfile(entry) {
     budget: normalized.budget,
     progression: normalized.progression,
   });
+  return { ...profile, regions: normalized.regions };
 }
 
 export function selectWorldEntry(pool, { entryId = '', seed = null } = {}) {
@@ -369,6 +380,7 @@ export function generateWorldTierMap({
   entryId = '',
   seed = null,
   stripTemplates,
+  regionLibraries,
   cellTypes = DEFAULT_CELL_TYPES,
   attempts = 18,
 } = {}) {
@@ -385,6 +397,7 @@ export function generateWorldTierMap({
   const map = generateFloorMap({
     profile,
     stripTemplates,
+    regionLibraries,
     cellTypes,
     seed: finalSeed,
     attempts: effectiveAttempts,
@@ -406,7 +419,7 @@ export function generateWorldTierMap({
 export function serializeWorldPools(worldPools) {
   const normalized = normalizeWorldPools(worldPools);
   const payload = {
-    kind: POOL_KIND,
+    kind: hasWorldAssembly(normalized) ? WORLD_ASSEMBLY_KIND : POOL_KIND,
     schemaVersion: POOL_VERSION,
     pools: normalized.pools.map((pool) => ({
       id: pool.id,
@@ -428,6 +441,8 @@ export function serializeWorldPools(worldPools) {
         crossChance: entry.topology.crossChance,
         localClustering: Boolean(entry.topology.localClustering),
         regions: entry.regions.map((r) => ({
+          ...Object.fromEntries(assemblyFields
+            .filter(key => r[key] !== undefined).map(key => [key, r[key]])),
           ...regionTemplateFields(r),
           regionTypeId: r.regionTypeId || r.id,
           stripMin: r.stripMin,
@@ -499,8 +514,8 @@ export function parseWorldPools(jsonText) {
   } catch (error) {
     return { ok: false, errors: [`JSON 解析失败：${error.message}`], worldPools: null };
   }
-  if (!isObject(raw) || raw.kind !== POOL_KIND || !Array.isArray(raw.pools)) {
-    return { ok: false, errors: ['文件不是有效的地图池配置 JSON（缺少 kind: "plotweave-map-pools" 或 pools）。'], worldPools: null };
+  if (!isObject(raw) || ![POOL_KIND, WORLD_ASSEMBLY_KIND].includes(raw.kind) || !Array.isArray(raw.pools) || (raw.kind === WORLD_ASSEMBLY_KIND && raw.schemaVersion !== POOL_VERSION)) {
+    return { ok: false, errors: ['请选择地图池或受支持的浏览器整图组装 JSON。'], worldPools: null };
   }
   let worldPools;
   try { worldPools = normalizeWorldPools(raw); } catch (error) { return { ok: false, errors: [error.message], worldPools: null }; }

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { POOL_ID, regionTemplateFields, validateMapPools } from '../src/core/map-pools.js';
 
+import { normalizeRegionRecipe } from '../src/core/region-recipes.js';
+
 const PREFIX = '/api/map-pools/';
 const FILE_NAME = 'SecondFloor.map-pools.json';
 const PATTERN_SUFFIX = '.patterns.json';
@@ -35,8 +37,20 @@ async function readBody(request) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
   catch { throw new ApiError(400, '地图池请求不是有效 JSON。'); }
 }
+const ASSEMBLY = 'plotweave-world-assembly';
+const SLOT_FIELDS = ['recipeId','recipeName','recipeRevision','patternLibraryId','topology','budget','guarantees','ringSpacing'];
+function slotFields(r, entry, assembly) {
+  if (!SLOT_FIELDS.some(k => r[k] !== undefined)) return {};
+  if (!assembly) throw new ApiError(422, '含配方槽位的配置必须使用整图组装格式。');
+  try {
+    const recipe = normalizeRegionRecipe({...r, id:r.recipeId ?? 'slot', name:r.recipeName ?? '区域', revision:r.recipeRevision ?? 1, patternLibraryId:r.patternLibraryId ?? entry.patternLibraryId});
+    const values = {...recipe, recipeId:recipe.id, recipeName:recipe.name, recipeRevision:recipe.revision};
+    return Object.fromEntries(SLOT_FIELDS.filter(k => r[k] !== undefined).map(k => [k, values[k]]));
+  } catch (error) { throw new ApiError(422, `${entry.id} / ${r.regionTypeId}：${error.message}`); }
+}
 function configForPreview(config) {
-  const issues = validateMapPools(config);
+  const assembly = config?.kind === ASSEMBLY;
+  const issues = validateMapPools(assembly ? {...config, kind:'plotweave-map-pools'} : config);
   if (issues.length) throw new ApiError(422, '地图池配置未通过校验。', issues);
   // A saved configuration may already be pinned. A fresh preview authorizes the current bytes instead.
   return { kind: config.kind, schemaVersion: config.schemaVersion, pools: config.pools.map(p => ({
@@ -56,7 +70,7 @@ function configForPreview(config) {
       ...(e.localClustering !== undefined ? { localClustering: e.localClustering } : {}),
       regions: e.regions.map(r => ({
         regionTypeId: r.regionTypeId, stripMin: r.stripMin, stripMax: r.stripMax, maxNoLoop: r.maxNoLoop,
-        ...regionTemplateFields(r),
+        ...slotFields(r, e, assembly), ...regionTemplateFields(r),
       })),
       ...(e.regionLinks !== undefined ? { regionLinks: e.regionLinks } : {}),
       ...(e.guarantees !== undefined ? { guarantees: e.guarantees } : {}),
@@ -82,7 +96,15 @@ export function createMapPoolApi({ projectRoot, host, port }) {
     if (bytes === null) throw new ApiError(422, `找不到 Patterns/${id}${PATTERN_SUFFIX}，请先从条带模板页导出。`);
     return sha(bytes);
   };
-  const approved = (client, poolId, entry, hash) => sha(JSON.stringify([client, poolId, entry, hash]));
+  async function pinLibraries(entry, kind, cache = new Map()) {
+    const useMain = kind !== ASSEMBLY || (entry.regionLinks?.length ?? entry.regions.length - 1) > 0 || entry.regions.some(r => !r.patternLibraryId);
+    const libraryId = useMain ? entry.patternLibraryId : entry.regions[0].patternLibraryId;
+    const get = id => { if (!cache.has(id)) cache.set(id, patternHash(id)); return cache.get(id); };
+    if (useMain) entry.patternSha256 = await get(libraryId);
+    for (const slot of entry.regions) if (slot.patternLibraryId) slot.patternSha256 = await get(slot.patternLibraryId);
+    return {libraryId, hash:await get(libraryId)};
+  }
+  const approved = (client, kind, poolId, pinnedEntry) => sha(JSON.stringify([client, kind, poolId, pinnedEntry]));
   async function generate(config, poolId, entryId, seed, libraryId, hash, response) {
     if (previewActive) throw new ApiError(409, '已有预览请求在运行，请等它完成。');
     previewActive = true;
@@ -188,16 +210,17 @@ export function createMapPoolApi({ projectRoot, host, port }) {
           const { poolId, entryId, seed } = body;
           const entry = config.pools.find(p => p.id === poolId)?.entries.find(e => e.id === entryId);
           if (!entry || !Number.isInteger(seed) || seed < -2147483648 || seed > 2147483647) throw new ApiError(422, '配方不存在，或种子不是 32 位整数。');
-          const hash = await patternHash(entry.patternLibraryId);
-          // Unity checks the selected entry and the bytes it loaded before generating.
-          entry.patternSha256 = hash;
-          const data = await generate(config, poolId, entryId, seed, entry.patternLibraryId, hash, response);
-          delete entry.patternSha256;
-          if (hash !== await patternHash(entry.patternLibraryId)) throw new ApiError(409, '预览期间 Pattern 库变更，请重新预览。');
+          const {libraryId, hash} = await pinLibraries(entry, config.kind);
+          const key = approved(client, config.kind, poolId, entry);
+          const data = await generate(config, poolId, entryId, seed, libraryId, hash, response);
+          if (config.kind === ASSEMBLY && data.assemblyVersion !== 1) throw new ApiError(422, 'Unity 未确认支持组装格式，不能作为发布预览。');
+          if (data.diagnostics?.errors?.length) throw new ApiError(422, 'Unity 预览未通过校验。', data.diagnostics.errors);
+          await pinLibraries(entry, config.kind);
+          if (key !== approved(client, config.kind, poolId, entry)) throw new ApiError(409, '预览期间 Pattern 库变更，请重新预览。');
           // An exploration reroll is not a release preview and cannot authorize a publish.
           if (path === `${PREFIX}preview`) {
             if (approvals.size >= MAX_APPROVALS) approvals.delete(approvals.values().next().value);
-            approvals.add(approved(client, poolId, entry, hash));
+            approvals.add(key);
             reply(response, 200, data);
           } else {
             const { kind, schemaVersion, id, spawn, cells, edges } = data.floor;
@@ -210,10 +233,10 @@ export function createMapPoolApi({ projectRoot, host, port }) {
             const old = await ignoreMissing(published);
             if (body.revision !== (old === null ? null : sha(old))) throw new ApiError(409, '游戏配置已在外部变化；请刷新已发布状态，确认后重试。');
             const missing = [];
+            const hashes = new Map();
             for (const pool of config.pools) for (const entry of pool.entries) {
-              const hash = await patternHash(entry.patternLibraryId);
-              if (!approvals.has(approved(client, pool.id, entry, hash))) missing.push(`${pool.id} / ${entry.id}`);
-              entry.patternSha256 = hash;
+              await pinLibraries(entry, config.kind, hashes);
+              if (!approvals.has(approved(client, config.kind, pool.id, entry))) missing.push(`${pool.id} / ${entry.id}`);
             }
             if (missing.length) throw new ApiError(409, '请先预览所有要发布的当前配方（修改或替换 Pattern 后需重验）。', missing);
             const bytes = Buffer.from(JSON.stringify(config, null, 2) + '\n');

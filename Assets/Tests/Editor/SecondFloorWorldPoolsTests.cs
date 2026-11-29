@@ -200,6 +200,53 @@ public sealed class SecondFloorWorldPoolsTests
         finally { UnityEngine.Object.DestroyImmediate(patterns); }
     }
 
+    [Test]
+    public void AssemblyResolvesDistinctRegionLibrariesAndUsesMainLibraryForBridge()
+    {
+        var sample = Resources.Load<TextAsset>("Data/Maps/Patterns/Sample.patterns");
+        var doc = JObject.Parse(BuildFourTierJson());
+        doc["kind"] = "plotweave-world-assembly";
+        var entry = (JObject)doc["pools"][0]["entries"][0];
+        var regions = (JArray)entry["regions"];
+        regions.RemoveAt(2);
+        entry["regionLinks"] = new JArray(new JArray(0, 1));
+        entry["spawnRegionSlot"] = "A";
+        var assets = new Dictionary<string, TextAsset> { ["Sample"] = sample };
+        var resolved = new List<string>();
+        try
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                string id = "Area" + i;
+                var library = JObject.Parse(sample.text);
+                foreach (var template in ((JArray)library["templates"]).OfType<JObject>().ToArray())
+                {
+                    if ((string)template["role"] == "bridge") { template.Remove(); continue; }
+                    template["id"] = id + "_" + (string)template["id"];
+                    if (template["parentTemplateId"]?.Type == JTokenType.String)
+                        template["parentTemplateId"] = id + "_" + (string)template["parentTemplateId"];
+                }
+                assets[id] = new TextAsset(library.ToString()) { name = id + ".patterns" };
+                regions[i]["patternLibraryId"] = id;
+                regions[i]["recipeId"] = "recipe_" + i;
+                regions[i]["recipeName"] = id;
+                regions[i]["recipeRevision"] = 1;
+            }
+            TextAsset Resolve(string id) { resolved.Add(id); return assets[id]; }
+            var generated = SecondFloorMapPools.Read(doc.ToString()).Generate("level-1", "tier1_standard", 101, Resolve);
+            Assert.That(resolved.Distinct(), Is.EquivalentTo(assets.Keys));
+            Assert.That(generated.Strips.Count(s => s.Slot < 0), Is.EqualTo(1));
+            foreach (var strip in generated.Strips.Where(s => s.Slot >= 0))
+                StringAssert.StartsWith("Area" + strip.Slot + "_", strip.TemplateId);
+            regions[1]["patternSha256"] = new string('0', 64);
+            Assert.Throws<InvalidOperationException>(() => SecondFloorMapPools.Read(doc.ToString()).Generate("level-1", "tier1_standard", 101, Resolve));
+        }
+        finally
+        {
+            foreach (var asset in assets.Where(pair => pair.Key != "Sample")) UnityEngine.Object.DestroyImmediate(asset.Value);
+        }
+    }
+
     private static string BuildFourTierJson()
     {
         var tiers = new JArray();

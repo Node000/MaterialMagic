@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("MaterialMagic.Tests")]
+
 // Keep the ranking and augmenting-path rules in sync with PlotWeave's cell-guarantees.js.
 internal static class SecondFloorGuaranteePlanner
 {
@@ -24,17 +26,24 @@ internal static class SecondFloorGuaranteePlanner
     private static readonly string[] Fallback = { "reward", "event", "combat", "empty" };
 
     internal static Result Plan(IReadOnlyList<Cell> cells, IEnumerable<int> regionIds,
-        int shopMin, int restMin, int perShop, int perRest)
+        int shopMin, int restMin, int perShop, int perRest,
+        IReadOnlyList<SecondFloorMapPools.GuaranteeSettings?> localGuarantees = null)
     {
         var result = new Result();
-        if (shopMin == 0 && restMin == 0 && perShop == 0 && perRest == 0) return result;
+        if (shopMin == 0 && restMin == 0 && perShop == 0 && perRest == 0 &&
+            (localGuarantees == null || !localGuarantees.Any(g => g.HasValue && (g.Value.ShopMin > 0 || g.Value.RestMin > 0)))) return result;
         var regions = regionIds.Distinct().OrderBy(r => r).ToArray();
         var existing = Kinds.ToDictionary(t => t, t => cells.Where(c => c.Type == t).ToArray());
         var demands = new List<(int Region, string Type)>();
         var owner = new Dictionary<int, int>(); // cell -> demand
         var placed = new Dictionary<int, int>(); // demand -> cell
         bool Within(Cell c, int region) => region < 0 || c.Region == region;
-        int Target(int region, string t) => region < 0 ? (t == "shop" ? shopMin : restMin) : (t == "shop" ? perShop : perRest);
+        int Target(int region, string t)
+        {
+            if (region < 0) return t == "shop" ? shopMin : restMin;
+            var local = localGuarantees != null && region < localGuarantees.Count ? localGuarantees[region] : null;
+            return t == "shop" ? Math.Max(perShop, local?.ShopMin ?? 0) : Math.Max(perRest, local?.RestMin ?? 0);
+        }
         int Deficit(int r, string t) => Target(r, t) - existing[t].Count(c => Within(c, r));
         void Append(int r, string t, int count) { for (int i = 0; i < count; i++) demands.Add((r, t)); }
         foreach (var r in regions) foreach (var t in Kinds) Append(r, t, Deficit(r, t));

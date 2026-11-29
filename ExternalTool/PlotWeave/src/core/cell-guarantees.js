@@ -3,10 +3,14 @@ const kinds = ['shop', 'rest'];
 const fallback = ['reward', 'event', 'combat', 'empty'];
 const protectedTypes = new Set(['spawn', 'teleport', ...kinds]);
 
-export function planCellGuarantees(cells, regionCount, g = {}) {
+export function regionGuaranteeMinimum(g, local, type) {
+  return Math.max(g?.[type === 'shop' ? 'perRegionShopMin' : 'perRegionRestMin'] || 0, local?.[type + 'Min'] || 0);
+}
+
+export function planCellGuarantees(cells, regionCount, g = {}, localGuarantees = []) {
   const demands = [], owner = new Map(), placed = new Map();
   const regions = Array.from({ length: regionCount }, (_, i) => i);
-  const target = (region, type) => (region < 0 ? g[type + 'Min'] : g[type === 'shop' ? 'perRegionShopMin' : 'perRegionRestMin']) || 0;
+  const target = (region, type) => region < 0 ? (g[type + 'Min'] || 0) : regionGuaranteeMinimum(g, localGuarantees[region], type);
   const within = (c, region) => region < 0 || c.region === region;
   const existing = Object.fromEntries(kinds.map(type => [type, cells.filter(c => c.type === type)]));
   const count = (region, type) => existing[type].filter(c => within(c, region)).length;

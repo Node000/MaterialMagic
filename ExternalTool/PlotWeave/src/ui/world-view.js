@@ -7,6 +7,7 @@
 import { DUNGEON_REGION_PRESETS, clamp } from '../core/constants.js';
 import { estimateFloorBudget } from '../core/floor-generator.js';
 import { MAX_REGION_SLOTS, RING_SPACING, defaultRegionLinksForCount, regionTemplateFields } from '../core/map-pools.js';
+import { normalizeRegionRecipe, parseRegionRecipe, recipeToSlot, serializeRegionRecipe } from '../core/region-recipes.js';
 import { randomSeed } from '../core/rng.js';
 import {
   WORLD_TIER_COUNT,
@@ -15,6 +16,8 @@ import {
   createWorldMapEntry,
   formatSpawnRegionLabel,
   generateWorldTierMap,
+  hasSlotAssembly,
+  hasWorldAssembly,
   normalizeWorldMapEntry,
   normalizeWorldPools,
   selectWorldEntry,
@@ -47,6 +50,7 @@ export class WorldView {
     getEngine = null,
     setEngine = null,
     previewViaUnity = null,
+    publishWorld = null,
     isUnityUnavailableError = null,
   }) {
     this.root = root;
@@ -54,6 +58,7 @@ export class WorldView {
     this.getEngine = getEngine;
     this.setEngine = setEngine;
     this.previewViaUnity = previewViaUnity;
+    this.publishWorld = publishWorld;
     this.isUnityUnavailableError = isUnityUnavailableError;
 
     this.collapsedTiers = new Set();
@@ -220,6 +225,7 @@ export class WorldView {
     const wantUnity = (this.getEngine ? this.getEngine() : 'offline') === 'unity' && typeof this.previewViaUnity === 'function';
 
     const { entry: chosenEntry, pickedRandomly } = selectWorldEntry(pool, { entryId, seed });
+    const browserOnly = chosenEntry?.regions.some(hasSlotAssembly);
     if (wantUnity && chosenEntry) {
       try {
         const unityRes = await this.previewViaUnity({ worldPools: wp, tierIndex, entry: chosenEntry, seed });
@@ -263,43 +269,45 @@ export class WorldView {
     }
 
     try {
-      const requiresNamedLibrary = chosenEntry?.regions.some(hasCustomTemplates);
-      let stripTemplates = this.store.dungeon.stripTemplates;
-      let cellTypes = this.store.dungeon.cellTypes;
+      const regions = chosenEntry?.regions || [];
       const libId = chosenEntry?.patternLibraryId;
-      let loadedNamedLibrary = false;
-      if (libId && typeof fetch === 'function' && window.location?.protocol !== 'file:') {
-        const cached = this.patternLibraryCache.get(libId);
-        if (cached) {
-          stripTemplates = cached.stripTemplates;
-          cellTypes = cached.cellTypes;
-          loadedNamedLibrary = true;
-        } else {
+      const regionLibraries = new Map();
+      const libraries = new Map();
+      const needsMain = !browserOnly || Boolean(chosenEntry.regionLinks?.length) || regions.some(r => !r.patternLibraryId);
+      const ids = [...new Set([needsMain && libId, ...regions.map(r => r.patternLibraryId)].filter(Boolean))];
+      await Promise.all(ids.map(async id => {
+        let data = this.patternLibraryCache.get(id);
+        if (!data && window.location?.protocol !== 'file:' && typeof fetch === 'function') {
           try {
-            const res = await fetch(`/api/map-pools/pattern?id=${encodeURIComponent(libId)}`, { cache: 'no-store' });
+            const res = await fetch(`/api/map-pools/pattern?id=${encodeURIComponent(id)}`, { cache: 'no-store' });
             if (res.ok) {
-              const payload = await res.json();
-              if (Array.isArray(payload?.data?.stripTemplates) && payload.data.stripTemplates.length > 0) {
-                stripTemplates = payload.data.stripTemplates;
-                if (Array.isArray(payload.data.cellTypes) && payload.data.cellTypes.length > 0) {
-                  cellTypes = payload.data.cellTypes;
-                }
-                this.patternLibraryCache.set(libId, { stripTemplates, cellTypes });
-                loadedNamedLibrary = true;
+              const candidate = (await res.json())?.data;
+              if (Array.isArray(candidate?.stripTemplates) && candidate.stripTemplates.length) {
+                data = candidate;
+                this.patternLibraryCache.set(id, data);
               }
             }
-          } catch { /* 回退到编辑器当前模板库 */ }
+          } catch { /* Unpinned legacy maps can still use the editor library. */ }
         }
-      }
-      if (requiresNamedLibrary && !loadedNamedLibrary) {
-        throw new Error(`无法读取配方指定的模板库 ${libId}，不会用其他模板库替代。`);
-      }
+        if (data) {
+          libraries.set(id, data);
+          regionLibraries.set(id, data.stripTemplates);
+        } else {
+          if (browserOnly && id === libId && needsMain) throw new Error(`跨区桥或未指定区域库的槽位需要整图主模板库 ${id}，无法读取，不会用当前工程库替代。`);
+          const index = regions.findIndex(r => r.patternLibraryId === id || (!r.patternLibraryId && id === libId && hasCustomTemplates(r)));
+          if (index >= 0) throw new Error(`区域 ${slotLetter(index)}：无法读取指定的模板库 ${id}，不会用其他库替代。`);
+        }
+      }));
+      const main = libraries.get(needsMain ? libId : regions[0].patternLibraryId);
+      const stripTemplates = main?.stripTemplates || this.store.dungeon.stripTemplates;
+      const cellTypes = main?.cellTypes?.length ? main.cellTypes : this.store.dungeon.cellTypes;
       const result = generateWorldTierMap({
         worldPools: wp,
         tierIndex,
         entryId,
         seed,
         stripTemplates,
+        regionLibraries,
         cellTypes,
       });
       result.engine = wantUnity ? 'offline-fallback' : 'offline';
@@ -361,16 +369,96 @@ export class WorldView {
 
   /* ---------------- JSON 导出 / 导入 ---------------- */
 
+  async publishConfig() {
+    if (this.publishing || !this.publishWorld) return;
+    this.publishing = true;
+    this.renderToolbar();
+    try {
+      const world = this.getPools();
+      const issues = validateWorldPools(world);
+      if (issues.length) throw Error(issues[0]);
+      const snapshot = serializeWorldPools(world), revision = this.lastPublishedRevision;
+      if (!await confirmDialog({title:'发布完整地图配置', message:'将覆盖游戏的 SecondFloor.map-pools.json。每个候选条目都必须先在本页通过 Unity 实时预览；离线生成不算。', confirmText:'发布到游戏'})) return;
+      if (snapshot !== serializeWorldPools(this.getPools())) throw Error('编辑期间配置已变更，请重新确认。');
+      const result = await this.publishWorld(JSON.parse(snapshot), revision);
+      this.lastPublishedRevision = result.revision;
+      this.hasManualEdits = snapshot !== serializeWorldPools(this.getPools());
+      this.pendingPublishedUpdate = false;
+      toast('已发布到游戏地图池。', {type:'success', detail:result.path});
+    } catch (error) {
+      toast(error.message, {type:'error', detail:error.details?.join('；') || ''});
+    } finally { this.publishing=false; this.renderToolbar(); }
+  }
+
   exportJson() {
     const wp = this.getPools();
     const issues = validateWorldPools(wp);
-    const filename = `${slugify(this.store.project.meta.name || 'materialmagic')}-world-map-pools.json`;
+    const assembly = hasWorldAssembly(wp);
+    const filename = `${slugify(this.store.project.meta.name || 'materialmagic')}-${assembly ? 'world-assembly' : 'world-map-pools'}.json`;
     downloadText(filename, serializeWorldPools(wp));
+    if (assembly) {
+      toast('已导出整图组装 JSON；要写入游戏配置，请完成 Unity 预览后点击「发布到游戏」。', { type: issues.length ? 'warning' : 'success', detail: issues[0] || filename });
+      return;
+    }
     if (issues.length) {
       toast('已导出完整地图配置 JSON（含校验提醒）', { type: 'warning', detail: issues[0] });
     } else {
       toast('已导出完整地图配置 JSON', { type: 'success', detail: filename });
     }
+  }
+
+  slotRecipeControls(entry, tierIndex, idx) {
+    const slot = entry.regions[idx];
+    const recipes = (this.store.project.regionRecipes || []).filter(r => r?.id);
+    const source = recipes.find(r => r.id === slot.recipeId);
+    const select = h('select', { class: 'select', 'aria-label': `区域 ${slotLetter(idx)} 的可用配方` },
+      h('option', { value: '' }, '选择区域配方…'),
+      ...recipes.map(r => h('option', { value: r.id, selected: r.id === slot.recipeId }, `${r.name} · v${r.revision}`)));
+    const button = (text, action, disabled = false) => h('button', { class: 'btn small', type: 'button', disabled,
+      onclick: async () => { try { await action(); } catch (error) { toast(error.message, { type: 'error' }); } },
+    }, text);
+    const apply = async raw => {
+      const recipe = normalizeRegionRecipe(raw);
+      if (!await confirmDialog({ title: `应用到区域 ${slotLetter(idx)}？`, message: `${recipe.name} v${recipe.revision}（${recipe.patternLibraryId}）将覆盖此槽位的生成参数。其他区域、跨区桥、出生点和传送配置不变。`, confirmText: '应用到此槽' })) return;
+      this.store.updateWorldPools(draft => {
+        const target = draft.pools[tierIndex]?.entries.find(e => e.id === entry.id);
+        if (JSON.stringify(target?.regions[idx]) !== JSON.stringify(slot)) throw new Error('目标区域已变更，请重新选择。');
+        const next = recipeToSlot(recipe, slot);
+        if (next.regionTypeId !== slot.regionTypeId) {
+          for (const key of ['name', 'shortName', 'color', 'tier']) delete next[key];
+        }
+        target.regions[idx] = next;
+        this.hasManualEdits = true;
+        this.slotResults[tierIndex] = null;
+      }, `区域 ${slotLetter(idx)} 应用配方`);
+    };
+    const extract = () => normalizeRegionRecipe({ ...slot,
+      id: slot.recipeId || `region_${Date.now().toString(36)}_${idx}`, name: slot.recipeName || `${entry.name} · ${slotLetter(idx)}`, revision: slot.recipeRevision || 1,
+      patternLibraryId: slot.patternLibraryId || entry.patternLibraryId, topology: { ...entry.topology, ...slot.topology },
+      guarantees: slot.guarantees || { shopMin: entry.guarantees.perRegionShopMin, restMin: entry.guarantees.perRegionRestMin }, ringSpacing: slot.ringSpacing || entry.ringSpacing,
+    });
+    return h('div', { class: 'mini-field' },
+      h('span', null, slot.recipeId ? `固定版本：${slot.recipeName || slot.recipeId} v${slot.recipeRevision || 1} · ${slot.patternLibraryId}` : '单区域配方'), select,
+      h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px' } },
+        button('应用所选', () => apply(recipes.find(r => r.id === select.value)), !recipes.length),
+        button('从库更新此槽', () => apply(source), !source || source.revision <= slot.recipeRevision),
+        button('导入到此槽', async () => {
+          const file = await pickFile({ accept: '.json,application/json' });
+          if (file) await apply(parseRegionRecipe((await readFileText(file)).replace(/^\uFEFF/, '')));
+        }),
+        button('提取为新配方', () => {
+          const recipe = { ...extract(), id: `region_${Date.now().toString(36)}_${idx}`, revision: 1 };
+          this.store.commitProject(project => {
+            if (project.regionRecipes?.some(r => r.id === recipe.id)) throw new Error('新配方 ID 冲突，请重试。');
+            project.regionRecipes = [...(project.regionRecipes || []), recipe];
+          }, { label: '从地图区域提取新配方' });
+          toast(`已加入区域配方库：${recipe.name}`, { type: 'success' });
+        }),
+        button('导出此槽 JSON', () => {
+          const recipe = extract();
+          downloadText(`${recipe.id}.region-recipe.json`, JSON.stringify(serializeRegionRecipe(recipe), null, 2));
+        })),
+    );
   }
 
   async importRecipe(tierIndex) {
@@ -840,12 +928,13 @@ export class WorldView {
       const next = input.value.trim() || 'test10-midleCUBE';
       input.value = entry.patternLibraryId;
       if (next === entry.patternLibraryId) return;
-      const count = entry.regions.filter(hasCustomTemplates).length;
+      const count = entry.regions.filter(r => !r.patternLibraryId && hasCustomTemplates(r)).length;
       if (count && !await confirmDialog({ title: '切换模板库？', message: `配方有 ${count} 个区域使用自定义名单。切换到 ${next} 后，这些区域将恢复「跟随默认」，不会把旧库的条带 ID 套用到新库。`, confirmText: '切换并恢复默认' })) return;
       this.slotResults[tierIndex] = null;
       mutateEntry((t) => {
         t.patternLibraryId = next;
         for (const region of t.regions) {
+          if (region.patternLibraryId) continue;
           delete region.allowedTemplateIds;
           delete region.allowedTemplateFamilyIds;
         }
@@ -1060,6 +1149,7 @@ export class WorldView {
         h(
           'div',
           { class: 'floor-region-card' },
+          this.slotRecipeControls(entry, tierIndex, idx),
           h(
             'div',
             { class: 'floor-region-head' },
@@ -1073,6 +1163,7 @@ export class WorldView {
               'select',
               {
                 class: 'select',
+                disabled: Boolean(region.recipeId),
                 onchange: (e) => {
                   const preset = DUNGEON_REGION_PRESETS.find((p) => p.id === e.target.value);
                   if (!preset) return;
@@ -1116,8 +1207,8 @@ export class WorldView {
               : null,
           ),
           h(
-            'div',
-            { class: 'form-row-3', style: { marginTop: '7px' } },
+            'fieldset',
+            { class: 'form-row-3', disabled: Boolean(region.recipeId), style: { margin: '7px 0 0', padding: '0', border: '0' } },
             h(
               'label',
               { class: 'mini-field' },
@@ -1645,6 +1736,7 @@ export class WorldView {
     mount(
       this.toolbarEl,
       engineSelect,
+      this.publishWorld && h('button', {class:'btn', type:'button', disabled:this.publishing, onclick:()=>void this.publishConfig()}, this.publishing ? '发布中…' : '发布到游戏'),
       h(
         'button',
         {

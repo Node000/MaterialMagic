@@ -22,9 +22,23 @@ internal static partial class SecondFloorPatternGenerator
         public readonly int MaxNoLoop;
         private readonly HashSet<string> allowed;
         private readonly bool exact;
-        public bool Allows(Template t) => (allowed == null || allowed.Contains(exact ? t.Id : t.FamilyId)) && t.MatchesRegion(RegionTypeId);
-        public SlotSettings(string regionTypeId, int stripCount, int maxNoLoop, IReadOnlyList<string> families = null, IReadOnlyList<string> ids = null)
+        public readonly SecondFloorPatternLibrary PatternLibrary;
+        public readonly TopologyOptions? LocalTopology;
+        public readonly SecondFloorMapPools.RingSpacing? LocalSpacing;
+        public readonly SecondFloorMapPools.BudgetTargets? LocalBudget;
+        public readonly SecondFloorMapPools.GuaranteeSettings? LocalGuarantees;
+        public bool Allows(Template t) => t.MatchesRegion(RegionTypeId) &&
+            ((t.Role == "bridge" && PatternLibrary != null) || allowed == null || allowed.Contains(exact ? t.Id : t.FamilyId));
+        public SlotSettings(string regionTypeId, int stripCount, int maxNoLoop, IReadOnlyList<string> families = null, IReadOnlyList<string> ids = null,
+            SecondFloorPatternLibrary patternLibrary = null, TopologyOptions? localTopology = null,
+            SecondFloorMapPools.RingSpacing? localSpacing = null, SecondFloorMapPools.BudgetTargets? localBudget = null,
+            SecondFloorMapPools.GuaranteeSettings? localGuarantees = null)
         {
+            PatternLibrary = patternLibrary;
+            LocalTopology = localTopology;
+            LocalSpacing = localSpacing;
+            LocalBudget = localBudget;
+            LocalGuarantees = localGuarantees;
             exact = ids != null;
             families = ids ?? families;
             allowed = families == null ? null : new HashSet<string>(families, StringComparer.Ordinal);
@@ -81,12 +95,15 @@ internal static partial class SecondFloorPatternGenerator
         public double Resource { get; }
         public double Difficulty { get; }
         public int SpawnRegionSlot { get; }
+        internal IReadOnlyList<(double Resource, double Difficulty)> SlotMetrics { get; }
         internal IReadOnlyList<Strip> Strips { get; }
         internal IReadOnlyList<Join> Joins { get; }
         internal SecondFloorGuaranteePlanner.Result GuaranteePlan { get; set; }
 
-        internal Layout(SecondFloorFloorMap map, List<Strip> strips, List<Join> joins, double resource, double difficulty, int spawnRegionSlot = 0)
+        internal Layout(SecondFloorFloorMap map, List<Strip> strips, List<Join> joins, double resource, double difficulty, int spawnRegionSlot = 0,
+            (double Resource, double Difficulty)[] slotMetrics = null)
         {
+            SlotMetrics = Array.AsReadOnly(slotMetrics ?? Array.Empty<(double, double)>());
             Map = map; Strips = strips.AsReadOnly(); Joins = joins.AsReadOnly();
             Resource = resource;
             Difficulty = difficulty;
@@ -188,7 +205,7 @@ internal static partial class SecondFloorPatternGenerator
             var setting = slots[i];
             if (string.IsNullOrWhiteSpace(setting.RegionTypeId) || setting.StripCount < 3 || setting.StripCount > 24 || setting.MaxNoLoop < 0)
                 throw new ArgumentException($"Invalid settings for region slot {i}.", nameof(slots));
-            pools[i] = library.FamilyRoots.Where(t => t.Role == "normal" && Capacity(t) > 0 && t.FamilyVersions.Any(setting.Allows)).ToArray();
+            pools[i] = (setting.PatternLibrary ?? library).FamilyRoots.Where(t => t.Role == "normal" && Capacity(t) > 0 && t.FamilyVersions.Any(setting.Allows)).ToArray();
             spawnsBySlot[i] = pools[i].Where(t => t.SpawnEligible && t.Variants[0].Cells.Count(c => c.Type == "spawn") == 1).ToArray();
         }
 
@@ -236,6 +253,8 @@ internal static partial class SecondFloorPatternGenerator
         int regionsBuilt = 0;
         int fullLayouts = 0;
         Layout closest = null;
+        int fewestMissing = int.MaxValue;
+        bool hasLocalGuarantees = slots.Any(slot => slot.LocalGuarantees.HasValue);
         double closestDistance = double.PositiveInfinity;
         double closestContact = double.PositiveInfinity;
         bool improveSpacing = spacing != SecondFloorMapPools.RingSpacing.Legacy;
@@ -245,15 +264,19 @@ internal static partial class SecondFloorPatternGenerator
         {
             var regions = new Region[regionCount];
             var counts = new Dictionary<string, int>();
+            var byLibrary = new Dictionary<SecondFloorPatternLibrary, Dictionary<string, int>> { [library] = counts };
             int nextIndex = 0;
             bool allBuilt = true;
             for (int i = 0; i < regionCount; i++)
             {
+                var slot = slots[i];
+                var source = slot.PatternLibrary ?? library;
+                if (!byLibrary.TryGetValue(source, out var sourceCounts)) byLibrary[source] = sourceCounts = new Dictionary<string, int>();
                 for (int retry = 0; retry < RegionAttempts && regions[i] == null; retry++)
-                    regions[i] = TryBuildRegion(slots[i], i, i == spawnSlot, nextIndex, pools[i], spawns, counts, random, versionRandom,
-                        retry < RegionAttempts - 1 ? spacing : SecondFloorMapPools.RingSpacing.Legacy, normalizedTopology);
+                    regions[i] = TryBuildRegion(slot, i, i == spawnSlot, nextIndex, pools[i], spawns, sourceCounts, random, versionRandom,
+                        retry < RegionAttempts - 1 ? slot.LocalSpacing ?? spacing : SecondFloorMapPools.RingSpacing.Legacy, slot.LocalTopology ?? normalizedTopology);
                 if (regions[i] == null) { allBuilt = false; break; }
-                foreach (var strip in regions[i].Strips) RecordUse(counts, strip.Template);
+                foreach (var strip in regions[i].Strips) RecordUse(sourceCounts, strip.Template);
                 nextIndex += regions[i].Strips.Count;
             }
             if (!allBuilt) continue;
@@ -262,18 +285,26 @@ internal static partial class SecondFloorPatternGenerator
             // Per-attempt content stream: retries must not change which types a successful layout draws.
             var contentRandom = new Random(seed ^ 0x54595045 ^ attempt);
             var layout = BuildLayout(mapId ?? $"pattern-preview-{seed}", strips, joins, library, baseLevel, levelPerHop,
-                maxLevel, contentRandom, spawnSlot, normalizedTopology);
+                maxLevel, contentRandom, spawnSlot, normalizedTopology, slots);
             double distance = targetDistance?.Invoke(layout) ?? 0;
-            if (!improveSpacing && distance == 0) return layout;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var metrics = layout.SlotMetrics[i];
+                distance += slots[i].LocalBudget?.GetDistance(metrics.Resource, metrics.Difficulty) ?? 0d;
+            }
+            int missing = hasLocalGuarantees ? layout.GuaranteePlan.Missing.Sum(m => m.Count) : 0;
+            if (!improveSpacing && distance == 0 && missing == 0) return layout;
             double contact = improveSpacing ? FloorContactCost(layout, spacing) : 0;
-            if (closest == null || distance < closestDistance || (distance == closestDistance && contact < closestContact))
+            if (closest == null || missing < fewestMissing || (missing == fewestMissing &&
+                (distance < closestDistance || (distance == closestDistance && contact < closestContact))))
             {
                 closest = layout;
+                fewestMissing = missing;
                 closestDistance = distance;
                 closestContact = contact;
             }
             // Budget stays the first priority; within it compare a few complete valid layouts.
-            if (improveSpacing && distance == 0 &&
+            if (improveSpacing && missing == 0 && distance == 0 &&
                 (++spacingSamples >= (spacing == SecondFloorMapPools.RingSpacing.Spacious ? 5 : 4) || contact == 0)) break;
             if (++fullLayouts >= 8) break;
         }
@@ -332,6 +363,7 @@ internal static partial class SecondFloorPatternGenerator
         {
             AddExtraAdjacentDoors();
         }
+        if (settings.LocalTopology.HasValue && region.Joins.Count - region.Strips.Count + 1 < targetMinLoops) return null;
         return region;
 
         int ShortestStripPath(int fromIndex, int toIndex)
@@ -637,8 +669,9 @@ internal static partial class SecondFloorPatternGenerator
     }
 
     private static Layout BuildLayout(string mapId, List<Strip> strips, List<Join> joins, SecondFloorPatternLibrary library,
-        int baseLevel, float levelPerHop, int maxLevel, Random contentRandom, int spawnSlot = 0, TopologyOptions? topologyOpt = null)
+        int baseLevel, float levelPerHop, int maxLevel, Random contentRandom, int spawnSlot, TopologyOptions? topologyOpt, IReadOnlyList<SlotSettings> slots)
     {
+        SecondFloorPatternLibrary Source(int slot) => slot < 0 ? library : slots[slot].PatternLibrary ?? library;
         var topology = topologyOpt ?? TopologyOptions.Legacy;
         var spawnStrip = strips.Single(s => s.Template.SpawnEligible);
         var spawn = spawnStrip.Origin + spawnStrip.Variant.Cells.Single(c => c.Type == "spawn").Position;
@@ -782,7 +815,7 @@ internal static partial class SecondFloorPatternGenerator
             guaranteeCells[i].Locked = rec.Strip.Slot < 0 || lockedPositions.Contains(rec.Pos) || crossPositions.Contains(rec.Pos);
         }
         var plan = SecondFloorGuaranteePlanner.Plan(guaranteeCells, strips.Where(s => s.Slot >= 0).Select(s => s.Slot),
-            g.ShopMin, g.RestMin, g.PerRegionShopMin, g.PerRegionRestMin);
+            g.ShopMin, g.RestMin, g.PerRegionShopMin, g.PerRegionRestMin, slots.Select(s => s.LocalGuarantees).ToArray());
         foreach (var change in plan.Changes)
         {
             var rec = tileRecords[change.Index];
@@ -823,7 +856,7 @@ internal static partial class SecondFloorPatternGenerator
         foreach (var rec in tileRecords)
         {
             int level = (int)Math.Min(maxLevel, Math.Floor(baseLevel + (double)levelPerHop * distance[rec.Strip.Index] + 0.5));
-            bool hasDef = library.CellTypes.TryGetValue(rec.Type, out var type);
+            bool hasDef = Source(rec.Strip.Slot).CellTypes.TryGetValue(rec.Type, out var type);
             double res = hasDef ? type.Resource : 0d;
             double diff = hasDef ? type.Difficulty : 0d;
             stripResourceMap[rec.Strip.Index] = (stripResourceMap.TryGetValue(rec.Strip.Index, out var sr) ? sr : 0d) + res;
@@ -852,15 +885,21 @@ internal static partial class SecondFloorPatternGenerator
 
         double totalResource = 0;
         double totalDifficulty = 0;
+        var slotMetrics = new (double Resource, double Difficulty)[slots.Count];
         foreach (var strip in strips)
         {
-            totalResource += strip.Template.ResourceOverride ?? (stripResourceMap.TryGetValue(strip.Index, out var sr) ? sr : 0d);
-            totalDifficulty += strip.Template.DifficultyOverride ?? (stripDifficultyMap.TryGetValue(strip.Index, out var sd) ? sd : 0d);
+            double resource = strip.Template.ResourceOverride ?? stripResourceMap[strip.Index];
+            double difficulty = strip.Template.DifficultyOverride ?? stripDifficultyMap[strip.Index];
+            totalResource += resource;
+            totalDifficulty += difficulty;
+            if (strip.Slot < 0) continue;
+            slotMetrics[strip.Slot].Resource += resource;
+            slotMetrics[strip.Slot].Difficulty += difficulty;
         }
         var visualTypes = strips.Select(strip => ($"s{strip.Index}", strip.Template.VisualTypeId));
         return new Layout(
             SecondFloorFloorMap.FromLayout(mapId, spawn, tiles, edges, visualTypes, resolvedTeleports, resolvedEntries),
-            strips, joins, totalResource, totalDifficulty, spawnSlot) { GuaranteePlan = plan };
+            strips, joins, totalResource, totalDifficulty, spawnSlot, slotMetrics) { GuaranteePlan = plan };
     }
 
     private static string PickCellType(SecondFloorPatternLibrary.Cell cell, SecondFloorPatternLibrary library, Random random)
