@@ -25,13 +25,18 @@ public sealed class SecondFloorStripArtView : MonoBehaviour
 
         generated = Child("Generated Strip Art", transform);
         var orderedTiles = map.Tiles.OrderBy(t => t.Position.x).ThenBy(t => t.Position.y);
-        // Shared snapshot cells are rendered once and use the neutral/default kit; current pools don't overlap.
+        // Extra tagged entrances are safe landing cells and may have the ordinary "empty" type.
+        var reservedCells = new HashSet<Vector2Int> { map.Spawn };
+        foreach (var entry in map.EntryPoints) reservedCells.Add(entry.Position);
+        foreach (var teleport in map.Teleports) reservedCells.Add(teleport.Position);
+        // Shared cells are rendered once and always use the neutral/default kit.
         var groups = orderedTiles.GroupBy(t => t.StripIds.Count == 1 && !string.IsNullOrEmpty(t.StripIds[0]) ? t.StripIds[0] : null);
         foreach (var group in groups)
         {
             var stripId = group.Key;
             var type = map.GetStripVisualType(stripId);
-            var kit = additionalKits?.FirstOrDefault(candidate => candidate != null && candidate.VisualTypeId == type) ?? defaultKit;
+            var kit = stripId == null ? defaultKit :
+                additionalKits?.FirstOrDefault(candidate => candidate != null && candidate.VisualTypeId == type) ?? defaultKit;
             var root = Child($"Strip {stripId ?? "Shared"} [{kit.VisualTypeId}]", generated);
             var tiles = group.ToArray();
             var cells = new HashSet<Vector2Int>(tiles.Select(t => t.Position));
@@ -39,7 +44,7 @@ public sealed class SecondFloorStripArtView : MonoBehaviour
             if (showFloorArt) BuildFloor(map, tiles, cells, kit, Child("Floor", root), stripHash, cellSize);
             if (showWallArt) BuildWalls(map, tiles, cells, kit, Child("Walls", root), stripHash, cellSize, wallThickness);
             if (showDecorations && stripId != null)
-                BuildDecoration(map, tiles, cells.Contains(map.Spawn), kit, Child("Decoration", root), stripHash,
+                BuildDecoration(map, tiles, reservedCells, cells.Contains(map.Spawn), kit, Child("Decoration", root), stripHash,
                     cellSize, wallThickness, ceilingHeight);
         }
     }
@@ -116,7 +121,7 @@ public sealed class SecondFloorStripArtView : MonoBehaviour
             Instantiate(kit.WallAccent, accentWall, false).name = "Wall Accent";
     }
 
-    private static void BuildDecoration(SecondFloorFloorMap map, SecondFloorFloorMap.Tile[] tiles, bool spawnStrip,
+    private static void BuildDecoration(SecondFloorFloorMap map, SecondFloorFloorMap.Tile[] tiles, HashSet<Vector2Int> reservedCells, bool spawnStrip,
         SecondFloorStripArtKit kit, Transform root, uint hash, float cellSize, float thickness, float ceilingHeight)
     {
         if (kit.Decorations == null) return;
@@ -131,7 +136,7 @@ public sealed class SecondFloorStripArtView : MonoBehaviour
             var bounds = prop.Size;
             if (bounds.x <= 0 || bounds.y <= 0 || bounds.z <= 0 || bounds.x > cellSize - thickness - 0.3f ||
                 bounds.y >= ceilingHeight - 0.08f || bounds.z > cellSize * 0.5f - thickness * 0.5f - 0.25f) continue;
-            var sites = tiles.Where(t => t.Type == "empty").SelectMany(t => Directions.Select(facing => (cell: t.Position, facing)))
+            var sites = tiles.Where(t => t.Type == "empty" && !reservedCells.Contains(t.Position)).SelectMany(t => Directions.Select(facing => (cell: t.Position, facing)))
                 .Where(x => map.GetEdge(x.cell, x.cell + x.facing) == SecondFloorEdgeKind.Wall &&
                     Directions.All(d => map.GetEdge(x.cell, x.cell + d) != SecondFloorEdgeKind.Door ||
                         d == -x.facing || bounds.x <= cellSize * 0.4f))

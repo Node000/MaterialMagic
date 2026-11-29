@@ -25,6 +25,7 @@ public sealed class SecondFloorFloorPreview : MonoBehaviour
     [SerializeField] private TextAsset patternLibrary;
     [SerializeField] private TextAsset mapPool;
     [SerializeField] private string poolId;
+    [Tooltip("发布池模式：留空按池内权重与种子选图；填条目 ID 可固定配方。")]
     [SerializeField] private string entryId;
     [SerializeField] private int startingSeed = 1;
     [SerializeField] private RegionSlot[] regionSlots;
@@ -82,7 +83,10 @@ public sealed class SecondFloorFloorPreview : MonoBehaviour
                 break;
             case MapSource.PublishedPool:
                 if (!mapPool) throw new InvalidOperationException("Assign a published map pool TextAsset.");
-                var generated = SecondFloorMapPools.Read(mapPool.text).Generate(poolId, entryId, currentSeed);
+                var published = SecondFloorMapPools.Read(mapPool.text);
+                var generated = string.IsNullOrWhiteSpace(entryId)
+                    ? published.Generate(poolId, currentSeed)
+                    : published.Generate(poolId, entryId, currentSeed);
                 map = generated.Map;
                 string budgetStatus = generated.WithinBudget ? "" : "  /  Budget missed";
                 if (seedLabel) seedLabel.text = $"Seed {currentSeed}  /  R {generated.Resource:0.##}  /  D {generated.Difficulty:0.##}{budgetStatus}";

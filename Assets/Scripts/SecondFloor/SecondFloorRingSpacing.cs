@@ -109,10 +109,13 @@ internal static partial class SecondFloorPatternGenerator
 
     private static double FloorContactCost(Layout layout, Spacing spacing)
     {
+        // As in PlotWeave's floorSharedWalls, a crossing has no single wall owner.
+        var sharedTiles = new HashSet<Vector2Int>(layout.Map.Tiles.Where(tile => tile.StripIds.Count > 1).Select(tile => tile.Position));
         var owners = new Dictionary<Vector2Int, Strip>();
         foreach (var strip in layout.Strips)
             if (strip.Slot >= 0)
-                foreach (var position in strip.Positions) owners.Add(position, strip);
+                foreach (var position in strip.Positions)
+                    if (!sharedTiles.Contains(position)) owners.Add(position, strip);
 
         // Strip graph leaf-pruning isolates the local cycles so weak contacts on those cycles count more.
         var neighbors = layout.Strips.Select(_ => new HashSet<int>()).ToArray();

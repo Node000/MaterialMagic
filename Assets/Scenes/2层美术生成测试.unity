@@ -1165,7 +1165,7 @@ MonoBehaviour:
   patternLibrary: {fileID: 4900000, guid: 3997e2034633e93499a9fa61514319ff, type: 3}
   mapPool: {fileID: 4900000, guid: 01ab954753bc6d84dadc727ccbb0f489, type: 3}
   poolId: level-1
-  entryId: standard-triangle
+  entryId: 
   startingSeed: 7
   regionSlots:
   - regionTypeId: city
@@ -1190,6 +1190,7 @@ MonoBehaviour:
   encounterFlow: {fileID: 0}
   cellWorldSize: 3
   playerEyeHeight: 0.8
+  turnSeconds: 0.22
 --- !u!114 &938515493
 MonoBehaviour:
   m_ObjectHideFlags: 0

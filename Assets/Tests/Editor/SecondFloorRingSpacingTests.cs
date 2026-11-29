@@ -59,6 +59,27 @@ public sealed class SecondFloorRingSpacingTests
         Assert.That(lengths[2], Is.LessThan(lengths[0]));
     }
 
+    [TestCase(1, 7)]
+    [TestCase(1, 8)]
+    [TestCase(2, 7)]
+    [TestCase(2, 8)]
+    [TestCase(3, 7)]
+    [TestCase(3, 8)]
+    public void PublishedPoolGeneratesAndPreservesCrossingOwners(int tier, int seed)
+    {
+        var published = Resources.Load<TextAsset>(SecondFloorMapPools.ResourcePath);
+        Assert.That(published, Is.Not.Null);
+        var layout = SecondFloorMapPools.Read(published.text).GenerateForTier(tier, seed);
+        var tiles = layout.Map.Tiles.ToDictionary(tile => tile.Position);
+        Assert.That(tiles.ContainsKey(layout.Map.Spawn), Is.True);
+        foreach (var join in layout.Joins.Where(join => join.From == join.To))
+        {
+            var owners = tiles[join.From].StripIds;
+            Assert.That(owners, Does.Contain(layout.Strips[join.Left].Id));
+            Assert.That(owners, Does.Contain(layout.Strips[join.Right].Id));
+        }
+    }
+
     private static SecondFloorMapPools AddMode(string text, string mode)
     {
         var config = JObject.Parse(text);
@@ -72,7 +93,7 @@ public sealed class SecondFloorRingSpacingTests
 
     private static (int Longest, int Count) WallStats(SecondFloorFloorMap map)
     {
-        var tiles = map.Tiles.ToDictionary(t => t.Position);
+        var tiles = map.Tiles.Where(t => t.StripIds.Count == 1).ToDictionary(t => t.Position);
         var contacts = new Dictionary<(string, string, int, int), List<int>>();
         foreach (var tile in tiles.Values)
         foreach (var offset in new[] { Vector2Int.right, Vector2Int.up })
