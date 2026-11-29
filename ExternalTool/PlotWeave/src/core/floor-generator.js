@@ -568,6 +568,16 @@ function eligiblePoolForRegion(
   });
 }
 
+import { planCellGuarantees } from './cell-guarantees.js';
+
+// Enumerable during generation so placement transforms and budget rollbacks preserve provenance.
+// Removed before exposing the generated map.
+function guaranteeSource(cell, rolledType) {
+  const pool = cell.typePool || [];
+  const allowed = [...new Set(pool.filter(p => Number(p.weight) > 0).map(p => p.type))];
+  return allowed.length >= 2 ? { allowed, rolledType } : null;
+}
+
 function pickCellType(cell, typeMap, typeRng) {
   const pool = Array.isArray(cell?.typePool) ? cell.typePool : [];
   if (pool.length < 2 || !typeRng) return cell?.type;
@@ -608,6 +618,7 @@ function buildStripInstance({ id, entry, variant, origin, regionId, role, bridge
       x: cell.x,
       y: cell.y,
       type,
+      _guaranteeSource: guaranteeSource(cell, rawType),
       difficultyOffset: def?.supportsOffset ? (cell.difficultyOffset || 0) : 0,
       isPortal: Boolean(cell.isPortal),
       openDirs: cell.openDirs,
@@ -2328,6 +2339,7 @@ function applyTemplateToStripSameShape(strip, entry, variant, typeRng) {
       rx: hit ? hit.rx : oldCell.rx,
       ry: hit ? hit.ry : oldCell.ry,
       type,
+      _guaranteeSource: hit ? guaranteeSource(hit, type) : oldCell._guaranteeSource,
       difficultyOffset: hit && def?.supportsOffset ? (hit.difficultyOffset || 0) : 0,
       isPortal: hit ? Boolean(hit.isPortal) : false,
       openDirs: hit?.openDirs ?? oldCell.openDirs,
@@ -2543,6 +2555,7 @@ function convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng)
                   x: pc.x,
                   y: pc.y,
                   type,
+                  _guaranteeSource: guaranteeSource(pc, type),
                   difficultyOffset: def?.supportsOffset ? (pc.difficultyOffset || 0) : 0,
                   isPortal: Boolean(pc.isPortal),
                   openDirs: pc.openDirs,
@@ -2786,9 +2799,7 @@ function assignTeleportsAndEntries(map, profile, cellTypes, rng) {
   map.teleports = resolvedTeleports;
 }
 
-function enforceCellGuarantees(map, guarantees, cellTypes, rng) {
-  const g = guarantees || { shopMin: 0, restMin: 0, perRegionShopMin: 0, perRegionRestMin: 0 };
-  if (!g.shopMin && !g.restMin && !g.perRegionShopMin && !g.perRegionRestMin) return;
+function enforceCellGuarantees(map, guarantees, cellTypes) {
 
   const tMap = cellTypeMap(cellTypes);
   const crossCoords = crossCellCoordSet(map);
@@ -2797,79 +2808,28 @@ function enforceCellGuarantees(map, guarantees, cellTypes, rng) {
   for (const ep of map.entryPoints || []) lockedKeys.add(`${ep.stripId}:${ep.cellIndex}`);
   for (const tp of map.teleports || []) lockedKeys.add(`${tp.stripId}:${tp.cellIndex}`);
 
-  const countType = (type, regionId = null) => {
-    let n = 0;
-    for (const s of map.strips) {
-      if (regionId && s.regionId !== regionId) continue;
-      for (const c of s.cells) {
-        if (c.type === type) n += 1;
-      }
-    }
-    return n;
-  };
-
-  const patchOne = (targetType, regionId = null) => {
-    const existingPositions = [];
-    for (const s of map.strips) {
-      for (const c of s.cells) {
-        if (c.type === targetType) existingPositions.push(c);
-      }
-    }
-
-    let best = null;
-    let bestScore = -Infinity;
-    for (const strip of map.strips) {
-      if (strip.role === 'bridge') continue;
-      if (regionId && strip.regionId !== regionId) continue;
-      const stripAlreadyHas = strip.cells.some((c) => c.type === targetType);
-      for (const cell of strip.cells) {
-        const pk = `${strip.id}:${cell.index}`;
-        if (lockedKeys.has(pk)) continue;
-        if (crossCoords.has(coordKey(cell.x, cell.y))) continue;
-        if (cell.type === 'spawn' || cell.type === 'teleport' || cell.type === 'shop' || cell.type === 'rest') continue;
-
-        const basePriority =
-          cell.type === 'empty' ? 20 :
-          cell.type === 'event' ? 12 :
-          cell.type === 'combat' ? 4 :
-          cell.type === 'reward' ? 2 : -5;
-        let spreadBonus = 0;
-        if (existingPositions.length) {
-          spreadBonus = Math.min(...existingPositions.map((p) => Math.abs(p.x - cell.x) + Math.abs(p.y - cell.y))) * 0.8;
-        }
-        const sameStripPenalty = stripAlreadyHas ? -15 : 0;
-        const score = basePriority + spreadBonus + sameStripPenalty + rng.float() * 0.5;
-        if (score > bestScore) {
-          bestScore = score;
-          best = { strip, cell };
-        }
-      }
-    }
-
-    if (!best) return false;
-    best.cell.type = targetType;
-    best.cell.difficultyOffset = 0;
-    best.cell.enemyLevel = null;
-    recalcStripMetricsFromCells(best.strip, tMap);
-    return true;
-  };
-
-  // 先满足按区域保底
-  for (const region of map.regions || []) {
-    while (countType('shop', region.id) < (g.perRegionShopMin || 0)) {
-      if (!patchOne('shop', region.id)) break;
-    }
-    while (countType('rest', region.id) < (g.perRegionRestMin || 0)) {
-      if (!patchOne('rest', region.id)) break;
-    }
+  const regions = new Map(map.regions.map((r, i) => [r.id, i]));
+  const refs = [], snapshot = [];
+  for (const strip of map.strips) for (const cell of strip.cells) {
+    refs.push({strip, cell});
+    snapshot.push({ x: cell.x, y: cell.y, type: cell.type, stripId: strip.id,
+      region: regions.get(strip.regionId) ?? -1, normal: strip.role === 'normal',
+      locked: strip.role === 'bridge' || lockedKeys.has(`${strip.id}:${cell.index}`) || crossCoords.has(coordKey(cell.x, cell.y)),
+      ...cell._guaranteeSource });
+    delete cell._guaranteeSource;
   }
-  // 再满足整图保底
-  while (countType('shop') < (g.shopMin || 0)) {
-    if (!patchOne('shop')) break;
-  }
-  while (countType('rest') < (g.restMin || 0)) {
-    if (!patchOne('rest')) break;
-  }
+  const plan = planCellGuarantees(snapshot, regions.size, guarantees);
+  const touched = new Set();
+  map.guaranteePlan = { patches: plan.patches.map(p => {
+    const {strip, cell} = refs[p.index];
+    const before = cell.type;
+    cell.type = p.type;
+    cell.difficultyOffset = 0;
+    cell.enemyLevel = null;
+    touched.add(strip);
+    return {stripId: strip.id, cellIndex: cell.index, x: cell.x, y: cell.y, before, type: p.type, reason: p.reason};
+  }), shortfalls: plan.shortfalls };
+  for (const strip of touched) recalcStripMetricsFromCells(strip, tMap);
 }
 
 /* ------------------------------------------------------------------ *
@@ -3205,7 +3165,7 @@ function resolveCrossOverlapConflicts(map, cellTypes) {
   convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng);
   resolveCrossOverlapConflicts(map, cellTypes);
   assignTeleportsAndEntries(map, profile, cellTypes, rng);
-  enforceCellGuarantees(map, profile.guarantees, cellTypes, rng);
+  enforceCellGuarantees(map, profile.guarantees, cellTypes);
   recomputeFloorProgression(map, profile.progression, cellTypes);
   recomputeFloorMetrics(map, cellTypes);
 

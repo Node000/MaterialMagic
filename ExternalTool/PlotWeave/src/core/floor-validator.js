@@ -179,7 +179,17 @@ export function computeFloorStats(map) {
     const rResource = Math.round(rStrips.reduce((sum, s) => sum + (Number(s.resource) || 0), 0) * 100) / 100;
     const rDifficulty = Math.round(rStrips.reduce((sum, s) => sum + (Number(s.difficulty) || 0), 0) * 100) / 100;
     const noLoopCount = rStrips.filter((s) => s.noLoop).length;
+    let shopCount = 0;
+    let restCount = 0;
+    for (const strip of rStrips) {
+      for (const cell of strip.cells || []) {
+        if (cell.type === 'shop') shopCount++;
+        if (cell.type === 'rest') restCount++;
+      }
+    }
     return {
+      shopCount,
+      restCount,
       regionId: region.id,
       regionTypeId: region.regionTypeId || region.id,
       name: region.name,
@@ -277,7 +287,8 @@ export function computeFloorStats(map) {
   const g = map?.guarantees || {};
   const guaranteesOk =
     shopCount >= (g.shopMin || 0) &&
-    restCount >= (g.restMin || 0);
+    restCount >= (g.restMin || 0) &&
+    regionStats.every((r) => r.shopCount >= (g.perRegionShopMin || 0) && r.restCount >= (g.perRegionRestMin || 0));
 
   return {
     strips: strips.length,
@@ -646,6 +657,14 @@ export function validateFloorMap(map) {
   // 5.7 商店/休整保底校验
   const g = map?.guarantees;
   if (g) {
+    for (const r of stats.regions) {
+      for (const [type, label, min, actual] of [
+        ['shop', '商店', g.perRegionShopMin || 0, r.shopCount],
+        ['rest', '休整', g.perRegionRestMin || 0, r.restCount],
+      ]) {
+        if (actual < min) issues.push(issue('error', `floor.guarantee.region.${type}`, `区域「${r.name || r.regionId}」（${r.regionId}）${label}保底未达标：至少 ${min} 个，当前 ${actual} 个，还差 ${min - actual} 个。`));
+      }
+    }
     if ((g.shopMin || 0) > 0 && stats.shopCount < g.shopMin) {
       issues.push(issue('error', 'floor.guarantee.shop', `商店保底未达标：需要至少 ${g.shopMin} 个，当前 ${stats.shopCount} 个。`));
     }

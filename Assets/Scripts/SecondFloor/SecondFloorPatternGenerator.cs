@@ -83,6 +83,7 @@ internal static partial class SecondFloorPatternGenerator
         public int SpawnRegionSlot { get; }
         internal IReadOnlyList<Strip> Strips { get; }
         internal IReadOnlyList<Join> Joins { get; }
+        internal SecondFloorGuaranteePlanner.Result GuaranteePlan { get; set; }
 
         internal Layout(SecondFloorFloorMap map, List<Strip> strips, List<Join> joins, double resource, double difficulty, int spawnRegionSlot = 0)
         {
@@ -651,6 +652,7 @@ internal static partial class SecondFloorPatternGenerator
 
         // 先构造可变格表，支持多入口点、单向传送格与商店/休整保底修正
         var tileRecords = new List<(Strip Strip, Vector2Int Pos, string Type, int DifficultyOffset, string StripId)>();
+        var guaranteeCells = new List<SecondFloorGuaranteePlanner.Cell>();
         var edges = new List<(Vector2Int From, Vector2Int To, SecondFloorEdgeKind Kind)>();
         var seenEdges = new HashSet<(Vector2Int, Vector2Int)>();
         void AddEdgeOnce(Vector2Int a, Vector2Int b, SecondFloorEdgeKind kind)
@@ -664,7 +666,13 @@ internal static partial class SecondFloorPatternGenerator
             foreach (var cell in strip.Variant.Cells)
             {
                 string actualType = PickCellType(cell, library, contentRandom);
-                tileRecords.Add((strip, strip.Origin + cell.Position, actualType, cell.DifficultyOffset, stripId));
+                var pos = strip.Origin + cell.Position;
+                tileRecords.Add((strip, pos, actualType, cell.DifficultyOffset, stripId));
+                guaranteeCells.Add(new SecondFloorGuaranteePlanner.Cell {
+                    Strip = stripId, Region = strip.Slot, Normal = strip.Template.Role == "normal", X = pos.x, Y = pos.y, Rolled = actualType,
+                    Allowed = cell.TypePool != null && cell.TypePool.Count > 1
+                        ? cell.TypePool.Where(o => o.Weight > 0).Select(o => o.Type).Distinct().ToArray() : Array.Empty<string>()
+                });
             }
             foreach (var edge in strip.Variant.Edges)
                 AddEdgeOnce(strip.Origin + edge.A, strip.Origin + edge.B, SecondFloorEdgeKind.Open);
@@ -766,41 +774,19 @@ internal static partial class SecondFloorPatternGenerator
 
         // 3. 商店 / 休整保底修正
         var g = topology.Guarantees;
-        if (g.ShopMin > 0 || g.RestMin > 0 || g.PerRegionShopMin > 0 || g.PerRegionRestMin > 0)
+        var crossPositions = new HashSet<Vector2Int>(joins.Where(j => j.IsCross).Select(j => j.From));
+        for (int i = 0; i < tileRecords.Count; i++)
         {
-            void PatchType(string targetType, int targetCount, int? onlySlot)
-            {
-                int CountNow() => tileRecords.Count(r => r.Type == targetType && (!onlySlot.HasValue || r.Strip.Slot == onlySlot.Value));
-                while (CountNow() < targetCount)
-                {
-                    int bestIdx = -1;
-                    double bestScore = double.NegativeInfinity;
-                    var existing = tileRecords.Where(r => r.Type == targetType).Select(r => r.Pos).ToList();
-                    for (int ri = 0; ri < tileRecords.Count; ri++)
-                    {
-                        var rec = tileRecords[ri];
-                        if (rec.Strip.Slot < 0 || lockedPositions.Contains(rec.Pos)) continue;
-                        if (onlySlot.HasValue && rec.Strip.Slot != onlySlot.Value) continue;
-                        if (rec.Type == "spawn" || rec.Type == "teleport" || rec.Type == "shop" || rec.Type == "rest") continue;
-                        double prio = rec.Type == "empty" ? 20d : rec.Type == "event" ? 12d : rec.Type == "combat" ? 4d : 1d;
-                        double spread = existing.Count == 0 ? 0d : existing.Min(p => Math.Abs(p.x - rec.Pos.x) + Math.Abs(p.y - rec.Pos.y)) * 0.8;
-                        double score = prio + spread + contentRandom.NextDouble() * 0.5;
-                        if (score > bestScore) { bestScore = score; bestIdx = ri; }
-                    }
-                    if (bestIdx < 0) break;
-                    var chosen = tileRecords[bestIdx];
-                    tileRecords[bestIdx] = (chosen.Strip, chosen.Pos, targetType, 0, chosen.StripId);
-                }
-            }
-
-            int maxSlot = strips.Where(s => s.Slot >= 0).Select(s => s.Slot).DefaultIfEmpty(0).Max();
-            for (int slot = 0; slot <= maxSlot; slot++)
-            {
-                if (g.PerRegionShopMin > 0) PatchType("shop", g.PerRegionShopMin, slot);
-                if (g.PerRegionRestMin > 0) PatchType("rest", g.PerRegionRestMin, slot);
-            }
-            if (g.ShopMin > 0) PatchType("shop", g.ShopMin, null);
-            if (g.RestMin > 0) PatchType("rest", g.RestMin, null);
+            var rec = tileRecords[i];
+            guaranteeCells[i].Type = rec.Type;
+            guaranteeCells[i].Locked = rec.Strip.Slot < 0 || lockedPositions.Contains(rec.Pos) || crossPositions.Contains(rec.Pos);
+        }
+        var plan = SecondFloorGuaranteePlanner.Plan(guaranteeCells, strips.Where(s => s.Slot >= 0).Select(s => s.Slot),
+            g.ShopMin, g.RestMin, g.PerRegionShopMin, g.PerRegionRestMin);
+        foreach (var change in plan.Changes)
+        {
+            var rec = tileRecords[change.Index];
+            tileRecords[change.Index] = (rec.Strip, rec.Pos, change.Target, 0, rec.StripId);
         }
 
         // 4. 多源 BFS 距离计算与最终 Tile / 指标汇总
@@ -874,7 +860,7 @@ internal static partial class SecondFloorPatternGenerator
         var visualTypes = strips.Select(strip => ($"s{strip.Index}", strip.Template.VisualTypeId));
         return new Layout(
             SecondFloorFloorMap.FromLayout(mapId, spawn, tiles, edges, visualTypes, resolvedTeleports, resolvedEntries),
-            strips, joins, totalResource, totalDifficulty, spawnSlot);
+            strips, joins, totalResource, totalDifficulty, spawnSlot) { GuaranteePlan = plan };
     }
 
     private static string PickCellType(SecondFloorPatternLibrary.Cell cell, SecondFloorPatternLibrary library, Random random)

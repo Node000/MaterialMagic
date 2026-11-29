@@ -383,6 +383,11 @@ export class FloorCanvas {
         `当前格：${def.icon} ${def.name} (${cell.x},${cell.y})${cell.isPortal ? ' [出入口]' : ''}${cell.entryTag ? ` [入口:${cell.entryTag}]` : ''}${cell.teleport ? ` [单向传送→${cell.teleport.targetLevel}级]` : ''}${cell.enemyLevel != null ? ` · 敌人 Lv.${cell.enemyLevel}${cell.difficultyOffset ? ` (偏移 ${cell.difficultyOffset > 0 ? '+' : ''}${cell.difficultyOffset})` : ''}` : ''}`,
       ),
     ];
+    const patch = map?.guaranteePlan?.patches?.find((p) => p.stripId === strip.id && p.cellIndex === cell.index);
+    if (patch) {
+      const reason = { 'empty-room': '抽空房补位', template: '普通模糊格补位', fallback: '模板外替换' }[patch.reason] || '保底补位';
+      rows.push(h('div', { class: 'hover-sub' }, `${reason}：${tMap.get(patch.before)?.name || patch.before} → ${def.name}`));
+    }
     if (Number.isFinite(strip.resource) || Number.isFinite(strip.difficulty)) {
       rows.push(h('div', { class: 'hover-sub' }, `资源 ${strip.resource ?? 0} · 难度 ${strip.difficulty ?? 0}`));
     }
