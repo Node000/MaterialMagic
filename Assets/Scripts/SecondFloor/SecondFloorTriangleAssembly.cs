@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using Random = System.Random;
 using Template = SecondFloorPatternLibrary.Template;
@@ -76,10 +77,13 @@ internal static partial class SecondFloorPatternGenerator
         public readonly Vector2Int Anchor;
         public readonly List<TrianglePort> Exits;
 
-        public TriangleBridgeOption(Template template, Variant variant, Vector2Int anchor, List<TrianglePort> exits)
+        public readonly IReadOnlyList<Template> Versions;
+
+        public TriangleBridgeOption(Template template, Variant variant, Vector2Int anchor, List<TrianglePort> exits, IReadOnlyList<Template> versions = null)
         {
             Template = template;
             Variant = variant;
+            Versions = versions ?? template.FamilyVersions;
             Anchor = anchor;
             Exits = exits;
         }
@@ -140,9 +144,9 @@ internal static partial class SecondFloorPatternGenerator
             weightedFamilies |= root.FamilyVersions.Count > 1;
         if (!weightedFamilies)
             TriangleShuffle(options, random);
-        var optionsAB = TriangleOptionsForPair(options, regions[0].TypeId, regions[1].TypeId);
-        var optionsBC = TriangleOptionsForPair(options, regions[1].TypeId, regions[2].TypeId);
-        var optionsCA = TriangleOptionsForPair(options, regions[2].TypeId, regions[0].TypeId);
+        var optionsAB = TriangleOptionsForPair(options, regions[0].Settings, regions[1].Settings);
+        var optionsBC = TriangleOptionsForPair(options, regions[1].Settings, regions[2].Settings);
+        var optionsCA = TriangleOptionsForPair(options, regions[2].Settings, regions[0].Settings);
         if (optionsAB.Count == 0 || optionsBC.Count == 0 || optionsCA.Count == 0)
             return false;
 
@@ -299,12 +303,15 @@ internal static partial class SecondFloorPatternGenerator
     }
 
     private static List<TriangleBridgeOption> TriangleOptionsForPair(List<TriangleBridgeOption> options,
-        string first, string second)
+        SlotSettings first, SlotSettings second)
     {
         var matching = new List<TriangleBridgeOption>();
         foreach (var option in options)
-            if (option.Template.MatchesRegion(first) && option.Template.MatchesRegion(second))
-                matching.Add(option);
+        {
+            var versions = option.Versions.Where(t => first.Allows(t) && second.Allows(t)).ToArray();
+            if (versions.Length == option.Versions.Count) matching.Add(option);
+            else if (versions.Length != 0) matching.Add(new TriangleBridgeOption(option.Template, option.Variant, option.Anchor, option.Exits, versions));
+        }
         return matching;
     }
 
@@ -468,7 +475,7 @@ internal static partial class SecondFloorPatternGenerator
     private static void TriangleAppendBridge(TriangleLanding landing, List<Strip> strips, List<Join> joins, Random versionRandom)
     {
         var bridge = landing.Bridge;
-        var template = SelectVersion(bridge.Option.Template, versionRandom);
+        var template = SelectVersion(bridge.Option.Versions, versionRandom);
         var variant = bridge.Option.Variant;
         if (template != bridge.Option.Template)
             foreach (var placement in PlacementVariants(template))
@@ -600,7 +607,7 @@ internal static partial class SecondFloorPatternGenerator
             {
                 int u = placedNeighbors[0];
                 var allOpts = TriangleBridgeOptions(bridges, usedCounts);
-                var opts = TriangleOptionsForPair(allOpts, regions[u].TypeId, regions[cur].TypeId);
+                var opts = TriangleOptionsForPair(allOpts, regions[u].Settings, regions[cur].Settings);
                 if (opts.Count == 0) return false;
                 var haloExceptU = BuildHalo(u);
                 var bList = TriangleBridgeCandidates(localRegions[u], offsets[u].Value, opts, haloExceptU, Vector2Int.zero, null, random, true);
@@ -638,8 +645,8 @@ internal static partial class SecondFloorPatternGenerator
                 int u = placedNeighbors[0];
                 int v = placedNeighbors[1];
                 var allOpts = TriangleBridgeOptions(bridges, usedCounts);
-                var optsU = TriangleOptionsForPair(allOpts, regions[u].TypeId, regions[cur].TypeId);
-                var optsV = TriangleOptionsForPair(allOpts, regions[v].TypeId, regions[cur].TypeId);
+                var optsU = TriangleOptionsForPair(allOpts, regions[u].Settings, regions[cur].Settings);
+                var optsV = TriangleOptionsForPair(allOpts, regions[v].Settings, regions[cur].Settings);
                 if (optsU.Count == 0 || optsV.Count == 0) return false;
                 var haloExceptU = BuildHalo(u);
                 var haloExceptV = BuildHalo(v);
@@ -929,7 +936,7 @@ internal static partial class SecondFloorPatternGenerator
         targetRot = 0;
         landing = default;
         var allOpts = TriangleBridgeOptions(bridges, usedCounts);
-        var opts = TriangleOptionsForPair(allOpts, regions[hostIdx].TypeId, regions[targetIdx].TypeId);
+        var opts = TriangleOptionsForPair(allOpts, regions[hostIdx].Settings, regions[targetIdx].Settings);
         if (opts.Count == 0) return false;
 
         var orderedPorts = new List<TrianglePort>(hostLocal.Ports);
@@ -1029,8 +1036,8 @@ internal static partial class SecondFloorPatternGenerator
         landingU = landingV = default;
 
         var allOpts = TriangleBridgeOptions(bridges, usedCounts);
-        var optsU = TriangleOptionsForPair(allOpts, regions[u].TypeId, regions[leaf].TypeId);
-        var optsV = TriangleOptionsForPair(allOpts, regions[v].TypeId, regions[leaf].TypeId);
+        var optsU = TriangleOptionsForPair(allOpts, regions[u].Settings, regions[leaf].Settings);
+        var optsV = TriangleOptionsForPair(allOpts, regions[v].Settings, regions[leaf].Settings);
         if (optsU.Count == 0 || optsV.Count == 0) return false;
 
         var centerU = RegionCentroid(regU, offsetU);

@@ -33,28 +33,48 @@ test('exploration API reuses preview generation without returning global metrics
     const args = { config, poolId: config.pools[0].id, entryId: config.pools[0].entries[0].id, seed: 42 };
     const floor = { kind: 'plotweave-floor-map', schemaVersion: 1, id: 'mock', spawn: { x: 0, y: 0 },
       cells: [{ x: 0, y: 0, type: 'spawn' }], edges: [] };
-    const explore = call('explore', args);
-    let requestFile;
-    // Simulate the generator bridge entirely in a temporary project, without touching Unity.
-    const deadline = Date.now() + 3000;
-    while (!requestFile && Date.now() < deadline) {
-      const files = await readdir(spool).catch((error) => { if (error.code === 'ENOENT') return []; throw error; });
-      requestFile = files.find((file) => file.endsWith('.request.json'));
-      if (!requestFile) await delay(15);
+    const slot = config.pools[0].entries[0].regions[0];
+    slot.allowedTemplateIds = ['tpl_1_child'];
+    slot.allowedTemplateFamilyIds = ['legacy']; // Concrete selection takes precedence.
+    config.pools[0].entries[0].regions[2].allowedTemplateFamilyIds = ['legacy_only'];
+    async function answerBridge(route) {
+      const pending = call(route, args);
+      let requestFile;
+      const deadline = Date.now() + 3000;
+      while (!requestFile && Date.now() < deadline) {
+        const files = await readdir(spool).catch((error) => { if (error.code === 'ENOENT') return []; throw error; });
+        requestFile = files.find((file) => file.endsWith('.request.json'));
+        if (!requestFile) await delay(15);
+      }
+      assert.ok(requestFile, `${route} queued a generation request`);
+      const request = JSON.parse(await readFile(join(spool, requestFile), 'utf8'));
+      assert.equal(request.seed, args.seed);
+      assert.equal(request.entryId, args.entryId);
+      const regions = request.config.pools[0].entries[0].regions;
+      assert.deepEqual(regions[0].allowedTemplateIds, ['tpl_1_child']);
+      assert.equal(Object.hasOwn(regions[0], 'allowedTemplateFamilyIds'), false);
+      assert.deepEqual(regions[2].allowedTemplateFamilyIds, ['legacy_only']);
+      assert.equal(Object.hasOwn(regions[1], 'allowedTemplateIds'), false);
+      assert.equal(Object.hasOwn(regions[1], 'allowedTemplateFamilyIds'), false);
+      const answer = JSON.stringify({ floor: { ...floor, bounds: { width: 100 } }, metrics: { resource: 1000 }, diagnostics: {} });
+      await writeFile(join(spool, requestFile.replace('.request.json', '.response.json')), answer);
+      return pending;
     }
-    assert.ok(requestFile, 'exploration queued a generation request');
-    const request = JSON.parse(await readFile(join(spool, requestFile), 'utf8'));
-    assert.equal(request.seed, args.seed);
-    assert.equal(request.entryId, args.entryId);
-    const answer = JSON.stringify({ floor: { ...floor, bounds: { width: 100 } }, metrics: { resource: 1000 }, diagnostics: {} });
-    await writeFile(join(spool, requestFile.replace('.request.json', '.response.json')), answer);
-    const reply = await explore;
+    const reply = await answerBridge('explore');
     assert.equal(reply.status, 200);
     assert.deepEqual(reply.body, { floor });
     const publish = await call('publish', { config, revision: null });
     assert.equal(publish.status, 409, 'same session is not approved by exploration');
     assert.deepEqual(publish.body.details, [`${args.poolId} / ${args.entryId}`]);
     assert.deepEqual(await readdir(maps), ['Patterns']);
+    assert.equal((await answerBridge('preview')).status, 200);
+    slot.allowedTemplateIds = [];
+    assert.equal((await call('publish', { config, revision: null })).status, 409, 'approval covers the concrete template selection');
+    slot.allowedTemplateIds = ['tpl_1_child'];
+    assert.equal((await call('publish', { config, revision: null })).status, 200);
+    const saved = JSON.parse(await readFile(join(maps, 'SecondFloor.map-pools.json'), 'utf8'));
+    assert.deepEqual(saved.pools[0].entries[0].regions[0].allowedTemplateIds, ['tpl_1_child']);
+    assert.equal(Object.hasOwn(saved.pools[0].entries[0].regions[1], 'allowedTemplateFamilyIds'), false);
   } finally {
     await rm(projectRoot, { recursive: true, force: true });
   }

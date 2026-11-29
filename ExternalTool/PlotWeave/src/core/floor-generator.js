@@ -29,7 +29,7 @@ import {
   isHexColor,
   tierOfRegionType,
 } from './constants.js';
-import { defaultRegionLinksForCount } from './map-pools.js';
+import { defaultRegionLinksForCount, regionTemplateFields } from './map-pools.js';
 import {
   adjacentCellPairs,
   boundsOfCells,
@@ -253,6 +253,7 @@ export function normalizeFloorProfile(raw) {
     usedColors.add(color);
 
     return {
+      ...regionTemplateFields(r),
       id: slotId,
       regionTypeId: typeId,
       tier,
@@ -535,6 +536,13 @@ function prepareTemplates(rawTemplates, cellTypes) {
   return prepared;
 }
 
+function slotAllows(region, entry) {
+  return !!region && templateMatchesRegion(entry.template, region.regionTypeId || region.id)
+    && (region.allowedTemplateIds !== undefined
+      ? region.allowedTemplateIds.includes(entry.template.id)
+      : region.allowedTemplateFamilyIds === undefined || region.allowedTemplateFamilyIds.includes(entry.familyId));
+}
+
 function eligiblePoolForRegion(
   prepared,
   regionId,
@@ -548,6 +556,7 @@ function eligiblePoolForRegion(
     if (spawnOnly && !entry.isValidSpawnTemplate) return false;
     if (excludeSpawn && entry.isSpawnExcluded) return false;
     if (!allowNoLoop && entry.template.noLoop) return false;
+    if (entry.template.generation.max <= 0) return false;
     if (!relaxMax) {
       const cap = entry.template.generation.unique
         ? Math.min(1, entry.template.generation.max)
@@ -735,6 +744,7 @@ function generateLocalRegion({
       });
     }
   }
+  if (isStartRegion && !startPool.length) throw new Error(`区域 ${region.id} 没有可用的出生条带。`);
   if (!startPool.length) {
     startPool = eligiblePoolForRegion(prepared, regionTypeId, 'normal', localCounts, {
       excludeSpawn: true,
@@ -748,13 +758,7 @@ function generateLocalRegion({
       allowNoLoop: false,
     });
   }
-  if (!startPool.length) {
-    startPool = prepared.filter((e) => !e.isSpawnExcluded && !e.template.noLoop);
-  }
-  if (!startPool.length) {
-    startPool = prepared.filter((e) => !e.isSpawnExcluded);
-  }
-  if (!startPool.length) startPool = prepared;
+  if (!startPool.length) throw new Error(`区域 ${region.id} 没有可用的普通起始条带。`);
 
   const startEntry = rng.weighted(startPool, (e) => e.template.generation.weight) || startPool[0];
   const startVariant = rng.pick(startEntry.rotations) || startEntry.rotations[0];
@@ -799,11 +803,7 @@ function generateLocalRegion({
         allowNoLoop: allowNoLoopNow,
       });
     }
-    if (!pool.length) {
-      pool = prepared.filter((e) => !e.isSpawnExcluded && (allowNoLoopNow || !e.template.noLoop));
-    }
-    if (!pool.length) pool = prepared.filter((e) => !e.isSpawnExcluded);
-    if (!pool.length) pool = prepared;
+    if (!pool.length) break;
 
     // 预算引导采样排序
     const rem = Math.max(1, targetCount - strips.length);
@@ -1954,7 +1954,7 @@ function assembleRegionGraph({ localRegions, regionLinks, pickBridge, rng }) {
   // 3 区完整三角形：直接复用经过 60+ 种子验证的 assembleTriangle
   if (n === 3 && regionLinks.length === 3) {
     const bridgeUsed = new Map();
-    const bridgeEntries = [pickBridge(bridgeUsed), pickBridge(bridgeUsed), pickBridge(bridgeUsed)];
+    const bridgeEntries = [pickBridge(bridgeUsed, 0, 1), pickBridge(bridgeUsed, 1, 2), pickBridge(bridgeUsed, 0, 2)];
     const tri = assembleTriangle({
       localA: localRegions[0],
       localB: localRegions[1],
@@ -2004,14 +2004,14 @@ function assembleRegionGraph({ localRegions, regionLinks, pickBridge, rng }) {
       null,
     ];
 
-    const tryCloseWithRetries = ({ regU, regV, newLocal, state, sideSign }) => {
+    const tryCloseWithRetries = ({ regU, regV, leaf, state, sideSign }) => {
       for (let bTry = 0; bTry < 3; bTry += 1) {
         const res = closeDualBridgeAndRegion({
           regU,
           regV,
-          newLocal,
-          bridgeEntryU: pickBridge(bridgeUsed),
-          bridgeEntryV: pickBridge(bridgeUsed),
+          newLocal: localRegions[leaf],
+          bridgeEntryU: pickBridge(bridgeUsed, core0, leaf),
+          bridgeEntryV: pickBridge(bridgeUsed, core1, leaf),
           occAll: state.occAll,
           haloExceptU: state.haloExcept(core0),
           haloExceptV: state.haloExcept(core1),
@@ -2043,7 +2043,7 @@ function assembleRegionGraph({ localRegions, regionLinks, pickBridge, rng }) {
       const step1 = attachSingleBridgeAndRegion({
         hostReg: regCore0,
         newLocal: localRegions[leaf0],
-        bridgeEntry: pickBridge(bridgeUsed),
+        bridgeEntry: pickBridge(bridgeUsed, core0, leaf0),
         occAll: occ0,
         forbiddenHaloForBridge: null,
         forbiddenHaloForNew: halo0,
@@ -2067,7 +2067,7 @@ function assembleRegionGraph({ localRegions, regionLinks, pickBridge, rng }) {
       const step2 = attachSingleBridgeAndRegion({
         hostReg: step1.regNew,
         newLocal: localRegions[core1],
-        bridgeEntry: pickBridge(bridgeUsed),
+        bridgeEntry: pickBridge(bridgeUsed, leaf0, core1),
         occAll: occ01,
         forbiddenHaloForBridge: haloExceptLeaf0,
         forbiddenHaloForNew: halo01,
@@ -2116,7 +2116,7 @@ function assembleRegionGraph({ localRegions, regionLinks, pickBridge, rng }) {
       const close1 = tryCloseWithRetries({
         regU: placedRegions[core0],
         regV: placedRegions[core1],
-        newLocal: localRegions[leaf1],
+        leaf: leaf1,
         state,
         sideSign: 1,
       });
@@ -2140,7 +2140,7 @@ function assembleRegionGraph({ localRegions, regionLinks, pickBridge, rng }) {
       const close2 = tryCloseWithRetries({
         regU: placedRegions[core0],
         regV: placedRegions[core1],
-        newLocal: localRegions[leaf2],
+        leaf: leaf2,
         state,
         sideSign: -1,
       });
@@ -2224,7 +2224,7 @@ function assembleRegionGraph({ localRegions, regionLinks, pickBridge, rng }) {
       const step = attachSingleBridgeAndRegion({
         hostReg: placedRegions[u],
         newLocal: localRegions[nextIdx],
-        bridgeEntry: pickBridge(bridgeUsed),
+        bridgeEntry: pickBridge(bridgeUsed, u, nextIdx),
         occAll,
         forbiddenHaloForBridge: haloExcept(u),
         forbiddenHaloForNew: haloAll,
@@ -2244,8 +2244,8 @@ function assembleRegionGraph({ localRegions, regionLinks, pickBridge, rng }) {
         regU: placedRegions[u],
         regV: placedRegions[v],
         newLocal: localRegions[nextIdx],
-        bridgeEntryU: pickBridge(bridgeUsed),
-        bridgeEntryV: pickBridge(bridgeUsed),
+        bridgeEntryU: pickBridge(bridgeUsed, u, nextIdx),
+        bridgeEntryV: pickBridge(bridgeUsed, v, nextIdx),
         occAll,
         haloExceptU: haloExcept(u),
         haloExceptV: haloExcept(v),
@@ -2396,8 +2396,8 @@ function convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng)
       for (const entry of prepared) {
         if (entry.familyId === strip.familyId) continue;
         if (entry.template.role !== role) continue;
-        const stripRegionType = regionMap.get(strip.regionId)?.regionTypeId || strip.regionId;
-        if (role === 'normal' && !templateMatchesRegion(entry.template, stripRegionType)) continue;
+        const owners = role === 'bridge' ? strip.bridgeBetween : [strip.regionId];
+        if (!owners.every(id => slotAllows(regionMap.get(id), entry))) continue;
         if (mustSpawn && !entry.isValidSpawnTemplate) continue;
         if (!mustSpawn && entry.isSpawnExcluded) continue;
         if (entry.signature !== strip.shapeSignature) continue;
@@ -2476,8 +2476,7 @@ function convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng)
           if (entry.familyId === leaf.familyId) return false;
           if (entry.template.role !== 'normal') return false;
           if (entry.isSpawnExcluded) return false;
-          const leafRegionType = regionMap.get(leaf.regionId)?.regionTypeId || leaf.regionId;
-          if (!templateMatchesRegion(entry.template, leafRegionType)) return false;
+          if (!slotAllows(regionMap.get(leaf.regionId), entry)) return false;
           if (entry.template.noLoop) {
             const nextNoLoop = (noLoopByRegion.get(leaf.regionId) || 0) + (leaf.noLoop ? 0 : 1);
             if (nextNoLoop > regionMaxNoLoop) return false;
@@ -2981,6 +2980,8 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
   const targetMidD = (targetBudget.difficultyMin + targetBudget.difficultyMax) / 2;
 
   const makeRegionWithCycle = (region, count, isStart, prefix, globalCounts) => {
+    const slotPrepared = prepared.filter(e => slotAllows(region, e) && e.template.role === 'normal' && e.template.generation.max > 0);
+    if (!slotPrepared.some(e => !e.isSpawnExcluded && !e.template.noLoop)) throw new Error(`区域 ${region.id} 没有可用的普通成环条带。`);
     let bestLocal = null;
     for (let retry = 0; retry < 10; retry += 1) {
       const subRng = retry === 0 ? rng : new RNG(`${seed}:${prefix}:r${retry}`);
@@ -2988,7 +2989,7 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
         region,
         targetCount: count,
         isStartRegion: isStart,
-        prepared,
+        prepared: slotPrepared,
         topology: profile.topology,
         budgetHint: {
           targetR: (targetMidR * count) / Math.max(1, totalStrips),
@@ -3019,8 +3020,7 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
     const tier1Slots = allSlots.filter((idx) => (regions[idx].tier ?? 1) === 1);
     const candidateSlots = tier1Slots.length > 0 && tier1Slots.length < regionCount ? tier1Slots : allSlots;
     const eligibleSlots = candidateSlots.filter((idx) => {
-      const rType = regions[idx].regionTypeId || regions[idx].id;
-      return prepared.some((e) => e.isValidSpawnTemplate && templateMatchesRegion(e.template, rType));
+      return prepared.some((e) => e.isValidSpawnTemplate && !e.template.noLoop && e.template.generation.max > 0 && slotAllows(regions[idx], e));
     });
     const pool = eligibleSlots.length ? eligibleSlots : candidateSlots;
     resolvedSpawnSlot = rng.pick(pool) ?? 0;
@@ -3034,13 +3034,16 @@ function generateFloorOnce({ profile, prepared, cellTypes, targetBudget, seed, a
     return local;
   });
 
-  let bridgePool = prepared.filter((e) => e.template.role === 'bridge' && !e.isSpawnExcluded && e.template.generation.max > 0);
-  if (!bridgePool.length) bridgePool = prepared.filter((e) => e.template.role === 'bridge' && !e.isSpawnExcluded);
-  if (!bridgePool.length) bridgePool = prepared.filter((e) => !e.isSpawnExcluded && !e.template.noLoop);
-  if (!bridgePool.length) bridgePool = prepared.filter((e) => !e.isSpawnExcluded);
-  if (!bridgePool.length) bridgePool = prepared;
-
-  const pickBridge = (usedMap) => {
+  const bridgeCandidates = prepared.filter(e => e.template.role === 'bridge' && !e.isSpawnExcluded && e.template.generation.max > 0);
+  const pairKey = (u, v) => `${Math.min(u, v)}:${Math.max(u, v)}`;
+  const poolsByEdge = new Map();
+  for (const [u, v] of regionLinks) {
+    const pool = bridgeCandidates.filter(e => slotAllows(regions[u], e) && slotAllows(regions[v], e));
+    if (!pool.length) throw new Error(`区域 ${String.fromCharCode(65 + u)}（${regions[u].id}）与 ${String.fromCharCode(65 + v)}（${regions[v].id}）没有共同可用的桥接条带。`);
+    poolsByEdge.set(pairKey(u, v), pool);
+  }
+  const pickBridge = (usedMap, u, v) => {
+    const bridgePool = poolsByEdge.get(pairKey(u, v));
     const avail = bridgePool.filter((e) => {
       const cap = e.template.generation.unique ? Math.min(1, e.template.generation.max) : e.template.generation.max;
       return (usedMap.get(e.familyId) || 0) < Math.max(1, cap);

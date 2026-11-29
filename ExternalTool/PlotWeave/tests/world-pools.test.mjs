@@ -25,6 +25,79 @@ import {
   validateWorldPools,
 } from '../src/core/world-pools.js';
 
+test('区域家族名单在完整地图配置往返中区分继承、空名单和自定义', () => {
+  const world = createDefaultWorldPools();
+  const regions = world.pools[2].entries[0].regions;
+  regions[1].allowedTemplateFamilyIds = [];
+  regions[2].allowedTemplateFamilyIds = ['tpl_a', 'tpl_b', 'tpl_a'];
+  const roundTrip = parseWorldPools(serializeWorldPools(world)).worldPools.pools[2].entries[0].regions;
+  assert.equal(Object.hasOwn(roundTrip[0], 'allowedTemplateFamilyIds'), false);
+  assert.deepEqual(roundTrip[1].allowedTemplateFamilyIds, []);
+  assert.deepEqual(roundTrip[2].allowedTemplateFamilyIds, ['tpl_a', 'tpl_b']);
+});
+
+test('同类型区域独立选家族，桥接只用双方交集；禁用不能绕过原区域限制', () => {
+  const stripTemplates = createDefaultStripTemplates().map(t => ({ ...t, regionIds: [] }));
+  const normal = stripTemplates.filter(t => t.role === 'normal');
+  const bridges = stripTemplates.filter(t => t.role === 'bridge');
+  const profile = createDefaultFloorProfile();
+  profile.spawnRegionSlot = 0;
+  profile.regions = [0, 1].map(i => ({ regionTypeId: 'space_3', stripMin: 5, stripMax: 5,
+    allowedTemplateFamilyIds: [...normal.filter((_, idx) => idx % 2 === i).map(t => t.id), bridges[i].id, bridges[2].id] }));
+  profile.regionLinks = [[0, 1]];
+  const generate = () => generateFloorMap({ profile, stripTemplates, seed: 'SLOT-FAMILIES' });
+  const map = generate();
+  const bridge = map.strips.filter(s => s.role === 'bridge');
+  assert.deepEqual(bridge.map(s => s.familyId), [bridges[2].id]);
+  for (const s of map.strips.filter(s => s.role !== 'bridge')) {
+    assert.ok(map.regions.find(r => r.id === s.regionId).allowedTemplateFamilyIds.includes(s.familyId));
+  }
+  bridges[2].regionIds = ['factory'];
+  assert.throws(generate, /A.*B.*没有共同可用的桥接条带/);
+  profile.regions[0].allowedTemplateFamilyIds = [];
+  assert.throws(generate, /没有可用的普通成环条带/);
+});
+
+test('精确名单往返保留空名单、子模板 ID，并优先于旧家族名单', () => {
+  const world = createDefaultWorldPools();
+  const regions = world.pools[0].entries[0].regions;
+  regions[1].allowedTemplateIds = [];
+  regions[1].allowedTemplateFamilyIds = ['legacy'];
+  regions[2].allowedTemplateIds = ['child', 'child'];
+  const slots = parseWorldPools(serializeWorldPools(world)).worldPools.pools[0].entries[0].regions;
+  assert.equal(Object.hasOwn(slots[0], 'allowedTemplateIds'), false);
+  assert.deepEqual(slots[1].allowedTemplateIds, []);
+  assert.equal(Object.hasOwn(slots[1], 'allowedTemplateFamilyIds'), false);
+  assert.deepEqual(slots[2].allowedTemplateIds, ['child']);
+  regions[1].allowedTemplateIds = null;
+  assert.throws(() => serializeWorldPools(world), /allowedTemplateIds/);
+});
+
+test('精确名单按版本选择出生、普通和桥接条带；同家族不同版本不能桥接', () => {
+  const roots = createDefaultStripTemplates().filter(t => !t.parentTemplateId).map(t => ({ ...t, regionIds: [] }));
+  const children = roots.map(t => ({ ...structuredClone(t), id: `${t.id}_child`, parentTemplateId: t.id }));
+  const normals = children.filter(t => t.role === 'normal');
+  const bridge = children.find(t => t.role === 'bridge');
+  const profile = createDefaultFloorProfile();
+  profile.spawnRegionSlot = 'random';
+  profile.regionLinks = [[0, 1]];
+  profile.regions = [0, 1].map(i => ({ regionTypeId: 'space_3', stripMin: 5, stripMax: 5,
+    allowedTemplateIds: [...normals.filter(t => i || !t.spawnEligible).map(t => t.id), bridge.id],
+    allowedTemplateFamilyIds: [] }));
+  const generate = () => generateFloorMap({ profile, stripTemplates: [...roots, ...children], seed: 'EXACT-VERSIONS' });
+  const map = generate();
+  assert.equal(map.spawnRegionSlot, 1);
+  for (const strip of map.strips) {
+    assert.equal(strip.templateId, `${strip.familyId}_child`);
+    if (strip.role === 'bridge') assert.equal(strip.templateId, bridge.id);
+  }
+  profile.regions[1].allowedTemplateIds = [...normals.map(t => t.id), bridge.parentTemplateId];
+  assert.throws(generate, /没有共同可用的桥接条带/);
+  delete profile.regions[1].allowedTemplateIds;
+  profile.regions[1].allowedTemplateFamilyIds = roots.map(t => t.id);
+  assert.equal(generate().strips.find(s => s.role === 'bridge').templateId, bridge.id);
+});
+
 test('最小环长度（按条带数）硬约束生效：设为 4 时不存在 3 条带短环', () => {
   const cellTypes = defaultCellTypes();
   const stripTemplates = createDefaultStripTemplates(cellTypes);

@@ -16,7 +16,7 @@ import {
   normalizeFloorProfile,
   normalizeSpawnRegionSlot,
 } from './floor-generator.js';
-import { POOL_KIND, POOL_VERSION, RING_SPACING, defaultRegionLinksForCount } from './map-pools.js';
+import { POOL_KIND, POOL_VERSION, RING_SPACING, defaultRegionLinksForCount, regionTemplateFields } from './map-pools.js';
 import { RNG, normalizeSeed, randomSeed } from './rng.js';
 
 export const WORLD_TIER_COUNT = 3;
@@ -428,6 +428,7 @@ export function serializeWorldPools(worldPools) {
         crossChance: entry.topology.crossChance,
         localClustering: Boolean(entry.topology.localClustering),
         regions: entry.regions.map((r) => ({
+          ...regionTemplateFields(r),
           regionTypeId: r.regionTypeId || r.id,
           stripMin: r.stripMin,
           stripMax: r.stripMax,
@@ -501,7 +502,8 @@ export function parseWorldPools(jsonText) {
   if (!isObject(raw) || raw.kind !== POOL_KIND || !Array.isArray(raw.pools)) {
     return { ok: false, errors: ['文件不是有效的地图池配置 JSON（缺少 kind: "plotweave-map-pools" 或 pools）。'], worldPools: null };
   }
-  const worldPools = normalizeWorldPools(raw);
+  let worldPools;
+  try { worldPools = normalizeWorldPools(raw); } catch (error) { return { ok: false, errors: [error.message], worldPools: null }; }
   return { ok: true, errors: [], warnings: validateWorldPools(worldPools), worldPools };
 }
 

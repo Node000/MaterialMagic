@@ -124,6 +124,82 @@ public sealed class SecondFloorWorldPoolsTests
         Assert.That(lv3.Map.Tiles.Count(t => t.Type == "rest"), Is.GreaterThanOrEqualTo(2));
     }
 
+    [Test]
+    public void CustomFamilyListsDistinguishInheritanceEmptyAndMissingFamilies()
+    {
+        var doc = JObject.Parse(BuildFourTierJson());
+        var regions = (JArray)doc["pools"][0]["entries"][0]["regions"];
+        regions[1]["allowedTemplateFamilyIds"] = new JArray();
+        var pools = SecondFloorMapPools.Read(doc.ToString());
+        var slots = pools.Pools[0].Entries[0].Regions;
+        Assert.That(slots[0].AllowedTemplateFamilyIds, Is.Null);
+        Assert.That(slots[1].AllowedTemplateFamilyIds, Is.Empty);
+        var ex = Assert.Throws<InvalidOperationException>(() => pools.GenerateForTier(1, 42));
+        StringAssert.Contains("区域 B", ex.Message);
+        regions[1]["allowedTemplateFamilyIds"] = new JArray("deleted-family");
+        ex = Assert.Throws<InvalidOperationException>(() => SecondFloorMapPools.Read(doc.ToString()).GenerateForTier(1, 42));
+        StringAssert.Contains("deleted-family", ex.Message);
+        StringAssert.Contains("Sample", ex.Message);
+        regions[1]["allowedTemplateFamilyIds"] = JValue.CreateNull();
+        Assert.Throws<FormatException>(() => SecondFloorMapPools.Read(doc.ToString()));
+    }
+
+    [Test]
+    public void SameTypeSlotsMustShareABridgeFamily()
+    {
+        var doc = JObject.Parse(BuildFourTierJson());
+        var regions = (JArray)doc["pools"][0]["entries"][0]["regions"];
+        var templates = (JArray)JObject.Parse(Resources.Load<TextAsset>("Data/Maps/Patterns/Sample.patterns").text)["templates"];
+        var normal = templates.Where(t => (string)t["role"] != "bridge" && t["parentTemplateId"]?.Type != JTokenType.String).Select(t => (string)t["id"]).ToArray();
+        for (int i = 0; i < 2; i++)
+        {
+            regions[i]["regionTypeId"] = "city";
+            var families = new JArray(normal);
+            families.Add(i == 0 ? "tpl_bridge_airlock4" : "tpl_bridge_cargo5");
+            regions[i]["allowedTemplateFamilyIds"] = families;
+        }
+        var ex = Assert.Throws<InvalidOperationException>(() => SecondFloorMapPools.Read(doc.ToString()).GenerateForTier(1, 42));
+        StringAssert.Contains("区域 A (city)", ex.Message);
+        StringAssert.Contains("区域 B (city)", ex.Message);
+        StringAssert.Contains("桥接", ex.Message);
+    }
+
+    [Test]
+    public void ExactChildSelectionAppliesToSpawnNormalAndBothBridgeEnds()
+    {
+        var doc = JObject.Parse(BuildFourTierJson());
+        var regions = (JArray)doc["pools"][0]["entries"][0]["regions"];
+        var library = JObject.Parse(Resources.Load<TextAsset>("Data/Maps/Patterns/Sample.patterns").text);
+        var templates = (JArray)library["templates"];
+        var children = new List<string>();
+        var roots = templates.Where(t => t["parentTemplateId"]?.Type != JTokenType.String).ToArray();
+        foreach (var root in roots)
+        {
+            var child = root.DeepClone();
+            string id = (string)root["id"] + "_selected";
+            child["parentTemplateId"] = (string)root["id"];
+            child["id"] = id;
+            templates.Add(child);
+            children.Add(id);
+        }
+        foreach (var region in regions)
+        {
+            region["allowedTemplateFamilyIds"] = new JArray("obsolete");
+            region["allowedTemplateIds"] = new JArray(children);
+        }
+        var patterns = new TextAsset(library.ToString()) { name = "Sample.patterns" };
+        try
+        {
+            var result = SecondFloorMapPools.Read(doc.ToString()).GenerateForTier(1, 101, patterns);
+            Assert.That(result.Strips.Count(s => s.Slot < 0), Is.EqualTo(3));
+            Assert.That(result.Strips.All(s => children.Contains(s.TemplateId)), Is.True);
+            regions[1]["allowedTemplateIds"] = new JArray(roots.Select(t => (string)t["id"]));
+            var error = Assert.Throws<InvalidOperationException>(() => SecondFloorMapPools.Read(doc.ToString()).GenerateForTier(1, 101, patterns));
+            StringAssert.Contains("桥接", error.Message);
+        }
+        finally { UnityEngine.Object.DestroyImmediate(patterns); }
+    }
+
     private static string BuildFourTierJson()
     {
         var tiers = new JArray();

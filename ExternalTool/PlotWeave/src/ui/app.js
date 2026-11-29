@@ -371,18 +371,13 @@ function boot() {
     let stripTemplates = store.dungeon.stripTemplates;
     let cellTypes = store.dungeon.cellTypes;
     if (entry.patternLibraryId) {
-      try {
-        const res = await fetch(`/api/map-pools/pattern?id=${encodeURIComponent(entry.patternLibraryId)}`, { cache: 'no-store' });
-        if (res.ok) {
-          const payload = await res.json();
-          if (Array.isArray(payload?.data?.stripTemplates) && payload.data.stripTemplates.length > 0) {
-            stripTemplates = payload.data.stripTemplates;
-            if (Array.isArray(payload.data.cellTypes) && payload.data.cellTypes.length > 0) {
-              cellTypes = payload.data.cellTypes;
-            }
-          }
-        }
-      } catch { /* 回退到编辑器当前模板库 */ }
+      const res = await fetch(`/api/map-pools/pattern?id=${encodeURIComponent(entry.patternLibraryId)}`, { cache: 'no-store' });
+      const data = res.ok ? (await res.json()).data : null;
+      if (!Array.isArray(data?.stripTemplates) || !data.stripTemplates.length) {
+        throw Error(`无法读取配方指定的模板库「${entry.patternLibraryId}」，请检查模板库后重试。`);
+      }
+      stripTemplates = data.stripTemplates;
+      if (Array.isArray(data.cellTypes) && data.cellTypes.length) cellTypes = data.cellTypes;
     }
     const profile = worldEntryToFloorProfile(entry);
     const attempts = profile.regions.length >= 4 ? 28 : 18;

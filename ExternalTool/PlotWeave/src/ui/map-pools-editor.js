@@ -5,7 +5,8 @@ import { MAX_REGION_SLOTS, POOL_KIND, POOL_VERSION, RING_SPACING, defaultRegionL
 import { cellTypeMap } from '../core/strip-templates.js';
 import { downloadBlob, h, icon, mount, slugify } from './dom.js';
 import { FloorCanvas } from './floor-canvas.js';
-import { toast } from './modals.js';
+import { confirmDialog, toast } from './modals.js';
+import { loadRecipeLibrary, openRegionTemplatePicker } from './region-template-picker.js';
 import { adaptPoolPreviewToFloorMap, regionPaletteForEntry } from './pool-floor-adapter.js';
 
 const slotLabel = (index) => (index < 26 ? String.fromCharCode(65 + index) : `R${index + 1}`);
@@ -14,11 +15,11 @@ const copy = (value) => JSON.parse(JSON.stringify(value));
 const entryKey = (pool, entry) => JSON.stringify([pool.id, entry.id]);
 const effectiveEntry = ({
   id, name, weight, patternLibraryId, regions, regionLinks, guarantees,
-  teleportsOut, entryPoints, budget, progression, ringSpacing, spawnRegionSlot,
+  teleportsOut, entryPoints, budget, progression, topology, ringSpacing, spawnRegionSlot,
   minCycleLength, minLoopsPerRegion, extraLoopChance, looseness, allowCrossing, crossChance, localClustering,
 }) => ({
   id, name, weight, patternLibraryId, regions, regionLinks, guarantees,
-  teleportsOut, entryPoints, budget, progression, ringSpacing, spawnRegionSlot,
+  teleportsOut, entryPoints, budget, progression, topology, ringSpacing, spawnRegionSlot,
   minCycleLength, minLoopsPerRegion, extraLoopChance, looseness, allowCrossing, crossChance, localClustering,
 });
 const ringSpacingLabels = { legacy: '现有', balanced: '均衡', spacious: '舒展' };
@@ -61,7 +62,7 @@ function newEntry(entries) {
     id: nextId('entry', entries),
     name: `候选条目 ${entries.length + 1}`,
     weight: 1,
-    patternLibraryId: '',
+    patternLibraryId: 'test10-midleCUBE',
     regions: REGION_TYPES.slice(0, 3).map((regionTypeId) => ({
       regionTypeId,
       stripMin: 5,
@@ -414,7 +415,10 @@ export class MapPoolsEditor {
     this.rightEl = h('aside', { class: 'panel floor-inspector pools-inspector' });
     this.walkOverlayEl = h('div', { class: 'pools-walk-overlay', hidden: true });
 
-    mount(this.root, this.leftEl, this.centerEl, this.rightEl, this.walkOverlayEl);
+    this.pickerHost = h('div', { class: 'panel-body', id: 'pools-region-templates' });
+    this.pickerPanel = h('aside', { class: 'panel pools-picker-panel', 'aria-label': '区域可用条带' }, this.pickerHost);
+    this.clearPicker();
+    mount(this.root, this.leftEl, this.centerEl, this.rightEl, this.pickerPanel, this.walkOverlayEl);
 
     this.canvas = new FloorCanvas({
       canvas: this.canvasEl,
@@ -522,6 +526,63 @@ export class MapPoolsEditor {
     return promise;
   }
 
+  exportCurrentRecipe(entry) {
+    // Inputs can change without rebuilding the sidebar; never serialize the render-time snapshot.
+    const recipe = copy(effectiveEntry(this.selection().entry || entry));
+    const issues = validateMapPools({ ...emptyConfig(), pools: [{ id: 'recipe', name: '当前配方', entries: [recipe] }] });
+    if (issues.length) return toast('当前配方无法导出', { type: 'error', detail: issues.join('\n') });
+    const payload = { format: 'plotweave-map-recipe', version: 1, entry: recipe };
+    downloadBlob(`${slugify(recipe.id)}.map-recipe.json`, new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+    toast('当前配方已导出，可在完整地图生成中导入。', { type: 'success' });
+  }
+
+  clearPicker() {
+    this.pickerSession = null;
+    mount(this.pickerHost, h('div', { class: 'section' }, h('div', { class: 'section-title' }, '区域可用条带'), h('p', { class: 'field-hint' }, '在左侧区域配置中选择「调整可用条带」。')));
+  }
+
+  pickerContext(index, config = this.config()) {
+    if (!supportsConfig(config)) return null;
+    const { pool, entry } = this.selection(config);
+    const region = entry?.regions[index];
+    return region && JSON.stringify([this.epoch, this.poolIndex, this.entryIndex, pool.id, entry.id, entry.name, entry.patternLibraryId, region.regionTypeId, region.allowedTemplateIds, region.allowedTemplateFamilyIds]);
+  }
+
+  async editRegionTemplates(index) {
+    if (this.busy || this.exploration) return;
+    const { entry } = this.selection();
+    const session = { index, key: this.pickerContext(index) };
+    this.pickerSession = session;
+    const heading = h('div', { class: 'section-title' }, `区域 ${slotLabel(index)} · ${entry.regions[index].regionTypeId} · 可用条带`);
+    const host = h('div', { class: 'rp-host' });
+    const stillCurrent = () => this.pickerSession === session && !this.busy && !this.exploration && this.pickerContext(index) === session.key;
+    mount(this.pickerHost, h('p', { class: 'field-hint', role: 'status' }, `正在读取区域 ${slotLabel(index)} 的条带…`));
+    try {
+      const library = await loadRecipeLibrary(entry.patternLibraryId);
+      if (!stillCurrent()) return;
+      mount(this.pickerHost, heading, host);
+      openRegionTemplatePicker({ host, entry, index, slot: slotLabel(index), library, onApply: ids => {
+        if (!stillCurrent()) return;
+        const region = this.selection().entry.regions[index];
+        if (!Array.isArray(region.allowedTemplateFamilyIds) && JSON.stringify(ids) === JSON.stringify(region.allowedTemplateIds)) return;
+        this.modify((_config, _pool, item) => {
+          delete item.regions[index].allowedTemplateFamilyIds;
+          if (ids === undefined) delete item.regions[index].allowedTemplateIds;
+          else item.regions[index].allowedTemplateIds = ids;
+          session.key = this.pickerContext(index, _config);
+        }, { rebuild: false });
+        this.regionHints[index].textContent = this.regionHint(this.selection().entry.regions[index]);
+      } });
+    } catch (error) {
+      if (stillCurrent()) mount(this.pickerHost, h('p', { class: 'field-hint', role: 'alert' }, `无法读取条带列表：${errorText(error)}。请重新选择区域重试。`));
+    }
+  }
+
+  regionHint(region) {
+    if (Array.isArray(region.allowedTemplateIds)) return `已自定义：${region.allowedTemplateIds.length} 个模板`;
+    return Array.isArray(region.allowedTemplateFamilyIds) ? `已自定义：${region.allowedTemplateFamilyIds.length} 个家族` : '跟随默认';
+  }
+
   modify(change, { rebuild = true } = {}) {
     if (this.busy || this.exploration) return;
     const config = copy(this.config());
@@ -545,6 +606,7 @@ export class MapPoolsEditor {
     } finally {
       this.inUpdate = false;
       if (rebuild) {
+        if (this.pickerSession) this.clearPicker();
         this.selectedStripId = null;
         this.render();
       } else {
@@ -650,6 +712,7 @@ export class MapPoolsEditor {
     const { pool, entry } = this.selection(config);
     const result = this.resultFor(pool, entry);
     if (!result || this.previewProblem(pool, entry, validateMapPools(config))) return;
+    if (this.pickerSession) this.clearPicker();
     this.exploration = { result, seed: result.seed, walk: new FloorExploration(result.floor) };
     this.renderExploration();
     this.walkPanel.focus({ preventScroll: true });
@@ -1170,7 +1233,7 @@ export class MapPoolsEditor {
       const recipeSection = h(
         'div',
         { class: 'section' },
-        h('div', { class: 'section-title' }, h('span', null, '候选方案属性')),
+        h('div', { class: 'section-title' }, h('span', null, '候选方案属性'), button('导出当前配方', () => this.exportCurrentRecipe(entry), { class: 'link-btn', disabled: Boolean(this.busy) })),
         h(
           'div',
           { class: 'kv-form' },
@@ -1195,9 +1258,23 @@ export class MapPoolsEditor {
                   class: 'input',
                   title: '模板库 ID（来自 Patterns 目录）',
                   disabled: Boolean(this.busy) || ids.length === 0,
-                  onchange: (event) => this.modify((_config, _pool, item) => {
-                    item.patternLibraryId = event.target.value;
-                  }),
+                  onchange: async (event) => {
+                    const next = event.target.value;
+                    const live = this.selection().entry;
+                    if (next === live.patternLibraryId) return;
+                    if (live.regions.some(r => Array.isArray(r.allowedTemplateIds) || Array.isArray(r.allowedTemplateFamilyIds))) {
+                      select.value = live.patternLibraryId;
+                      if (!await confirmDialog({ title: '切换模板库？', message: '当前配方所有区域的自定义条带名单将清空，改为跟随新模板库。其他配方不受影响。', confirmText: '切换并恢复默认' })) return;
+                      if (!select.isConnected) return;
+                    }
+                    this.modify((_config, _pool, item) => {
+                      item.patternLibraryId = next;
+                      for (const region of item.regions) {
+                        delete region.allowedTemplateIds;
+                        delete region.allowedTemplateFamilyIds;
+                      }
+                    });
+                  },
                 },
                 ids.length
                   ? ids.map((id) => h('option', { value: id }, known.has(id) ? id : `${id}（未找到）`))
@@ -1256,6 +1333,7 @@ export class MapPoolsEditor {
 
       // 3. 可变区域配置（1 ~ 12 区）
       const slotPalettes = regionPaletteForEntry(entry);
+      this.regionHints = entry.regions.map(region => h('span', { class: 'field-hint' }, this.regionHint(region)));
       const regionsSection = h(
         'div',
         { class: 'section' },
@@ -1336,6 +1414,7 @@ export class MapPoolsEditor {
               numeric('最多条带', ['regions', index, 'stripMax'], { min: 3, max: 24 }),
               numeric('最多非环', ['regions', index, 'maxNoLoop'], { max: 20 }, { title: '非环端点条带上限' }),
             ),
+            h('div', { class: 'pools-field-head' }, this.regionHints[index], button('调整可用条带', () => this.editRegionTemplates(index), { class: 'btn small', 'aria-controls': 'pools-region-templates', disabled: Boolean(this.busy) })),
           );
         }),
       );
@@ -2001,6 +2080,8 @@ export class MapPoolsEditor {
   }
 
   renderState() {
+    const session = this.pickerSession;
+    if (session && (this.busy || this.pickerContext(session.index) !== session.key)) this.clearPicker();
     if (this.exploration) return;
     const config = this.config();
     if (!supportsConfig(config)) return;

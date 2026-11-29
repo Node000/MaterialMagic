@@ -176,8 +176,15 @@ public sealed class SecondFloorMapPools
         public int StripMax { get; }
         public int MaxNoLoop { get; }
 
-        internal RegionSlot(string regionTypeId, int stripMin, int stripMax, int maxNoLoop)
+        /// <summary>Null inherits the entry library's region rules; an empty list allows no families.</summary>
+        public IReadOnlyList<string> AllowedTemplateFamilyIds { get; }
+
+        public IReadOnlyList<string> AllowedTemplateIds { get; }
+
+        internal RegionSlot(string regionTypeId, int stripMin, int stripMax, int maxNoLoop, string[] allowedFamilies = null, string[] allowedIds = null)
         {
+            AllowedTemplateIds = allowedIds == null ? null : Array.AsReadOnly(allowedIds);
+            AllowedTemplateFamilyIds = allowedFamilies == null ? null : Array.AsReadOnly(allowedFamilies);
             RegionTypeId = regionTypeId;
             StripMin = stripMin;
             StripMax = stripMax;
@@ -419,6 +426,8 @@ public sealed class SecondFloorMapPools
         }
 
         var library = SecondFloorPatternLibrary.Read(patterns);
+        var knownIds = new HashSet<string>(library.Templates.Select(t => t.Id), StringComparer.Ordinal);
+        var knownFamilies = new HashSet<string>(library.FamilyRoots.Select(t => t.FamilyId), StringComparer.Ordinal);
         var random = new Random(seed ^ 0x534C4F54);
         var slots = new SecondFloorPatternGenerator.SlotSettings[entry.Regions.Count];
         var counts = new int[slots.Length];
@@ -426,7 +435,15 @@ public sealed class SecondFloorMapPools
         {
             var region = entry.Regions[i];
             counts[i] = random.Next(region.StripMin, region.StripMax + 1);
-            slots[i] = new SecondFloorPatternGenerator.SlotSettings(region.RegionTypeId, counts[i], region.MaxNoLoop);
+            if (region.AllowedTemplateIds != null)
+            {
+                foreach (var id in region.AllowedTemplateIds)
+                    if (!knownIds.Contains(id)) throw new InvalidOperationException($"区域 {(char)('A' + i)} ({region.RegionTypeId})：模板库 {entry.PatternLibraryId} 中没有模板 {id}，请重新选择或恢复默认。");
+            }
+            else if (region.AllowedTemplateFamilyIds != null)
+                foreach (var family in region.AllowedTemplateFamilyIds)
+                    if (!knownFamilies.Contains(family)) throw new InvalidOperationException($"区域 {(char)('A' + i)} ({region.RegionTypeId})：模板库 {entry.PatternLibraryId} 中没有家族 {family}，请重新选择或恢复默认。");
+            slots[i] = new SecondFloorPatternGenerator.SlotSettings(region.RegionTypeId, counts[i], region.MaxNoLoop, region.AllowedTemplateFamilyIds, region.AllowedTemplateIds);
         }
         var progression = entry.Progression;
         var budget = entry.Budget;
@@ -505,10 +522,20 @@ public sealed class SecondFloorMapPools
         for (int i = 0; i < regions.Length; i++)
         {
             var region = Object(rawRegions[i]);
-            CheckFields(region, "regionTypeId", "stripMin", "stripMax", "maxNoLoop");
+            CheckFields(region, "regionTypeId", "stripMin", "stripMax", "maxNoLoop", "allowedTemplateFamilyIds", "allowedTemplateIds");
+            bool exact = region.Property("allowedTemplateIds") != null;
+            string field = exact ? "allowedTemplateIds" : "allowedTemplateFamilyIds";
+            string[] allowed = null;
+            if (region.Property(field) != null)
+            {
+                if (!(region[field] is JArray list)) throw Invalid(region, $"{field} must be an array of IDs, or omitted to inherit defaults.");
+                if (list.Any(t => t.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)t)))
+                    throw Invalid(list, $"{field} must contain non-empty string IDs.");
+                allowed = list.Values<string>().Distinct(StringComparer.Ordinal).ToArray();
+            }
             int min = Integer(region, "stripMin", 3, 24);
             regions[i] = new RegionSlot(Id(region, "regionTypeId"), min, Integer(region, "stripMax", min, 24),
-                Integer(region, "maxNoLoop", 0, 20));
+                Integer(region, "maxNoLoop", 0, 20), exact ? null : allowed, exact ? allowed : null);
         }
 
         var regionLinks = ReadRegionLinks(entry, regions.Length);

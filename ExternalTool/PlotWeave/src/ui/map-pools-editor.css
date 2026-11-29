@@ -2,14 +2,33 @@
 
 #workspace-pools.dungeon-workspace {
   position: relative;
+  grid-template-columns: clamp(246px, 19vw, 356px) minmax(260px, 1fr) clamp(230px, 17vw, 360px) clamp(320px, 24vw, 470px);
+  overflow-x: auto;
 }
 
-@media (max-width: 950px) {
-  #workspace-pools.dungeon-workspace {
-    grid-template-columns: 27% minmax(0, 1fr) 29%;
-  }
+.pools-picker-panel { min-width: 0; border-inline-start: 1px solid var(--line-soft); }
+.pools-picker-panel .rp-actions { flex-wrap: wrap; }
+.pools-picker-panel .rp-actions .input { flex: 1 1 120px; min-width: 0; }
+.pools-picker-panel .tpl-card { width: 100%; text-align: start; font: inherit; color: inherit; }
+.pools-picker-panel .tpl-card-sub { display: block; }
+.pools-picker-panel .tpl-card svg { flex: none; }
+.pools-sidebar .floor-region-card .pools-field-head { margin-top: 8px; }
+.region-template-picker .rp-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.region-template-picker .rp-actions { display: flex; gap: 6px; margin: 6px 0; align-items: center; }
+.region-template-picker .rp-actions .select { width: auto; }
+.pools-picker-panel .panel-body, .rp-host, .region-template-picker, .rp-columns > section {
+  display: flex; flex-direction: column; min-height: 0;
 }
+.pools-picker-panel .panel-body { overflow: hidden; }
+.rp-host, .region-template-picker, .region-template-picker .rp-columns, .region-template-picker .rp-list { flex: 1; min-height: 0; }
+.region-template-picker .rp-columns { grid-template-rows: minmax(0, 1fr); }
+.region-template-picker .rp-list { overflow: auto; overscroll-behavior: contain; }
+.region-template-picker .tpl-card { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.region-template-picker .tpl-card-main { overflow-wrap: anywhere; }
+.region-template-picker .field-hint { margin-block: 8px; }
+@media (max-width: 580px) { .region-template-picker .rp-actions { flex-wrap: wrap; } }
 
+#workspace-pools.is-exploring > .pools-picker-panel,
 #workspace-pools.is-exploring > .pools-sidebar,
 #workspace-pools.is-exploring > .pools-stage,
 #workspace-pools.is-exploring > .pools-inspector {

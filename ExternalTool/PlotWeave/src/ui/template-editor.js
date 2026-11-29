@@ -81,7 +81,7 @@ const PORTAL_MODES = [
 ];
 
 /** 生成条带多格形状的内联 SVG 缩略图。 */
-function renderMiniPolyominoSvg(cells, tMap, size = 40) {
+export function renderMiniPolyominoSvg(cells, tMap, size = 40) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('width', String(size));

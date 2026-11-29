@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { POOL_ID, validateMapPools } from '../src/core/map-pools.js';
+import { POOL_ID, regionTemplateFields, validateMapPools } from '../src/core/map-pools.js';
 
 const PREFIX = '/api/map-pools/';
 const FILE_NAME = 'SecondFloor.map-pools.json';
@@ -54,7 +54,10 @@ function configForPreview(config) {
       ...(e.allowCrossing !== undefined ? { allowCrossing: e.allowCrossing } : {}),
       ...(e.crossChance !== undefined ? { crossChance: e.crossChance } : {}),
       ...(e.localClustering !== undefined ? { localClustering: e.localClustering } : {}),
-      regions: e.regions.map(r => ({ regionTypeId: r.regionTypeId, stripMin: r.stripMin, stripMax: r.stripMax, maxNoLoop: r.maxNoLoop })),
+      regions: e.regions.map(r => ({
+        regionTypeId: r.regionTypeId, stripMin: r.stripMin, stripMax: r.stripMax, maxNoLoop: r.maxNoLoop,
+        ...regionTemplateFields(r),
+      })),
       ...(e.regionLinks !== undefined ? { regionLinks: e.regionLinks } : {}),
       ...(e.guarantees !== undefined ? { guarantees: e.guarantees } : {}),
       ...(e.teleportsOut !== undefined ? { teleportsOut: e.teleportsOut } : {}),

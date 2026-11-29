@@ -20,8 +20,14 @@ internal static partial class SecondFloorPatternGenerator
         public readonly string RegionTypeId;
         public readonly int StripCount;
         public readonly int MaxNoLoop;
-        public SlotSettings(string regionTypeId, int stripCount, int maxNoLoop)
+        private readonly HashSet<string> allowed;
+        private readonly bool exact;
+        public bool Allows(Template t) => (allowed == null || allowed.Contains(exact ? t.Id : t.FamilyId)) && t.MatchesRegion(RegionTypeId);
+        public SlotSettings(string regionTypeId, int stripCount, int maxNoLoop, IReadOnlyList<string> families = null, IReadOnlyList<string> ids = null)
         {
+            exact = ids != null;
+            families = ids ?? families;
+            allowed = families == null ? null : new HashSet<string>(families, StringComparer.Ordinal);
             RegionTypeId = regionTypeId; StripCount = stripCount; MaxNoLoop = maxNoLoop;
         }
     }
@@ -116,10 +122,11 @@ internal static partial class SecondFloorPatternGenerator
 
     private sealed class Region
     {
-        public readonly string TypeId;
+        public readonly SlotSettings Settings;
+        public string TypeId => Settings.RegionTypeId;
         public readonly List<Strip> Strips = new List<Strip>();
         public readonly List<Join> Joins = new List<Join>();
-        public Region(string typeId) => TypeId = typeId;
+        public Region(SlotSettings settings) => Settings = settings;
 
         public Region RotateQuarterTurns(int turns)
         {
@@ -130,7 +137,7 @@ internal static partial class SecondFloorPatternGenerator
                 t == 2 ? new Vector2Int(-p.x, -p.y) :
                          new Vector2Int(-p.y, p.x);
 
-            var r = new Region(TypeId);
+            var r = new Region(Settings);
             foreach (var s in Strips)
             {
                 var rotCells = new SecondFloorPatternLibrary.Cell[s.Variant.Cells.Count];
@@ -180,10 +187,11 @@ internal static partial class SecondFloorPatternGenerator
             var setting = slots[i];
             if (string.IsNullOrWhiteSpace(setting.RegionTypeId) || setting.StripCount < 3 || setting.StripCount > 24 || setting.MaxNoLoop < 0)
                 throw new ArgumentException($"Invalid settings for region slot {i}.", nameof(slots));
-            pools[i] = library.FamilyRoots.Where(t => t.Role == "normal" && Capacity(t) > 0 && t.MatchesRegion(setting.RegionTypeId)).ToArray();
-            spawnsBySlot[i] = pools[i].Where(t => t.SpawnEligible).ToArray();
+            pools[i] = library.FamilyRoots.Where(t => t.Role == "normal" && Capacity(t) > 0 && t.FamilyVersions.Any(setting.Allows)).ToArray();
+            spawnsBySlot[i] = pools[i].Where(t => t.SpawnEligible && t.Variants[0].Cells.Count(c => c.Type == "spawn") == 1).ToArray();
         }
 
+        string Label(int slot) => $"区域 {(char)('A' + slot)} ({slots[slot].RegionTypeId})";
         int spawnSlot;
         if (topology.SpawnRegionSlot.HasValue)
         {
@@ -200,27 +208,22 @@ internal static partial class SecondFloorPatternGenerator
                 ? tier1Eligible
                 : Enumerable.Range(0, regionCount).Where(i => spawnsBySlot[i].Length > 0).ToArray();
             if (eligibleSpawnSlots.Length == 0)
-                throw new InvalidOperationException("No region slot has an eligible spawn pattern.");
+                throw new InvalidOperationException($"{string.Join("、", Enumerable.Range(0, regionCount).Select(Label))} 均无可用出生条带，请至少在一个区域启用含一个出生格的出生模板。");
             spawnSlot = eligibleSpawnSlots[new Random(seed ^ 0x5350574E).Next(eligibleSpawnSlots.Length)];
         }
 
         for (int i = 0; i < regionCount; i++)
         {
             if (pools[i].Sum(t => t.SpawnEligible || HasSpawnCell(t) || t.NoLoop ? 0 : Capacity(t)) < (i == spawnSlot ? 2 : 3))
-                throw new InvalidOperationException($"Region {slots[i].RegionTypeId} has insufficient normal patterns to make a ring.");
+                throw new InvalidOperationException($"{Label(i)} 的普通条带不足以成环，请启用更多可成环的非出生普通条带。");
         }
         var spawns = spawnsBySlot[spawnSlot];
-        if (spawns.Length == 0) throw new InvalidOperationException($"Region {slots[spawnSlot].RegionTypeId} has no eligible spawn pattern.");
-        foreach (var template in spawns)
-            if (template.Variants[0].Cells.Count(c => c.Type == "spawn") != 1)
-                throw new InvalidOperationException($"Spawn pattern '{template.Id}' must contain exactly one spawn cell.");
+        if (spawns.Length == 0) throw new InvalidOperationException($"{Label(spawnSlot)} 没有可用出生条带，请启用含一个出生格的出生模板。");
         var bridges = library.FamilyRoots.Where(t => t.Role == "bridge" && !HasSpawnCell(t) && Capacity(t) > 0).ToArray();
         foreach (var (u, v) in regionLinks)
         {
-            var a = slots[u].RegionTypeId;
-            var b = slots[v].RegionTypeId;
-            if (!bridges.Any(t => t.MatchesRegion(a) && t.MatchesRegion(b)))
-                throw new InvalidOperationException($"No eligible bridge patterns for {a} ↔ {b}.");
+            if (!bridges.Any(t => t.FamilyVersions.Any(vt => slots[u].Allows(vt) && slots[v].Allows(vt))))
+                throw new InvalidOperationException($"{Label(u)} 与 {Label(v)} 没有共同可用的桥接条带，请在两区启用同一个适用的桥接模板。");
         }
 
         var normalizedTopology = new TopologyOptions(spawnSlot, minCycleLength, topology.ExtraLoopChance, topology.LocalClustering,
@@ -283,7 +286,7 @@ internal static partial class SecondFloorPatternGenerator
         Template[] spawnTemplates, Dictionary<string, int> used, Random random, Random versionRandom,
         SecondFloorMapPools.RingSpacing spacing, TopologyOptions topology)
     {
-        var region = new Region(settings.RegionTypeId);
+        var region = new Region(settings);
         var count = new Dictionary<string, int>(used);
         var owners = new Dictionary<Vector2Int, (Strip Strip, bool IsPort)>();
         var crossPositions = new HashSet<Vector2Int>();
@@ -303,7 +306,7 @@ internal static partial class SecondFloorPatternGenerator
         var firstRoot = WeightedOrder(isSpawnSlot ? spawnTemplates : templates.Where(t => !t.SpawnEligible && !HasSpawnCell(t) && !t.NoLoop), random)
             .FirstOrDefault(t => Used(count, t) < Capacity(t));
         if (firstRoot == null) return null;
-        var first = SelectVersion(firstRoot, versionRandom);
+        var first = SelectVersion(firstRoot.FamilyVersions.Where(settings.Allows).ToArray(), versionRandom);
         var firstVariants = PlacementVariants(first);
         Add(new Strip(startIndex, slot, first, firstVariants[random.Next(firstVariants.Count)], Vector2Int.zero));
         while (region.Strips.Count < settings.StripCount)
@@ -317,7 +320,7 @@ internal static partial class SecondFloorPatternGenerator
             bool allowNoLoopNow = ring && cycleCount >= targetMinLoops && noLoopCount < settings.MaxNoLoop;
             var eligible = WeightedOrder(templates.Where(t => !t.SpawnEligible && !HasSpawnCell(t) && Used(count, t) < Capacity(t) &&
                 (!t.NoLoop || allowNoLoopNow)), random)
-                .Select(root => SelectVersion(root, versionRandom)).ToArray();
+                .Select(root => SelectVersion(root.FamilyVersions.Where(settings.Allows).ToArray(), versionRandom)).ToArray();
             if (tryClose && TryPlace(eligible, 2)) continue;
             if ((needPrimaryRing && left == 1) || !TryPlace(eligible, 1)) return null;
         }
@@ -899,7 +902,7 @@ internal static partial class SecondFloorPatternGenerator
     private static void RecordUse(Dictionary<string, int> counts, Template t) => counts[t.FamilyId] = Used(counts, t) + 1;
     private static IEnumerable<Template> WeightedOrder(IEnumerable<Template> roots, Random random) =>
         roots.OrderBy(t => -Math.Log(1d - random.NextDouble()) / t.Weight);
-    private static Template SelectVersion(Template root, Random random) => root.FamilyVersions.Count == 1
-        ? root : root.FamilyVersions[random.Next(root.FamilyVersions.Count)];
+    private static Template SelectVersion(IReadOnlyList<Template> versions, Random random) => versions.Count == 1
+        ? versions[0] : versions[random.Next(versions.Count)];
     private static IReadOnlyList<Variant> PlacementVariants(Template template) => template.PlacementVariants;
 }

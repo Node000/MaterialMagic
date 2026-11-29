@@ -345,7 +345,7 @@ test('真正的单格模糊类型池：规范化、期望指标与生成时按�
   let sawTemplate = false;
   let sawElite = false;
   for (let i = 0; i < 16; i += 1) {
-    const map = generateFloorMap({ profile, stripTemplates: [custom], cellTypes: baseTypes, seed: `TYPE-POOL-${i}` });
+    const map = generateFloorMap({ profile, stripTemplates: [custom, ...createDefaultStripTemplates(baseTypes).filter(t => !t.spawnEligible)], cellTypes: baseTypes, seed: `TYPE-POOL-${i}` });
     for (const strip of map.strips) {
       if (strip.templateId !== custom.id) continue;
       sawTemplate = true;

@@ -6,7 +6,7 @@
 
 import { DUNGEON_REGION_PRESETS, clamp } from '../core/constants.js';
 import { estimateFloorBudget } from '../core/floor-generator.js';
-import { MAX_REGION_SLOTS, RING_SPACING, defaultRegionLinksForCount } from '../core/map-pools.js';
+import { MAX_REGION_SLOTS, RING_SPACING, defaultRegionLinksForCount, regionTemplateFields } from '../core/map-pools.js';
 import { randomSeed } from '../core/rng.js';
 import {
   WORLD_TIER_COUNT,
@@ -15,7 +15,9 @@ import {
   createWorldMapEntry,
   formatSpawnRegionLabel,
   generateWorldTierMap,
+  normalizeWorldMapEntry,
   normalizeWorldPools,
+  selectWorldEntry,
   parseWorldPools,
   serializeWorldPools,
   slotLetter,
@@ -35,6 +37,8 @@ import { FloorCanvas } from './floor-canvas.js';
 import { confirmDialog, toast } from './modals.js';
 
 const RING_SPACING_LABELS = { legacy: '现有', balanced: '均衡', spacious: '舒展' };
+
+const hasCustomTemplates = (region) => region.allowedTemplateIds !== undefined || region.allowedTemplateFamilyIds !== undefined;
 
 export class WorldView {
   constructor({
@@ -215,18 +219,8 @@ export class WorldView {
     const seed = randomSeed();
     const wantUnity = (this.getEngine ? this.getEngine() : 'offline') === 'unity' && typeof this.previewViaUnity === 'function';
 
-    if (wantUnity && pool?.entries?.length) {
-      let chosenEntry = entryId ? pool.entries.find((e) => e.id === entryId) : null;
-      const pickedRandomly = !chosenEntry;
-      if (!chosenEntry) {
-        const totalWeight = pool.entries.reduce((s, e) => s + Math.max(0.01, Number(e.weight) || 1), 0);
-        let r = Math.random() * totalWeight;
-        chosenEntry = pool.entries[pool.entries.length - 1];
-        for (const e of pool.entries) {
-          r -= Math.max(0.01, Number(e.weight) || 1);
-          if (r <= 0) { chosenEntry = e; break; }
-        }
-      }
+    const { entry: chosenEntry, pickedRandomly } = selectWorldEntry(pool, { entryId, seed });
+    if (wantUnity && chosenEntry) {
       try {
         const unityRes = await this.previewViaUnity({ worldPools: wp, tierIndex, entry: chosenEntry, seed });
         const result = {
@@ -269,16 +263,17 @@ export class WorldView {
     }
 
     try {
-      let chosenEntry = entryId ? pool?.entries?.find((e) => e.id === entryId) : null;
-      if (!chosenEntry && pool?.entries?.length) chosenEntry = pool.entries[0];
+      const requiresNamedLibrary = chosenEntry?.regions.some(hasCustomTemplates);
       let stripTemplates = this.store.dungeon.stripTemplates;
       let cellTypes = this.store.dungeon.cellTypes;
       const libId = chosenEntry?.patternLibraryId;
+      let loadedNamedLibrary = false;
       if (libId && typeof fetch === 'function' && window.location?.protocol !== 'file:') {
         const cached = this.patternLibraryCache.get(libId);
         if (cached) {
           stripTemplates = cached.stripTemplates;
           cellTypes = cached.cellTypes;
+          loadedNamedLibrary = true;
         } else {
           try {
             const res = await fetch(`/api/map-pools/pattern?id=${encodeURIComponent(libId)}`, { cache: 'no-store' });
@@ -290,10 +285,14 @@ export class WorldView {
                   cellTypes = payload.data.cellTypes;
                 }
                 this.patternLibraryCache.set(libId, { stripTemplates, cellTypes });
+                loadedNamedLibrary = true;
               }
             }
           } catch { /* 回退到编辑器当前模板库 */ }
         }
+      }
+      if (requiresNamedLibrary && !loadedNamedLibrary) {
+        throw new Error(`无法读取配方指定的模板库 ${libId}，不会用其他模板库替代。`);
       }
       const result = generateWorldTierMap({
         worldPools: wp,
@@ -371,6 +370,52 @@ export class WorldView {
       toast('已导出完整地图配置 JSON（含校验提醒）', { type: 'warning', detail: issues[0] });
     } else {
       toast('已导出完整地图配置 JSON', { type: 'success', detail: filename });
+    }
+  }
+
+  async importRecipe(tierIndex) {
+    const file = await pickFile({ accept: '.json,application/json' });
+    if (!file) return;
+    try {
+      const data = JSON.parse(await readFileText(file));
+      if (data?.format !== 'plotweave-map-recipe' || data.version !== 1) throw new Error('请选择从地图生成池导出的单条配方（版本 1）。');
+      const raw = data.entry;
+      if (typeof raw?.id !== 'string' || !raw.id.trim() || !Array.isArray(raw.regions) || !raw.regions.length || raw.regions.length > MAX_REGION_SLOTS) throw new Error('缺少有效的配方 ID 或区域。');
+      for (const [i, region] of raw.regions.entries()) {
+        if (!region || typeof region !== 'object' || Array.isArray(region)) throw new Error(`区域 ${slotLetter(i)} 格式无效。`);
+        if (hasCustomTemplates(region)) {
+          if (typeof raw.patternLibraryId !== 'string' || !raw.patternLibraryId.trim()) throw new Error('自定义条带名单必须指定模板库。');
+          try { regionTemplateFields(region); } catch (error) { throw new Error(`区域 ${slotLetter(i)}：${error.message}`); }
+        }
+      }
+      const entry = normalizeWorldMapEntry(raw, tierIndex);
+      const pool = this.getPools().pools[tierIndex];
+      const previous = pool.entries.find((e) => e.id === entry.id);
+      const confirmed = await confirmDialog({
+        title: `${pool.name}：${previous ? '更新已有配方' : '追加配方'}`,
+        message: `${entry.name}（${entry.id}），${entry.regions.length} 个区域，模板库 ${entry.patternLibraryId}，权重 ${entry.weight}。${previous ? '此级已有相同 ID，将原位更新，不叠加权重。' : '将作为新的候选地图追加。'}其他条目不变。`,
+        confirmText: previous ? '更新已有条目' : '确认追加',
+      });
+      if (!confirmed) return;
+      const current = this.getPools().pools[tierIndex].entries.find((e) => e.id === entry.id);
+      if (JSON.stringify(previous) !== JSON.stringify(current)) throw new Error('确认期间同 ID 条目已变更，请重新导入。');
+      this.hasManualEdits = true;
+      this.store.updateWorldPools((draft) => {
+        const entries = draft.pools[tierIndex].entries;
+        const index = entries.findIndex((e) => e.id === entry.id);
+        if (index < 0) entries.push(entry);
+        else entries[index] = entry;
+      }, `${pool.name}导入配方`);
+      this.selectedTierIndex = tierIndex;
+      this.selectedEntryId = this.slotEntryFilter[tierIndex] = entry.id;
+      this.slotResults[tierIndex] = null;
+      this.collapsedTiers.delete(tierIndex);
+      this.editorOpen = true;
+      this.syncEditorVisibility();
+      this.renderAll();
+      toast(`已${previous ? '更新' : '追加'}到${pool.name}：${entry.name}`, { type: 'success' });
+    } catch (error) {
+      toast(`配方导入失败：${error.message}`, { type: 'error' });
     }
   }
 
@@ -634,6 +679,7 @@ export class WorldView {
           },
           '+ 新增',
         ),
+        h('button', { class: 'link-btn', type: 'button', title: `向${pool.name}导入单条地图配方`, onclick: () => void this.importRecipe(tierIdx) }, '导入配方'),
       );
 
       const rows = collapsed
@@ -789,6 +835,23 @@ export class WorldView {
       }, label);
     };
 
+    const changeLibrary = async (event) => {
+      const input = event.target;
+      const next = input.value.trim() || 'test10-midleCUBE';
+      input.value = entry.patternLibraryId;
+      if (next === entry.patternLibraryId) return;
+      const count = entry.regions.filter(hasCustomTemplates).length;
+      if (count && !await confirmDialog({ title: '切换模板库？', message: `配方有 ${count} 个区域使用自定义名单。切换到 ${next} 后，这些区域将恢复「跟随默认」，不会把旧库的条带 ID 套用到新库。`, confirmText: '切换并恢复默认' })) return;
+      this.slotResults[tierIndex] = null;
+      mutateEntry((t) => {
+        t.patternLibraryId = next;
+        for (const region of t.regions) {
+          delete region.allowedTemplateIds;
+          delete region.allowedTemplateFamilyIds;
+        }
+      }, '修改模板库并恢复区域默认名单');
+    };
+
     const floorProfile = worldEntryToFloorProfile(entry);
     const est = estimateFloorBudget(floorProfile, this.store.dungeon.stripTemplates, this.store.dungeon.cellTypes);
     const spawnSlotVal = entry.spawnRegionSlot === 'random' ? 'random' : String(entry.spawnRegionSlot ?? 0);
@@ -887,9 +950,7 @@ export class WorldView {
                 'select',
                 {
                   class: 'select',
-                  onchange: (e) => mutateEntry((t) => {
-                    t.patternLibraryId = e.target.value || 'test10-midleCUBE';
-                  }, '修改模板库 ID'),
+                  onchange: changeLibrary,
                 },
                 ...(() => {
                   const curId = entry.patternLibraryId || 'test10-midleCUBE';
@@ -911,9 +972,7 @@ export class WorldView {
                 class: 'input mono-input',
                 type: 'text',
                 value: entry.patternLibraryId || 'test10-midleCUBE',
-                onchange: (e) => mutateEntry((t) => {
-                  t.patternLibraryId = e.target.value.trim() || 'test10-midleCUBE';
-                }, '修改模板库 ID'),
+                onchange: changeLibrary,
               }),
         ),
         h(

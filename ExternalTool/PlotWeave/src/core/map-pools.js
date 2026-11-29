@@ -6,6 +6,17 @@ export const BUDGET_FIELDS = ['resourceMin', 'resourceMax', 'difficultyMin', 'di
 export const RING_SPACING = ['legacy', 'balanced', 'spacious'];
 export const MAX_REGION_SLOTS = 12;
 
+// Keep legacy family selection only if exact selection is absent; [] disables all.
+export function regionTemplateFields(region) {
+  const key = region?.allowedTemplateIds !== undefined ? 'allowedTemplateIds' : 'allowedTemplateFamilyIds';
+  const ids = region?.[key];
+  if (ids === undefined) return {};
+  if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !id.trim())) {
+    throw new Error(`区域可用条带 ${key} 必须是非空 ID 组成的数组。`);
+  }
+  return { [key]: [...new Set(ids.map(id => id.trim()))] };
+}
+
 export function defaultRegionLinksForCount(count) {
   const n = Math.max(0, Math.round(Number(count) || 0));
   if (n <= 1) return [];
@@ -24,6 +35,7 @@ export function defaultRegionLinksForCount(count) {
 export function defaultMapPools(profile) {
   const p = profile || {};
   const regions = (p.regions || ['city_1', 'factory_1', 'suburb_1'].map((id) => ({ id }))).map((r) => ({
+    ...regionTemplateFields(r),
     regionTypeId: r.regionTypeId || r.id,
     stripMin: r.stripMin ?? 5,
     stripMax: r.stripMax ?? 6,
@@ -85,6 +97,7 @@ export function validateMapPools(config) {
         errorsAt(el, `需要 1–${MAX_REGION_SLOTS} 个区域槽。`);
       } else {
         for (const [k, r] of e.regions.entries()) {
+          try { regionTemplateFields(r); } catch (error) { errorsAt(el, `区域槽 ${k + 1}：${error.message}`); }
           if (!isId(r?.regionTypeId) || !integer(r.stripMin, 3, 24) || !integer(r.stripMax, r.stripMin, 24) || !integer(r.maxNoLoop, 0, 20)) {
             errorsAt(el, `区域槽 ${k + 1} 的区域 ID、条带范围或末端数量无效。`);
           }
