@@ -89,7 +89,12 @@ public sealed class SecondFloorFloorPreview : MonoBehaviour
                 break;
             default: throw new InvalidOperationException($"Invalid second-floor map source: {mapSource}.");
         }
-        var next = new FirstPersonGridExplorationSession(map.Spawn.x, map.Spawn.y,
+        EnterMap(map, map.Spawn);
+    }
+
+    private void EnterMap(SecondFloorFloorMap map, Vector2Int arrival)
+    {
+        var next = new FirstPersonGridExplorationSession(arrival.x, arrival.y,
             (x, y) => map.HasTile(new Vector2Int(x, y)),
             (from, to) => map.CanStep(new Vector2Int(from.X, from.Y), new Vector2Int(to.X, to.Y)));
         encounterFlow?.Rebuild(map, currentSeed, cellWorldSize, playerEyeHeight);
@@ -170,8 +175,34 @@ public sealed class SecondFloorFloorPreview : MonoBehaviour
     {
         if (pendingQuarterTurn != 0 || (encounterFlow != null && (encounterFlow.IsExplorationBlocked || TryEncounterAhead()))) return false;
         if (!exploration.MoveForward()) return false;
+        if (mapSource == MapSource.PublishedPool && TryTravelFrom(new Vector2Int(exploration.X, exploration.Y))) return true;
         RefreshViews();
         TryEncounterAhead();
+        return true;
+    }
+
+    private bool TryTravelFrom(Vector2Int position)
+    {
+        var exit = floor.Teleports.FirstOrDefault(point => point.Position == position);
+        if (exit == null) return false;
+        SecondFloorMapPools.GeneratedMap destination;
+        try
+        {
+            destination = SecondFloorMapPools.Read(mapPool.text).GenerateForTier(exit.TargetLevel, currentSeed);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"Cannot use teleport '{exit.Id}' to tier {exit.TargetLevel}: {ex.Message}", this);
+            return false;
+        }
+        var map = destination.Map;
+        if (!string.IsNullOrEmpty(exit.EntryTag) && !map.EntryPoints.Any(ep => ep.EntryTag == exit.EntryTag))
+        {
+            Debug.LogWarning($"Teleport '{exit.Id}' has no matching arrival '{exit.EntryTag}' on '{map.Id}'.", this);
+            return false;
+        }
+        EnterMap(map, map.GetSpawnForEntryTag(exit.EntryTag));
+        if (seedLabel) seedLabel.text = $"Seed {currentSeed}  /  R {destination.Resource:0.##}  /  D {destination.Difficulty:0.##}";
         return true;
     }
 
