@@ -190,11 +190,14 @@ public sealed class SecondFloorMapPools
         public RingSpacing? LocalSpacing { get; }
         public BudgetTargets? LocalBudget { get; }
         public GuaranteeSettings? LocalGuarantees { get; }
+        public SecondFloorCellRanges CellRanges { get; }
 
         internal RegionSlot(string regionTypeId, int stripMin, int stripMax, int maxNoLoop, string[] allowedFamilies = null, string[] allowedIds = null,
             string libraryId = null, string hash = null, string recipeId = null, string recipeName = null, long? revision = null,
-            SecondFloorPatternGenerator.TopologyOptions? topology = null, RingSpacing? spacing = null, BudgetTargets? budget = null, GuaranteeSettings? guarantees = null)
+            SecondFloorPatternGenerator.TopologyOptions? topology = null, RingSpacing? spacing = null, BudgetTargets? budget = null, GuaranteeSettings? guarantees = null,
+            SecondFloorCellRanges cellRanges = default)
         {
+            CellRanges = cellRanges;
             PatternLibraryId = libraryId; PatternSha256 = hash;
             RecipeId = recipeId; RecipeName = recipeName; RecipeRevision = revision;
             LocalTopology = topology; LocalSpacing = spacing; LocalBudget = budget; LocalGuarantees = guarantees;
@@ -480,7 +483,7 @@ public sealed class SecondFloorMapPools
                 foreach (var family in region.AllowedTemplateFamilyIds)
                     if (!knownFamilies.Contains(family)) throw new InvalidOperationException($"区域 {(char)('A' + i)} ({region.RegionTypeId})：模板库 {region.PatternLibraryId ?? entry.PatternLibraryId} 中没有家族 {family}，请重新选择或恢复默认。");
             slots[i] = new SecondFloorPatternGenerator.SlotSettings(region.RegionTypeId, counts[i], region.MaxNoLoop, region.AllowedTemplateFamilyIds, region.AllowedTemplateIds,
-                region.PatternLibraryId == null ? null : slotLibrary, region.LocalTopology, region.LocalSpacing, region.LocalBudget, region.LocalGuarantees);
+                region.PatternLibraryId == null ? null : slotLibrary, region.LocalTopology, region.LocalSpacing, region.LocalBudget, region.LocalGuarantees, region.CellRanges);
         }
         var progression = entry.Progression;
         var budget = entry.Budget;
@@ -557,7 +560,7 @@ public sealed class SecondFloorMapPools
         {
             var region = Object(rawRegions[i]);
             if (assembly) CheckFields(region, "regionTypeId", "stripMin", "stripMax", "maxNoLoop", "allowedTemplateFamilyIds", "allowedTemplateIds",
-                "patternLibraryId", "patternSha256", "recipeId", "recipeName", "recipeRevision", "budget", "topology", "guarantees", "ringSpacing");
+                "patternLibraryId", "patternSha256", "recipeId", "recipeName", "recipeRevision", "budget", "topology", "guarantees", "ringSpacing", "cellRanges");
             else CheckFields(region, "regionTypeId", "stripMin", "stripMax", "maxNoLoop", "allowedTemplateFamilyIds", "allowedTemplateIds");
             bool exact = region.Property("allowedTemplateIds") != null;
             string field = exact ? "allowedTemplateIds" : "allowedTemplateFamilyIds";
@@ -586,7 +589,7 @@ public sealed class SecondFloorMapPools
                 Integer(region, "maxNoLoop", 0, 20), exact ? null : allowed, exact ? allowed : null, libraryId, localHash, recipeId,
                 region.Property("recipeName") == null ? null : Text(region, "recipeName"), revision,
                 ReadLocalTopology(region, entry), region.Property("ringSpacing") == null ? (RingSpacing?)null : ReadSpacing(region),
-                region.Property("budget") == null ? (BudgetTargets?)null : ReadBudget(region, true), localGuarantees);
+                region.Property("budget") == null ? (BudgetTargets?)null : ReadBudget(region, true), localGuarantees, ReadCellRanges(region));
         }
 
         var regionLinks = ReadRegionLinks(entry, regions.Length);
@@ -640,6 +643,38 @@ public sealed class SecondFloorMapPools
             spawnRegionSlot, minCycleLength, extraLoopChance, localClustering,
             regionLinks, guarantees, teleportsOut, entryPoints,
             minLoopsPerRegion, looseness, allowCrossing, crossChance);
+    }
+
+    private static SecondFloorCellRanges ReadCellRanges(JObject region)
+    {
+        var token = region["cellRanges"];
+        if (token == null || token.Type == JTokenType.Null) return default;
+        var ranges = Object(token);
+        CheckFields(ranges, "battle", "elite", "reward", "event");
+
+        int? ReadCount(JToken value)
+        {
+            if (value == null || value.Type == JTokenType.Null) return null;
+            if (value.Type != JTokenType.Integer || !int.TryParse(value.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out int count))
+                throw Invalid(value, $"expected null or a non-negative integer up to {int.MaxValue}.");
+            return count;
+        }
+
+        (int? Min, int? Max) ReadRange(string key)
+        {
+            var row = ranges[key];
+            if (row == null || row.Type == JTokenType.Null) return default;
+            var bounds = Object(row);
+            CheckFields(bounds, "min", "max");
+            var min = ReadCount(bounds["min"]);
+            var max = ReadCount(bounds["max"]);
+            if (min > max) throw Invalid(bounds, "minimum must not exceed maximum.");
+            return (min, max);
+        }
+
+        var result = new SecondFloorCellRanges(ReadRange("battle"), ReadRange("elite"), ReadRange("reward"), ReadRange("event"));
+        if (result.Min("elite") > result.Max("battle")) throw Invalid(ranges, "elite minimum must not exceed battle maximum (battle includes elite).");
+        return result;
     }
 
     private static string ReadHash(JObject obj)

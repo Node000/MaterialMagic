@@ -1,3 +1,4 @@
+import { normalizeCellRanges } from './region-cell-ranges.js';
 import { POOL_ID, RING_SPACING, regionTemplateFields, BUDGET_FIELDS } from './map-pools.js';
 
 function id(value, label) {
@@ -27,12 +28,13 @@ export function normalizeRegionRecipe(raw) {
     const lo = budget[prefix+'Min'], hi = budget[prefix+'Max'];
     if (lo !== null && hi !== null && lo > hi) throw new Error('预算下限不能大于上限。');
   }
+  const cellRanges = normalizeCellRanges(raw.cellRanges);
   const ringSpacing = raw.ringSpacing ?? 'balanced';
   if (!RING_SPACING.includes(ringSpacing)) throw new Error('无法识别环路留白。');
   return {
     id: id(raw.id, '配方 ID'), name, revision: number(raw.revision, 1, 1, Number.MAX_SAFE_INTEGER, '配方版本'),
     patternLibraryId: id(raw.patternLibraryId, '模板库 ID'), regionTypeId: id(raw.regionTypeId, '区域类型'),
-    stripMin, stripMax, maxNoLoop: number(raw.maxNoLoop, 1, 0, 20, '最多末端'),
+    ...(cellRanges ? {cellRanges} : {}), stripMin, stripMax, maxNoLoop: number(raw.maxNoLoop, 1, 0, 20, '最多末端'),
     ...regionTemplateFields(raw), ringSpacing,
     topology: {
       minLoopsPerRegion: number(t.minLoopsPerRegion, 1, 1, 6, '最少环路'), minCycleLength: number(t.minCycleLength, 3, 3, Math.min(20, stripMax), '最短环长'),
@@ -51,6 +53,6 @@ export function parseRegionRecipe(text) {
 }
 export function recipeToSlot(recipe, previous = {}) {
   const {id: recipeId, name: recipeName, revision: recipeRevision, ...settings} = normalizeRegionRecipe(recipe);
-  const {allowedTemplateIds, allowedTemplateFamilyIds, ...slot} = previous;
+  const {allowedTemplateIds, allowedTemplateFamilyIds, cellRanges, ...slot} = previous;
   return {...slot, ...settings, recipeId, recipeName, recipeRevision};
 }

@@ -37,6 +37,7 @@ export function planCellGuarantees(cells, regionCount, g = {}, localGuarantees =
     const options = [];
     cells.forEach((c, i) => {
       if (seen.has(i) || c.locked || protectedTypes.has(c.type) || !within(c, region)) return;
+      if (c.poolOnly && !legal(c, type)) return;
       const f = fallback.indexOf(c.type);
       const tier = legal(c, type) ? (emptyRooms.has(c.stripId) && !filled.has(c.stripId) ? 0 : 1) : f < 0 ? Infinity : f + 2;
       if (tier > ceiling) return;

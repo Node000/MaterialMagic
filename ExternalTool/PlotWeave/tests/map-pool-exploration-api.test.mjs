@@ -37,8 +37,8 @@ test('exploration API reuses preview generation without returning global metrics
     slot.allowedTemplateIds = ['tpl_1_child'];
     slot.allowedTemplateFamilyIds = ['legacy']; // Concrete selection takes precedence.
     config.pools[0].entries[0].regions[2].allowedTemplateFamilyIds = ['legacy_only'];
-    async function answerBridge(route) {
-      const pending = call(route, args);
+    async function answerBridge(route, configOverride = config, capabilities = {}) {
+      const pending = call(route, {...args, config:configOverride});
       let requestFile;
       const deadline = Date.now() + 3000;
       while (!requestFile && Date.now() < deadline) {
@@ -56,7 +56,8 @@ test('exploration API reuses preview generation without returning global metrics
       assert.deepEqual(regions[2].allowedTemplateFamilyIds, ['legacy_only']);
       assert.equal(Object.hasOwn(regions[1], 'allowedTemplateIds'), false);
       assert.equal(Object.hasOwn(regions[1], 'allowedTemplateFamilyIds'), false);
-      const answer = JSON.stringify({ floor: { ...floor, bounds: { width: 100 } }, metrics: { resource: 1000 }, diagnostics: {} });
+      if (configOverride !== config) assert.deepEqual(regions[0].cellRanges, {reward:{min:1,max:null}});
+      const answer = JSON.stringify({ ...capabilities, floor: { ...floor, bounds: { width: 100 } }, metrics: { resource: 1000 }, diagnostics: {} });
       await writeFile(join(spool, requestFile.replace('.request.json', '.response.json')), answer);
       return pending;
     }
@@ -67,6 +68,14 @@ test('exploration API reuses preview generation without returning global metrics
     assert.equal(publish.status, 409, 'same session is not approved by exploration');
     assert.deepEqual(publish.body.details, [`${args.poolId} / ${args.entryId}`]);
     assert.deepEqual(await readdir(maps), ['Patterns']);
+    const rangedConfig = structuredClone(config);
+    rangedConfig.kind = 'plotweave-world-assembly';
+    rangedConfig.pools[0].entries[0].regions[0].cellRanges = {reward:{min:1}};
+    const unsupported = await answerBridge('preview', rangedConfig, {assemblyVersion:1});
+    assert.equal(unsupported.status,422);
+    assert.match(JSON.stringify(unsupported.body),/区域格数范围/);
+    assert.equal((await call('publish',{config:rangedConfig,revision:null})).status,409);
+    assert.equal((await answerBridge('preview', rangedConfig, {assemblyVersion:1,cellRangesVersion:1})).status,200);
     assert.equal((await answerBridge('preview')).status, 200);
     slot.allowedTemplateIds = [];
     assert.equal((await call('publish', { config, revision: null })).status, 409, 'approval covers the concrete template selection');

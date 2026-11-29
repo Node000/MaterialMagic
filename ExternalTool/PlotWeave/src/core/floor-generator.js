@@ -52,6 +52,7 @@ import {
   templateMatchesRegion,
 } from './strip-templates.js';
 import { validateFloorMap } from './floor-validator.js';
+import { normalizeCellRanges } from './region-cell-ranges.js';
 import { RNG, normalizeSeed, randomSeed } from './rng.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -211,6 +212,8 @@ const SLOT_FALLBACK_COLORS = ['#a78bfa', '#7fb685', '#f0b35a', '#3b8c52', '#d977
 function localRecipeFields(r, index) {
   const out = {};
   const fail = key => { throw new Error(`区域槽 ${index + 1}（${r.recipeId || r.regionTypeId || ''}）的 ${key} 配置无效。`); };
+  const ranges = normalizeCellRanges(r.cellRanges);
+  if (ranges) out.cellRanges = ranges;
   for (const key of ['recipeId', 'patternLibraryId', 'ringSpacing', 'topology', 'budget', 'guarantees']) {
     if (r[key] === undefined) continue;
     if (['recipeId', 'patternLibraryId'].includes(key) && (typeof r[key] !== 'string' || !r[key].trim())) fail(key);
@@ -611,6 +614,7 @@ function eligiblePoolForRegion(
 }
 
 import { planCellGuarantees } from './cell-guarantees.js';
+import { planRangePatches } from './cell-range-planner.js';
 
 // Enumerable during generation so placement transforms and budget rollbacks preserve provenance.
 // Removed before exposing the generated map.
@@ -2845,7 +2849,11 @@ function assignTeleportsAndEntries(map, profile, cellTypes, rng) {
   map.teleports = resolvedTeleports;
 }
 
-function enforceCellGuarantees(map, guarantees, cellTypes) {
+function hasCellBounds(ranges) {
+  return ranges && Object.values(ranges).some(r => (r?.min ?? 0) > 0 || r?.max != null);
+}
+
+function enforceCellGuarantees(map, guarantees, cellTypes, prepared) {
 
   const tMap = cellTypeMap(cellTypes);
   const crossCoords = crossCellCoordSet(map);
@@ -2857,14 +2865,19 @@ function enforceCellGuarantees(map, guarantees, cellTypes) {
   const regions = new Map(map.regions.map((r, i) => [r.id, i]));
   const refs = [], snapshot = [];
   for (const strip of map.strips) for (const cell of strip.cells) {
+    const region = strip.role === 'bridge' ? -1 : (regions.get(strip.regionId) ?? -1);
     refs.push({strip, cell});
     snapshot.push({ x: cell.x, y: cell.y, type: cell.type, stripId: strip.id,
-      region: regions.get(strip.regionId) ?? -1, normal: strip.role === 'normal',
+      region, poolOnly: hasCellBounds(map.regions[region]?.cellRanges), normal: strip.role === 'normal',
       locked: strip.role === 'bridge' || lockedKeys.has(`${strip.id}:${cell.index}`) || crossCoords.has(coordKey(cell.x, cell.y)),
       ...cell._guaranteeSource });
     delete cell._guaranteeSource;
   }
   const plan = planCellGuarantees(snapshot, regions.size, guarantees, map.regions.map(r => r.guarantees));
+  for (const p of plan.patches) snapshot[p.index].type = p.type;
+  map.regions.forEach((region, slot) => {
+    if (hasCellBounds(region.cellRanges)) plan.patches.push(...planRangePatches(snapshot, slot, region.cellRanges));
+  });
   const touched = new Set();
   map.guaranteePlan = { patches: plan.patches.map(p => {
     const {strip, cell} = refs[p.index];
@@ -2875,7 +2888,13 @@ function enforceCellGuarantees(map, guarantees, cellTypes) {
     touched.add(strip);
     return {stripId: strip.id, cellIndex: cell.index, x: cell.x, y: cell.y, before, type: p.type, reason: p.reason};
   }), shortfalls: plan.shortfalls };
-  for (const strip of touched) recalcStripMetricsFromCells(strip, tMap);
+  for (const strip of touched) {
+    // Preserve author overrides when recomputing the configured slot's budget.
+    const slot = regions.get(strip.regionId);
+    const entry = hasCellBounds(map.regions[slot]?.cellRanges) && prepared.find(e => e.familyId === strip.familyId && e.template.id === strip.templateId);
+    if (entry) Object.assign(strip, resolvedStripMetrics(strip.cells, entry));
+    else recalcStripMetricsFromCells(strip, tMap);
+  }
 }
 
 /* ------------------------------------------------------------------ *
@@ -3216,7 +3235,7 @@ function resolveCrossOverlapConflicts(map, cellTypes) {
   convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng);
   resolveCrossOverlapConflicts(map, cellTypes);
   assignTeleportsAndEntries(map, profile, cellTypes, rng);
-  enforceCellGuarantees(map, profile.guarantees, cellTypes);
+  enforceCellGuarantees(map, profile.guarantees, cellTypes, prepared);
   recomputeFloorProgression(map, profile.progression, cellTypes);
   recomputeFloorMetrics(map, cellTypes);
 
@@ -3307,7 +3326,11 @@ function generateMap({
       (inBudget ? 10000 : -budgetDist * 20) +
       candidate.stats.maxDistance * 2;
 
-    if (rank > bestRank) {
+    // With per-slot hard bounds, a budget improvement cannot displace an
+    // otherwise valid candidate with an invalid one. Preserve legacy ranking.
+    const hardErrorDiff = profile.regions.some(r => hasCellBounds(r.cellRanges)) && best
+      ? best.errors.length - errCount : 0;
+    if (hardErrorDiff > 0 || (hardErrorDiff === 0 && rank > bestRank)) {
       bestRank = rank;
       best = candidate;
     }

@@ -20,7 +20,7 @@ import { POOL_KIND, POOL_VERSION, RING_SPACING, defaultRegionLinksForCount, regi
 import { RNG, normalizeSeed, randomSeed } from './rng.js';
 
 export const WORLD_ASSEMBLY_KIND = 'plotweave-world-assembly';
-const assemblyFields = ['recipeId', 'recipeName', 'recipeRevision', 'patternLibraryId', 'topology', 'budget', 'guarantees', 'ringSpacing'];
+const assemblyFields = ['recipeId', 'recipeName', 'recipeRevision', 'patternLibraryId', 'topology', 'budget', 'guarantees', 'cellRanges', 'ringSpacing'];
 export const hasSlotAssembly = region => assemblyFields.some(key => region[key] !== undefined);
 export const hasWorldAssembly = world => world.pools.some(pool => pool.entries.some(entry => entry.regions.some(hasSlotAssembly)));
 export const WORLD_TIER_COUNT = 3;

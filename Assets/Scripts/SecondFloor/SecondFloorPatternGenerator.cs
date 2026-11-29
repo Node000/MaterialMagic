@@ -27,13 +27,15 @@ internal static partial class SecondFloorPatternGenerator
         public readonly SecondFloorMapPools.RingSpacing? LocalSpacing;
         public readonly SecondFloorMapPools.BudgetTargets? LocalBudget;
         public readonly SecondFloorMapPools.GuaranteeSettings? LocalGuarantees;
+        public readonly SecondFloorCellRanges CellRanges;
         public bool Allows(Template t) => t.MatchesRegion(RegionTypeId) &&
             ((t.Role == "bridge" && PatternLibrary != null) || allowed == null || allowed.Contains(exact ? t.Id : t.FamilyId));
         public SlotSettings(string regionTypeId, int stripCount, int maxNoLoop, IReadOnlyList<string> families = null, IReadOnlyList<string> ids = null,
             SecondFloorPatternLibrary patternLibrary = null, TopologyOptions? localTopology = null,
             SecondFloorMapPools.RingSpacing? localSpacing = null, SecondFloorMapPools.BudgetTargets? localBudget = null,
-            SecondFloorMapPools.GuaranteeSettings? localGuarantees = null)
+            SecondFloorMapPools.GuaranteeSettings? localGuarantees = null, SecondFloorCellRanges cellRanges = default)
         {
+            CellRanges = cellRanges;
             PatternLibrary = patternLibrary;
             LocalTopology = localTopology;
             LocalSpacing = localSpacing;
@@ -254,6 +256,8 @@ internal static partial class SecondFloorPatternGenerator
         int fullLayouts = 0;
         Layout closest = null;
         int fewestMissing = int.MaxValue;
+        string lastContentConflict = null;
+        bool hasCellRanges = slots.Any(slot => slot.CellRanges.Active);
         bool hasLocalGuarantees = slots.Any(slot => slot.LocalGuarantees.HasValue);
         double closestDistance = double.PositiveInfinity;
         double closestContact = double.PositiveInfinity;
@@ -285,7 +289,8 @@ internal static partial class SecondFloorPatternGenerator
             // Per-attempt content stream: retries must not change which types a successful layout draws.
             var contentRandom = new Random(seed ^ 0x54595045 ^ attempt);
             var layout = BuildLayout(mapId ?? $"pattern-preview-{seed}", strips, joins, library, baseLevel, levelPerHop,
-                maxLevel, contentRandom, spawnSlot, normalizedTopology, slots);
+                maxLevel, contentRandom, spawnSlot, normalizedTopology, slots, hasCellRanges, out string conflict);
+            if (layout == null) { lastContentConflict = conflict; continue; }
             double distance = targetDistance?.Invoke(layout) ?? 0;
             for (int i = 0; i < slots.Count; i++)
             {
@@ -311,6 +316,7 @@ internal static partial class SecondFloorPatternGenerator
         if (closest != null) return closest;
         if (improveSpacing) return Generate(library, slots, seed, baseLevel, levelPerHop, maxLevel, targetDistance, mapId,
             SecondFloorMapPools.RingSpacing.Legacy, normalizedTopology);
+        if (lastContentConflict != null) throw new InvalidOperationException($"地图种子 {seed} 未找到满足区域格数和保底要求的候选：{lastContentConflict}");
         throw new InvalidOperationException($"Cannot assemble floor for seed {seed}: {regionsBuilt}/{maxAttempts} attempts built all {regionCount} rings, with no valid bridged layout. Check region pattern eligibility, limits and shapes.");
     }
 
@@ -669,8 +675,10 @@ internal static partial class SecondFloorPatternGenerator
     }
 
     private static Layout BuildLayout(string mapId, List<Strip> strips, List<Join> joins, SecondFloorPatternLibrary library,
-        int baseLevel, float levelPerHop, int maxLevel, Random contentRandom, int spawnSlot, TopologyOptions? topologyOpt, IReadOnlyList<SlotSettings> slots)
+        int baseLevel, float levelPerHop, int maxLevel, Random contentRandom, int spawnSlot, TopologyOptions? topologyOpt,
+        IReadOnlyList<SlotSettings> slots, bool hasCellRanges, out string conflict)
     {
+        conflict = null;
         SecondFloorPatternLibrary Source(int slot) => slot < 0 ? library : slots[slot].PatternLibrary ?? library;
         var topology = topologyOpt ?? TopologyOptions.Legacy;
         var spawnStrip = strips.Single(s => s.Template.SpawnEligible);
@@ -808,14 +816,41 @@ internal static partial class SecondFloorPatternGenerator
         // 3. 商店 / 休整保底修正
         var g = topology.Guarantees;
         var crossPositions = new HashSet<Vector2Int>(joins.Where(j => j.IsCross).Select(j => j.From));
+        var occupiedCrosses = hasCellRanges ? new HashSet<Vector2Int>() : null;
         for (int i = 0; i < tileRecords.Count; i++)
         {
             var rec = tileRecords[i];
+            bool constrained = rec.Strip.Slot >= 0 && slots[rec.Strip.Slot].CellRanges.Active;
+            // A crossing is one physical tile. Never satisfy a quota with a hidden roll,
+            // or erase a protected/fixed cell just to make a conflicting crossing fit.
+            if (constrained && crossPositions.Contains(rec.Pos) && rec.Type != "empty" && !occupiedCrosses.Add(rec.Pos))
+            {
+                conflict = $"区域槽 {rec.Strip.Slot + 1} 交叉位置 {rec.Pos} 有两个非空格。";
+                return null;
+            }
+            guaranteeCells[i].PoolOnly = constrained;
             guaranteeCells[i].Type = rec.Type;
             guaranteeCells[i].Locked = rec.Strip.Slot < 0 || lockedPositions.Contains(rec.Pos) || crossPositions.Contains(rec.Pos);
         }
         var plan = SecondFloorGuaranteePlanner.Plan(guaranteeCells, strips.Where(s => s.Slot >= 0).Select(s => s.Slot),
             g.ShopMin, g.RestMin, g.PerRegionShopMin, g.PerRegionRestMin, slots.Select(s => s.LocalGuarantees).ToArray());
+        if (hasCellRanges)
+        {
+            if (plan.Missing.Count > 0)
+            {
+                var m = plan.Missing[0];
+                string where = m.Region < 0 ? "全图" : $"区域槽 {m.Region + 1}";
+                conflict = $"{where}的 {m.Type} 保底缺 {m.Count} 个，不能改写固定格或使用池外类型。";
+                return null;
+            }
+            foreach (var change in plan.Changes) guaranteeCells[change.Index].Type = change.Target;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (SecondFloorCellRangePlanner.TryApply(guaranteeCells, i, slots[i].CellRanges, plan, out string violation)) continue;
+                conflict = $"区域槽 {i + 1}（{slots[i].RegionTypeId}）：{violation}";
+                return null;
+            }
+        }
         foreach (var change in plan.Changes)
         {
             var rec = tileRecords[change.Index];

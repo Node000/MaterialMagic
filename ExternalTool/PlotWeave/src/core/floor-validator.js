@@ -16,6 +16,8 @@ import { DIRECTIONS } from './constants.js';
 import { boundsOfCells, computeChainOrderMap, coordKey, overlapCells } from './polyomino.js';
 
 import { regionGuaranteeMinimum } from './cell-guarantees.js';
+import { countRangeCells, rangeViolations } from './cell-range-planner.js';
+import { REGION_CELL_LABELS } from './region-cell-ranges.js';
 
 const issue = (level, code, message) => ({ level, code, message });
 
@@ -190,7 +192,10 @@ export function computeFloorStats(map) {
         if (cell.type === 'rest') restCount++;
       }
     }
+    const cellCounts = countRangeCells(rStrips.flatMap(strip => strip.cells || []));
     return {
+      cellCounts,
+      cellRangesOk: !rangeViolations(cellCounts, region.cellRanges).length,
       shopCount,
       restCount,
       regionId: region.id,
@@ -319,6 +324,7 @@ export function computeFloorStats(map) {
     teleportCount,
     entryPointCount,
     guaranteesOk,
+    cellRangesOk: regionStats.every(r => r.cellRangesOk),
     regions: regionStats,
     triangleValid: allPairsBridgedOnce,
     topologyValid: allPairsBridgedOnce,
@@ -359,6 +365,11 @@ export function validateFloorMap(map) {
     for (const [kind, label] of [['resource', '资源'], ['difficulty', '难度']]) {
       const lo = region.budget?.[kind + 'Min'], hi = region.budget?.[kind + 'Max'];
       if (r[kind] < (lo ?? 0) || r[kind] > (hi ?? Infinity)) issues.push(issue('warning', `floor.region.budget.${kind}`, `区域「${r.name}」${label}量 ${r[kind]} 超出目标范围 [${lo ?? 0}, ${hi ?? '不限'}]。`));
+    }
+    for (const k of rangeViolations(r.cellCounts, region.cellRanges)) {
+      const {min,max} = region.cellRanges[k];
+      const label = REGION_CELL_LABELS[k];
+      issues.push(issue('error', `floor.region.cellRanges.${k}`, `区域槽 ${i + 1}「${r.name || r.regionId}」${label}格 ${r.cellCounts[k]} 个，要求 [${min ?? 0}, ${max ?? '不限'}]。`));
     }
     if (r.strips === 0) {
       issues.push(issue('error', 'floor.region.empty', `区域「${r.name}」没有任何条带。`));

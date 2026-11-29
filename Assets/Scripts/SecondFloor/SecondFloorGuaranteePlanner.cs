@@ -11,7 +11,7 @@ internal static class SecondFloorGuaranteePlanner
     {
         public int X, Y, Region;
         public string Strip, Type, Rolled;
-        public bool Normal, Locked;
+        public bool Normal, Locked, PoolOnly;
         public string[] Allowed = Array.Empty<string>();
     }
 
@@ -72,6 +72,7 @@ internal static class SecondFloorGuaranteePlanner
                 var c = cells[i];
                 if (seen.Contains(i) || c.Locked || !Within(c, request.Region) || c.Type == "spawn" ||
                     c.Type == "teleport" || c.Type == "shop" || c.Type == "rest") continue;
+                if (c.PoolOnly && !Legal(c, request.Type)) continue;
                 int f = Array.IndexOf(Fallback, c.Type);
                 int tier = Legal(c, request.Type) ? (emptyRooms.Contains(c.Strip) && !filled.Contains(c.Strip) ? 0 : 1) :
                     (f < 0 ? int.MaxValue : f + 2);

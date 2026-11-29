@@ -258,6 +258,7 @@ internal static class SecondFloorMapPoolPreviewBridge
         return new
         {
             assemblyVersion = 1,
+            cellRangesVersion = 1,
             floor = new
             {
                 kind = "plotweave-floor-map",

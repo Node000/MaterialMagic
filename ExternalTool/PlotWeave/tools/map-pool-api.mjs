@@ -38,7 +38,7 @@ async function readBody(request) {
   catch { throw new ApiError(400, '地图池请求不是有效 JSON。'); }
 }
 const ASSEMBLY = 'plotweave-world-assembly';
-const SLOT_FIELDS = ['recipeId','recipeName','recipeRevision','patternLibraryId','topology','budget','guarantees','ringSpacing'];
+const SLOT_FIELDS = ['recipeId','recipeName','recipeRevision','patternLibraryId','topology','budget','guarantees','cellRanges','ringSpacing'];
 function slotFields(r, entry, assembly) {
   if (!SLOT_FIELDS.some(k => r[k] !== undefined)) return {};
   if (!assembly) throw new ApiError(422, '含配方槽位的配置必须使用整图组装格式。');
@@ -210,10 +210,12 @@ export function createMapPoolApi({ projectRoot, host, port }) {
           const { poolId, entryId, seed } = body;
           const entry = config.pools.find(p => p.id === poolId)?.entries.find(e => e.id === entryId);
           if (!entry || !Number.isInteger(seed) || seed < -2147483648 || seed > 2147483647) throw new ApiError(422, '配方不存在，或种子不是 32 位整数。');
+          const needsCellRanges = entry.regions.some(r => r.cellRanges);
           const {libraryId, hash} = await pinLibraries(entry, config.kind);
           const key = approved(client, config.kind, poolId, entry);
           const data = await generate(config, poolId, entryId, seed, libraryId, hash, response);
           if (config.kind === ASSEMBLY && data.assemblyVersion !== 1) throw new ApiError(422, 'Unity 未确认支持组装格式，不能作为发布预览。');
+          if (needsCellRanges && data.cellRangesVersion !== 1) throw new ApiError(422, 'Unity 未确认支持区域格数范围，不能作为发布预览。');
           if (data.diagnostics?.errors?.length) throw new ApiError(422, 'Unity 预览未通过校验。', data.diagnostics.errors);
           await pinLibraries(entry, config.kind);
           if (key !== approved(client, config.kind, poolId, entry)) throw new ApiError(409, '预览期间 Pattern 库变更，请重新预览。');

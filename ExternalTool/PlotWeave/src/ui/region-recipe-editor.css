@@ -7,6 +7,8 @@
 .recipe-panel .field-hint { overflow-wrap: anywhere; }
 .recipe-actions,.recipe-group { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; margin: .75rem 0; }
 .recipe-group { border: 1px solid var(--line-soft); border-radius: .5rem; padding: .7rem; min-width: 0; }
+.recipe-range-row { flex: 1 0 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; }
+.recipe-wide { flex-basis: 100%; margin: .25rem 0; }
 .recipe-group legend { padding-inline: .35rem; font-weight: 600; }
 .recipe-panel .mini-field { display: flex; flex-direction: column; align-items: stretch; gap: .3rem; min-width: 0; margin-block: .35rem; }
 .recipe-group .mini-field { flex: 1 1 110px; }

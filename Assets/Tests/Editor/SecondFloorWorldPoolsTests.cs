@@ -301,6 +301,27 @@ public sealed class SecondFloorWorldPoolsTests
         }.ToString();
     }
 
+    [Test]
+    public void RegionCellRangesApplyShopRewardAndRejectImpossibleBounds()
+    {
+        var doc = JObject.Parse(BuildFourTierJson());
+        doc["kind"] = "plotweave-world-assembly";
+        var entry = (JObject)doc["pools"][0]["entries"][0];
+        entry["patternLibraryId"] = "test10-midleCUBE";
+        entry["spawnRegionSlot"] = "A";
+        entry["regionLinks"] = new JArray();
+        var slot = new JObject { ["regionTypeId"] = "suburb_1", ["stripMin"] = 5, ["stripMax"] = 6, ["maxNoLoop"] = 1,
+            ["guarantees"] = new JObject { ["shopMin"] = 1 }, ["cellRanges"] = JObject.Parse("{reward:{min:1,max:null}}") };
+        entry["regions"] = new JArray(slot);
+        var lib = Resources.Load<TextAsset>("Data/Maps/Patterns/test10-midleCUBE.patterns");
+        Assert.That(lib, Is.Not.Null);
+        var floor = SecondFloorMapPools.Read(doc.ToString()).Generate("level-1", "tier1_standard", 1, lib);
+        Assert.That(floor.Map.Tiles.Count(t => t.Type == "reward"), Is.GreaterThanOrEqualTo(1));
+        Assert.That(floor.Map.Tiles.Count(t => t.Type == "shop"), Is.GreaterThanOrEqualTo(1));
+        slot["cellRanges"] = JObject.Parse("{battle:{max:0},elite:{min:1}}");
+        Assert.Throws<FormatException>(() => SecondFloorMapPools.Read(doc.ToString()));
+    }
+
     private static int ShortestRegionCycle(SecondFloorMapPools.GeneratedMap generated)
     {
         int best = int.MaxValue;
