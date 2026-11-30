@@ -11,8 +11,9 @@ internal static class SecondFloorGuaranteePlanner
     {
         public int X, Y, Region;
         public string Strip, Type, Rolled;
-        public bool Normal, Locked, PoolOnly;
+        public bool Normal, Locked, PoolOnly, PostProcessed;
         public string[] Allowed = Array.Empty<string>();
+        public SecondFloorTemplateCellRanges StripCellRanges;
     }
 
     internal sealed class Result
@@ -59,12 +60,17 @@ internal static class SecondFloorGuaranteePlanner
             var request = demands[d];
             var filled = new HashSet<string>();
             var peers = new List<Cell>(existing[request.Type]);
+            var stripPlacedOfType = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var entry in placed)
             {
                 if (entry.Key == d) continue;
                 var assigned = cells[entry.Value];
                 filled.Add(assigned.Strip);
-                if (demands[entry.Key].Type == request.Type) peers.Add(assigned);
+                if (demands[entry.Key].Type == request.Type)
+                {
+                    peers.Add(assigned);
+                    stripPlacedOfType[assigned.Strip] = stripPlacedOfType.TryGetValue(assigned.Strip, out int prev) ? prev + 1 : 1;
+                }
             }
             var options = new List<(int Index, int Tier, bool Occupied, int Distance)>();
             for (int i = 0; i < cells.Count; i++)
@@ -73,6 +79,12 @@ internal static class SecondFloorGuaranteePlanner
                 if (seen.Contains(i) || c.Locked || !Within(c, request.Region) || c.Type == "spawn" ||
                     c.Type == "teleport" || c.Type == "shop" || c.Type == "rest") continue;
                 if (c.PoolOnly && !Legal(c, request.Type)) continue;
+                if (c.StripCellRanges != null && c.StripCellRanges.TryGet(request.Type, out var sBound) && sBound.Max.HasValue)
+                {
+                    int curInStrip = existing[request.Type].Count(x => x.Strip == c.Strip && !x.PostProcessed) +
+                        (stripPlacedOfType.TryGetValue(c.Strip, out int placedCount) ? placedCount : 0);
+                    if (curInStrip + 1 > sBound.Max.Value) continue;
+                }
                 int f = Array.IndexOf(Fallback, c.Type);
                 int tier = Legal(c, request.Type) ? (emptyRooms.Contains(c.Strip) && !filled.Contains(c.Strip) ? 0 : 1) :
                     (f < 0 ? int.MaxValue : f + 2);

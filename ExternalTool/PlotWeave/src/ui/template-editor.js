@@ -40,6 +40,13 @@ import {
   validateStripTemplate,
 } from '../core/strip-templates.js';
 import {
+  computeTemplateCellRangeCapacity,
+  hasTemplateCellRanges,
+  orderedTemplateRangeKeys,
+  templateRangeLabel,
+  validateTemplateCellRanges,
+} from '../core/template-cell-ranges.js';
+import {
   clear,
   downloadText,
   h,
@@ -128,9 +135,11 @@ function centerCellsOnGrid(cells) {
 }
 
 export class TemplateEditorView {
-  constructor({ root, store }) {
+  constructor({ root, store, savePatternLibrary = null, onPatternSaved = null }) {
     this.root = root;
     this.store = store;
+    this.savePatternLibrary = savePatternLibrary;
+    this.onPatternSaved = onPatternSaved;
     this.filterText = '';
     this.filterRole = 'all';
     this.expandedFamilies = new Set();
@@ -151,13 +160,16 @@ export class TemplateEditorView {
     this.dirCatalog = [];
     this.dirAvailable = false;
     this.dirSyncing = false;
+    this.dirSaving = false;
     this.dirPendingUpdate = false;
     this.dirLastDigest = null;
+    this.dirLibrarySha = null;
     try {
-      this.dirSource = localStorage.getItem('plotweave:dir-pattern-source:v1') || '__all__';
+      const savedSource = localStorage.getItem('plotweave:dir-pattern-source:v1');
+      this.dirSource = savedSource && savedSource !== '__all__' ? savedSource : 'Main';
       this.dirAutoSync = localStorage.getItem('plotweave:dir-pattern-autosync:v1') !== 'false';
     } catch {
-      this.dirSource = '__all__';
+      this.dirSource = 'Main';
       this.dirAutoSync = true;
     }
 
@@ -624,6 +636,20 @@ export class TemplateEditorView {
       h(
         'button',
         {
+          class: `btn${this.dirAvailable ? ' primary' : ''}`,
+          type: 'button',
+          disabled: this.dirSaving || this.dirSyncing,
+          title: this.dirAvailable
+            ? `直接保存当前全部模板到 Patterns/${this.activeLibraryId}.patterns.json (Ctrl+S)`
+            : '导出条带模板库 JSON',
+          onclick: () => void this.saveTemplatesToDirectory(),
+        },
+        icon('export', 14),
+        h('span', null, this.dirSaving ? '保存中…' : this.dirAvailable ? '保存模板库' : '导出 JSON'),
+      ),
+      h(
+        'button',
+        {
           class: 'btn',
           type: 'button',
           title: '导入条带模板库 JSON',
@@ -632,19 +658,22 @@ export class TemplateEditorView {
         icon('import', 14),
         h('span', null, '导入 JSON'),
       ),
-      h(
-        'button',
-        {
-          class: 'btn',
-          type: 'button',
-          title: '导出条带模板库 JSON',
-          onclick: () => this.exportTemplates(),
-        },
-        icon('export', 14),
-        h('span', null, '导出 JSON'),
-      ),
+      this.dirAvailable
+        ? h(
+            'button',
+            {
+              class: 'btn',
+              type: 'button',
+              title: '下载一份 JSON 备份文件',
+              onclick: () => this.exportTemplates(),
+            },
+            icon('export', 14),
+            h('span', null, '导出备份'),
+          )
+        : null,
     );
 
+    const activeCatalogItem = this.dirCatalog.find((item) => item.id === this.activeLibraryId);
     const dirSyncBar = this.dirAvailable
       ? h(
           'div',
@@ -662,40 +691,44 @@ export class TemplateEditorView {
               border: '1px solid var(--line-soft)',
             },
           },
-          h(
-            'select',
-            {
-              class: 'select',
-              style: { flex: '1 1 130px', minWidth: '0', height: '28px', fontSize: '12px' },
-              title: '选择工作目录 Assets/Resources/Data/Maps/Patterns 中的模板库',
-              disabled: this.dirSyncing,
-              onchange: (e) => {
-                this.dirSource = e.target.value;
-                try { localStorage.setItem('plotweave:dir-pattern-source:v1', this.dirSource); } catch { /* ignore */ }
-                void this.syncFromDirectory({ source: this.dirSource });
-              },
-            },
-            h(
-              'option',
-              { value: '__all__', selected: this.dirSource === '__all__' },
-              `全部目录库 (${this.dirCatalog.length}库 · ${this.dirCatalog.reduce((s, c) => s + (c.templateCount || 0), 0)}条)`,
-            ),
-            ...this.dirCatalog.map((item) =>
-              h(
-                'option',
-                { value: item.id, selected: this.dirSource === item.id },
-                `${item.id} (${item.templateCount ?? '?'})`,
+          this.dirCatalog.length <= 1
+            ? h(
+                'span',
+                {
+                  style: { flex: '1 1 130px', minWidth: '0', fontSize: '12px', fontWeight: '600' },
+                  title: `当前工作区绑定文件：Assets/Resources/Data/Maps/Patterns/${this.activeLibraryId}.patterns.json`,
+                },
+                `模板库：${this.activeLibraryId} (${activeCatalogItem?.templateCount ?? this.store.dungeon.stripTemplates.length}条)`,
+              )
+            : h(
+                'select',
+                {
+                  class: 'select',
+                  style: { flex: '1 1 130px', minWidth: '0', height: '28px', fontSize: '12px' },
+                  title: '选择工作目录 Assets/Resources/Data/Maps/Patterns 中的模板库',
+                  disabled: this.dirSyncing || this.dirSaving,
+                  onchange: (e) => {
+                    this.dirSource = e.target.value;
+                    try { localStorage.setItem('plotweave:dir-pattern-source:v1', this.dirSource); } catch { /* ignore */ }
+                    void this.syncFromDirectory({ source: this.dirSource });
+                  },
+                },
+                ...this.dirCatalog.map((item) =>
+                  h(
+                    'option',
+                    { value: item.id, selected: this.activeLibraryId === item.id },
+                    `${item.id} (${item.templateCount ?? '?'})`,
+                  ),
+                ),
               ),
-            ),
-          ),
           h(
             'button',
             {
               class: `btn small${this.dirPendingUpdate ? ' primary' : ''}`,
               type: 'button',
-              disabled: this.dirSyncing,
-              title: '立即从工作目录 Patterns 重新读取',
-              onclick: () => void this.syncFromDirectory({ source: this.dirSource }),
+              disabled: this.dirSyncing || this.dirSaving,
+              title: `从工作目录 Patterns/${this.activeLibraryId}.patterns.json 重新读取`,
+              onclick: () => void this.syncFromDirectory({ source: this.activeLibraryId }),
             },
             this.dirSyncing ? '同步中…' : this.dirPendingUpdate ? '有更新·同步' : '同步目录',
           ),
@@ -962,9 +995,23 @@ export class TemplateEditorView {
                   toast('至少需要保留 1 个条带模板', { type: 'warning' });
                   return;
                 }
+                const refs = [];
+                for (const recipe of this.store.project.regionRecipes || []) {
+                  if (Array.isArray(recipe.allowedTemplateIds) && recipe.allowedTemplateIds.includes(tpl.id)) {
+                    refs.push(`区域配方「${recipe.name || recipe.id}」`);
+                  }
+                }
+                for (const pool of this.store.worldPools?.pools || []) {
+                  for (const entry of pool.entries || []) {
+                    if ((entry.regions || []).some((r) => Array.isArray(r.allowedTemplateIds) && r.allowedTemplateIds.includes(tpl.id))) {
+                      refs.push(`完整地图「${entry.name || entry.id}」`);
+                    }
+                  }
+                }
+                const refHint = refs.length ? `\n\n注意：以下配置引用了此模板，删除后它们会标记为缺失：${refs.slice(0, 4).join('、')}${refs.length > 4 ? ` 等 ${refs.length} 项` : ''}。` : '';
                 const ok = await confirmDialog({
                   title: '删除条带模板',
-                  message: `确定删除「${tpl.name}」？此操作可撤销。`,
+                  message: `确定删除「${tpl.name}」？此操作可撤销。${refHint}`,
                   confirmText: '删除',
                   danger: true,
                 });
@@ -1595,206 +1642,226 @@ export class TemplateEditorView {
   renderRight() {
     const previousScroll = this.rightBodyEl?.scrollTop ?? 0;
     const { cellTypes } = this.store.dungeon;
+    const tMap = cellTypeMap(cellTypes);
     const metrics = computeTemplateMetrics(this.draft, cellTypes);
     const cfg = this.randomConfig;
     const locked = this.structureLocked;
     const rootName = this.store.dungeon.stripTemplates.find((t) => t.id === this.draft.parentTemplateId)?.name
       || this.draft.parentTemplateId;
 
-    // 1. 随机生成草稿配置卡片
+    // 1. 随机生成草稿卡片（始终露出生成按钮，详细参数可折叠）
+    const randomConfigBody = h(
+      'div',
+      { class: 'kv-form', style: { marginTop: '8px' } },
+      h(
+        'div',
+        { class: 'form-row-2' },
+        h(
+          'label',
+          { class: 'mini-field' },
+          h('span', null, '最少格数'),
+          h('input', {
+            class: 'input mono-input',
+            type: 'number',
+            min: '1',
+            max: String(STRIP_CELLS_MAX),
+            value: String(cfg.minCells),
+            onchange: (e) => {
+              cfg.minCells = clamp(Math.round(Number(e.target.value) || 4), 1, STRIP_CELLS_MAX);
+              if (cfg.maxCells < cfg.minCells) cfg.maxCells = cfg.minCells;
+              this.renderRight();
+            },
+          }),
+        ),
+        h(
+          'label',
+          { class: 'mini-field' },
+          h('span', null, '最多格数'),
+          h('input', {
+            class: 'input mono-input',
+            type: 'number',
+            min: String(cfg.minCells),
+            max: String(STRIP_CELLS_MAX),
+            value: String(cfg.maxCells),
+            onchange: (e) => {
+              cfg.maxCells = clamp(Math.round(Number(e.target.value) || cfg.minCells), cfg.minCells, STRIP_CELLS_MAX);
+              this.renderRight();
+            },
+          }),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'form-row-2' },
+        h(
+          'label',
+          { class: 'mini-field' },
+          h('span', null, '形状风格（无矩形）'),
+          h(
+            'select',
+            {
+              class: 'select',
+              onchange: (e) => {
+                cfg.shapeStyle = e.target.value;
+              },
+            },
+            ...SHAPE_STYLES.map((s) => h('option', { value: s.id, selected: cfg.shapeStyle === s.id }, s.label)),
+          ),
+        ),
+        h(
+          'label',
+          { class: 'mini-field' },
+          h('span', null, '模板角色'),
+          h(
+            'select',
+            {
+              class: 'select',
+              onchange: (e) => {
+                cfg.role = e.target.value;
+                if (cfg.role === 'bridge') cfg.noLoop = false;
+                this.renderRight();
+              },
+            },
+            ...STRIP_ROLES.map((r) => h('option', { value: r.id, selected: cfg.role === r.id }, r.short)),
+          ),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'form-row-2' },
+        h(
+          'label',
+          { class: 'mini-field' },
+          h('span', null, '出入口格预设'),
+          h(
+            'select',
+            {
+              class: 'select',
+              onchange: (e) => {
+                cfg.portalMode = e.target.value;
+              },
+            },
+            ...PORTAL_MODES.map((m) => h('option', { value: m.id, selected: (cfg.portalMode || 'none') === m.id }, m.label)),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'check-stack' },
+          h(
+            'label',
+            { class: 'checkbox-row' },
+            h('input', {
+              type: 'checkbox',
+              checked: Boolean(cfg.noLoop),
+              disabled: cfg.role === 'bridge',
+              onchange: (e) => {
+                cfg.noLoop = e.target.checked;
+              },
+            }),
+            h('span', null, '生成为非环条带'),
+          ),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'form-row-2' },
+        h(
+          'label',
+          { class: 'mini-field' },
+          h('span', null, '敌人偏移下限'),
+          h('input', {
+            class: 'input mono-input',
+            type: 'number',
+            min: '-5',
+            max: '5',
+            value: String(cfg.offsetMin),
+            onchange: (e) => {
+              cfg.offsetMin = clamp(Math.round(Number(e.target.value) || 0), -5, 5);
+              if (cfg.offsetMax < cfg.offsetMin) cfg.offsetMax = cfg.offsetMin;
+            },
+          }),
+        ),
+        h(
+          'label',
+          { class: 'mini-field' },
+          h('span', null, '敌人偏移上限'),
+          h('input', {
+            class: 'input mono-input',
+            type: 'number',
+            min: '-5',
+            max: '5',
+            value: String(cfg.offsetMax),
+            onchange: (e) => {
+              cfg.offsetMax = clamp(Math.round(Number(e.target.value) || 0), cfg.offsetMin, 5);
+            },
+          }),
+        ),
+      ),
+      h('div', { class: 'weight-grid-head' }, '各格子类型抽取权重'),
+      h(
+        'div',
+        { class: 'weight-grid' },
+        ...cellTypes
+          .filter((ct) => ct.id !== 'spawn')
+          .map((ct) =>
+            h(
+              'label',
+              { class: 'weight-chip' },
+              h('span', { class: 'palette-dot', style: { background: ct.color } }),
+              h('span', { class: 'weight-chip-name' }, ct.id === 'empty' ? '通道' : ct.name),
+              h('input', {
+                class: 'input weight-input',
+                type: 'number',
+                min: '0',
+                max: '100',
+                value: String(cfg.weights[ct.id] ?? 0),
+                onchange: (e) => {
+                  cfg.weights[ct.id] = Math.max(0, Math.round(Number(e.target.value) || 0));
+                },
+              }),
+            ),
+          ),
+      ),
+    );
+
     const randomCard = h(
       'div',
       { class: 'section' },
-      h('div', { class: 'section-title' }, h('span', null, '🎲 随机生成草稿配置')),
+      h('div', { class: 'section-title' }, h('span', null, '🎲 随机生成条带')),
       h(
-        'div',
-        { class: 'kv-form' },
-        h(
-          'div',
-          { class: 'form-row-2' },
-          h(
-            'label',
-            { class: 'mini-field' },
-            h('span', null, '最少格数'),
-            h('input', {
-              class: 'input mono-input',
-              type: 'number',
-              min: '1',
-              max: String(STRIP_CELLS_MAX),
-              value: String(cfg.minCells),
-              onchange: (e) => {
-                cfg.minCells = clamp(Math.round(Number(e.target.value) || 4), 1, STRIP_CELLS_MAX);
-                if (cfg.maxCells < cfg.minCells) cfg.maxCells = cfg.minCells;
-                this.renderRight();
-              },
-            }),
-          ),
-          h(
-            'label',
-            { class: 'mini-field' },
-            h('span', null, '最多格数'),
-            h('input', {
-              class: 'input mono-input',
-              type: 'number',
-              min: String(cfg.minCells),
-              max: String(STRIP_CELLS_MAX),
-              value: String(cfg.maxCells),
-              onchange: (e) => {
-                cfg.maxCells = clamp(Math.round(Number(e.target.value) || cfg.minCells), cfg.minCells, STRIP_CELLS_MAX);
-                this.renderRight();
-              },
-            }),
-          ),
-        ),
-        h(
-          'div',
-          { class: 'form-row-2' },
-          h(
-            'label',
-            { class: 'mini-field' },
-            h('span', null, '形状风格（无矩形）'),
-            h(
-              'select',
-              {
-                class: 'select',
-                onchange: (e) => {
-                  cfg.shapeStyle = e.target.value;
-                },
-              },
-              ...SHAPE_STYLES.map((s) => h('option', { value: s.id, selected: cfg.shapeStyle === s.id }, s.label)),
-            ),
-          ),
-          h(
-            'label',
-            { class: 'mini-field' },
-            h('span', null, '模板角色'),
-            h(
-              'select',
-              {
-                class: 'select',
-                onchange: (e) => {
-                  cfg.role = e.target.value;
-                  if (cfg.role === 'bridge') cfg.noLoop = false;
-                  this.renderRight();
-                },
-              },
-              ...STRIP_ROLES.map((r) => h('option', { value: r.id, selected: cfg.role === r.id }, r.short)),
-            ),
-          ),
-        ),
-        h(
-          'div',
-          { class: 'form-row-2' },
-          h(
-            'label',
-            { class: 'mini-field' },
-            h('span', null, '出入口格预设'),
-            h(
-              'select',
-              {
-                class: 'select',
-                onchange: (e) => {
-                  cfg.portalMode = e.target.value;
-                },
-              },
-              ...PORTAL_MODES.map((m) => h('option', { value: m.id, selected: (cfg.portalMode || 'none') === m.id }, m.label)),
-            ),
-          ),
-          h(
-            'div',
-            { class: 'check-stack' },
-            h(
-              'label',
-              { class: 'checkbox-row' },
-              h('input', {
-                type: 'checkbox',
-                checked: Boolean(cfg.noLoop),
-                disabled: cfg.role === 'bridge',
-                onchange: (e) => {
-                  cfg.noLoop = e.target.checked;
-                },
-              }),
-              h('span', null, '生成为非环条带'),
-            ),
-          ),
-        ),
-        h(
-          'div',
-          { class: 'form-row-2' },
-          h(
-            'label',
-            { class: 'mini-field' },
-            h('span', null, '敌人偏移下限'),
-            h('input', {
-              class: 'input mono-input',
-              type: 'number',
-              min: '-5',
-              max: '5',
-              value: String(cfg.offsetMin),
-              onchange: (e) => {
-                cfg.offsetMin = clamp(Math.round(Number(e.target.value) || 0), -5, 5);
-                if (cfg.offsetMax < cfg.offsetMin) cfg.offsetMax = cfg.offsetMin;
-              },
-            }),
-          ),
-          h(
-            'label',
-            { class: 'mini-field' },
-            h('span', null, '敌人偏移上限'),
-            h('input', {
-              class: 'input mono-input',
-              type: 'number',
-              min: '-5',
-              max: '5',
-              value: String(cfg.offsetMax),
-              onchange: (e) => {
-                cfg.offsetMax = clamp(Math.round(Number(e.target.value) || 0), cfg.offsetMin, 5);
-              },
-            }),
-          ),
-        ),
-        h('div', { class: 'weight-grid-head' }, '各格子类型抽取权重'),
-        h(
-          'div',
-          { class: 'weight-grid' },
-          ...cellTypes
-            .filter((ct) => ct.id !== 'spawn')
-            .map((ct) =>
-              h(
-                'label',
-                { class: 'weight-chip' },
-                h('span', { class: 'palette-dot', style: { background: ct.color } }),
-                h('span', { class: 'weight-chip-name' }, ct.id === 'empty' ? '通道' : ct.name),
-                h('input', {
-                  class: 'input weight-input',
-                  type: 'number',
-                  min: '0',
-                  max: '100',
-                  value: String(cfg.weights[ct.id] ?? 0),
-                  onchange: (e) => {
-                    cfg.weights[ct.id] = Math.max(0, Math.round(Number(e.target.value) || 0));
-                  },
-                }),
-              ),
-            ),
-        ),
-        h(
-          'button',
-          {
-            class: 'btn primary full-width',
-            type: 'button',
-            style: { marginTop: '8px' },
-            onclick: async () => {
-              if (!(await this.confirmDiscardDraft())) return;
-              const draft = generateRandomStripDraft(cfg, cellTypes);
-              this.loadTemplate(draft, { isNew: true, dirty: true });
-              this.renderAll();
-              toast(`已生成随机草稿「${draft.name}」（${draft.cells.length} 格），精修后点击保存`, { type: 'info' });
-            },
+        'button',
+        {
+          class: 'btn primary full-width',
+          type: 'button',
+          onclick: async () => {
+            if (!(await this.confirmDiscardDraft())) return;
+            const draft = generateRandomStripDraft(cfg, cellTypes);
+            this.loadTemplate(draft, { isNew: true, dirty: true });
+            this.renderAll();
+            toast(`已生成随机草稿「${draft.name}」（${draft.cells.length} 格），精修后点击保存`, { type: 'info' });
           },
-          icon('generate', 15),
-          h('span', null, '随机生成条带草稿'),
+        },
+        icon('generate', 15),
+        h('span', null, '随机生成条带草稿'),
+      ),
+      h(
+        'details',
+        {
+          style: { marginTop: '8px' },
+          open: Boolean(this.randomConfigOpen),
+          ontoggle: (e) => {
+            this.randomConfigOpen = e.target.open;
+          },
+        },
+        h(
+          'summary',
+          {
+            class: 'field-hint',
+            style: { cursor: 'pointer', userSelect: 'none', margin: 0, fontWeight: '600' },
+          },
+          `生成参数配置（${cfg.minCells}–${cfg.maxCells} 格 · 点击展开/收起）`,
         ),
+        randomConfigBody,
       ),
     );
 
@@ -2030,6 +2097,165 @@ export class TemplateEditorView {
               ),
             )
           : null,
+
+        // 单模板地块类型上下限（防止模糊格在单条带内扎堆或全空）
+        (() => {
+          const cap = computeTemplateCellRangeCapacity(this.draft.cells, cellTypes);
+          const allKeys = orderedTemplateRangeKeys(cellTypes);
+          const ranges = this.draft.cellRanges || {};
+          const activeCount = Object.values(ranges).filter((r) => r && (r.min != null || r.max != null)).length;
+          const visibleKeys = this.showAllTemplateRangeKeys
+            ? allKeys
+            : allKeys.filter((k) => {
+                const b = ranges[k];
+                return (b && (b.min != null || b.max != null)) || cap[k]?.inPool;
+              });
+          const rangeIssues = validateTemplateCellRanges(this.draft.cells, this.draft.cellRanges, cellTypes, this.draft.name);
+          const updateBound = (key, bound, rawValue, badInput) => {
+            if (rawValue !== '' || badInput) {
+              const num = Number(rawValue);
+              this.draft.cellRanges = {
+                ...(this.draft.cellRanges || {}),
+                [key]: {
+                  min: this.draft.cellRanges?.[key]?.min ?? null,
+                  max: this.draft.cellRanges?.[key]?.max ?? null,
+                  [bound]: Number.isFinite(num) ? num : NaN,
+                },
+              };
+            } else if (this.draft.cellRanges?.[key]) {
+              const nextRow = { ...this.draft.cellRanges[key], [bound]: null };
+              const nextRanges = { ...this.draft.cellRanges };
+              if (nextRow.min == null && nextRow.max == null) delete nextRanges[key];
+              else nextRanges[key] = nextRow;
+              if (Object.keys(nextRanges).length) this.draft.cellRanges = nextRanges;
+              else delete this.draft.cellRanges;
+            }
+            this.dirty = true;
+            this.renderCenter();
+          };
+          return h(
+            'div',
+            { class: 'override-box' },
+            h(
+              'div',
+              { class: 'override-head' },
+              h('span', null, `单模板地块上下限${activeCount ? `（已设 ${activeCount} 项）` : ''}`),
+              h('span', { class: 'field-hint', style: { margin: 0 } }, '留空 = 不限'),
+            ),
+            h(
+              'p',
+              { class: 'field-hint', style: { margin: '6px 0' } },
+              '限制本条带内各类地块的生成数量（战斗总数含普通战斗+精英；留空不限，上限填 0 禁止出现；后处理注入格可豁免下限）。',
+            ),
+            visibleKeys.length === 0
+              ? h('p', { class: 'field-hint', style: { margin: '4px 0' } }, '当前模板暂无模糊格；可点击下方显示全部地块类型，或先给格子配置模糊类型池。')
+              : h(
+                  'div',
+                  { style: { display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' } },
+                  ...visibleKeys.map((key) => {
+                    const info = cap[key] || { fixed: 0, possible: 0 };
+                    const cur = ranges[key] || {};
+                    const def = key === 'battle' ? null : tMap.get(key);
+                    return h(
+                      'div',
+                      {
+                        style: {
+                          display: 'grid',
+                          gridTemplateColumns: 'minmax(0, 1fr) 58px 58px',
+                          gap: '6px',
+                          alignItems: 'center',
+                        },
+                      },
+                      h(
+                        'div',
+                        { style: { display: 'flex', flexDirection: 'column', minWidth: 0 } },
+                        h(
+                          'span',
+                          { style: { display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', fontWeight: '600' } },
+                          def
+                            ? h('span', { class: 'palette-dot', style: { background: def.color } })
+                            : h('span', { style: { fontSize: '11px' } }, '⚔'),
+                          h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, templateRangeLabel(key, cellTypes)),
+                        ),
+                        h('span', { class: 'field-hint', style: { margin: 0, fontSize: '11px' } }, `固定 ${info.fixed} / 最多 ${info.possible}`),
+                      ),
+                      h('input', {
+                        class: 'input mono-input',
+                        type: 'number',
+                        min: '0',
+                        max: String(this.draft.cells.length),
+                        step: '1',
+                        placeholder: '最少',
+                        title: `${templateRangeLabel(key, cellTypes)}最少格数（留空不限）`,
+                        value: cur.min ?? '',
+                        oninput: (e) => updateBound(key, 'min', e.target.value, e.target.validity.badInput),
+                        onchange: () => this.renderRight(),
+                      }),
+                      h('input', {
+                        class: 'input mono-input',
+                        type: 'number',
+                        min: '0',
+                        max: String(this.draft.cells.length),
+                        step: '1',
+                        placeholder: '最多',
+                        title: `${templateRangeLabel(key, cellTypes)}最多格数（留空不限，0 表示禁止）`,
+                        value: cur.max ?? '',
+                        oninput: (e) => updateBound(key, 'max', e.target.value, e.target.validity.badInput),
+                        onchange: () => this.renderRight(),
+                      }),
+                    );
+                  }),
+                ),
+            rangeIssues.length > 0
+              ? h(
+                  'div',
+                  {
+                    role: 'alert',
+                    style: {
+                      marginTop: '6px',
+                      padding: '6px 8px',
+                      borderRadius: '6px',
+                      background: 'rgba(220, 68, 55, 0.12)',
+                      color: 'var(--danger, #e05a47)',
+                      fontSize: '11.5px',
+                    },
+                  },
+                  ...rangeIssues.map((iss) => h('div', null, iss.message)),
+                )
+              : null,
+            h(
+              'div',
+              { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px', gap: '8px' } },
+              h(
+                'button',
+                {
+                  class: 'link-btn',
+                  type: 'button',
+                  onclick: () => {
+                    this.showAllTemplateRangeKeys = !this.showAllTemplateRangeKeys;
+                    this.renderRight();
+                  },
+                },
+                this.showAllTemplateRangeKeys ? '仅显示模糊池类型' : '显示全部地块类型',
+              ),
+              activeCount > 0
+                ? h(
+                    'button',
+                    {
+                      class: 'link-btn',
+                      type: 'button',
+                      onclick: () => {
+                        delete this.draft.cellRanges;
+                        this.dirty = true;
+                        this.renderAll();
+                      },
+                    },
+                    '清空上下限',
+                  )
+                : null,
+            ),
+          );
+        })(),
 
         // 资源值 & 难度值手动覆写
         h(
@@ -2292,7 +2518,53 @@ export class TemplateEditorView {
     });
   }
 
-  /* ---------------- 模板库 JSON 导入 / 导出 ---------------- */
+  /* ---------------- 模板库 JSON 原地保存 / 导出备份 ---------------- */
+
+  get activeLibraryId() {
+    if (this.dirSource && this.dirSource !== '__all__' && (!this.dirCatalog.length || this.dirCatalog.some((p) => p.id === this.dirSource))) {
+      return this.dirSource;
+    }
+    const main = this.dirCatalog.find((p) => p.id === 'Main');
+    return main?.id || this.dirCatalog[0]?.id || 'Main';
+  }
+
+  async saveTemplatesToDirectory() {
+    if (this.dirSaving) return;
+    if (this.dirty && !this.saveCurrentDraft()) return;
+    if (!this.dirAvailable || !this.savePatternLibrary) {
+      this.exportTemplates();
+      return;
+    }
+    const id = this.activeLibraryId;
+    this.dirSaving = true;
+    this.renderLeft();
+    try {
+      const json = serializeTemplateLibrary({
+        cellTypes: this.store.dungeon.cellTypes,
+        stripTemplates: this.store.dungeon.stripTemplates,
+        templateGroups: this.store.dungeon.templateGroups,
+      });
+      const result = await this.savePatternLibrary({
+        id,
+        data: JSON.parse(json),
+        ...(this.dirLibrarySha !== null ? { baseSha256: this.dirLibrarySha } : {}),
+      });
+      this.dirLibrarySha = result.sha256 || null;
+      this.dirPendingUpdate = false;
+      const catRes = await fetch('/api/map-pools/patterns', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (catRes && Array.isArray(catRes.patterns)) {
+        this.dirCatalog = catRes.patterns;
+        this.dirLastDigest = catRes.digest || this.dirLastDigest;
+      }
+      this.onPatternSaved?.(result);
+      toast(`已保存到 ${id}.patterns.json（${result.templateCount ?? this.store.dungeon.stripTemplates.length} 条模板）`, { type: 'success' });
+    } catch (error) {
+      toast(`保存模板库失败：${error.message}`, { type: 'error' });
+    } finally {
+      this.dirSaving = false;
+      this.renderLeft();
+    }
+  }
 
   exportTemplates() {
     try {
@@ -2301,8 +2573,8 @@ export class TemplateEditorView {
         stripTemplates: this.store.dungeon.stripTemplates,
         templateGroups: this.store.dungeon.templateGroups,
       });
-      const name = slugify(this.store.project.meta.name || 'dungeon');
-      downloadText(`${name}-strip-templates.json`, json);
+      const name = this.dirAvailable ? this.activeLibraryId : slugify(this.store.project.meta.name || 'Main');
+      downloadText(`${name}.patterns.json`, json);
       toast(`已导出 ${this.store.dungeon.stripTemplates.length} 个已保存条带模板`, { type: 'success' });
     } catch (error) {
       toast(`导出失败：${error.message}`, { type: 'error' });
@@ -2331,7 +2603,7 @@ export class TemplateEditorView {
   }
 
   async pollDirectoryCatalog({ initial = false, forceSyncIfChanged = false } = {}) {
-    if (this.dirSyncing) return;
+    if (this.dirSyncing || this.dirSaving) return;
     try {
       const response = await fetch('/api/map-pools/patterns', { cache: 'no-store' });
       if (!response.ok) return;
@@ -2342,14 +2614,16 @@ export class TemplateEditorView {
       this.dirAvailable = true;
       this.dirCatalog = payload.patterns;
 
-      if (this.dirSource !== '__all__' && !this.dirCatalog.some((p) => p.id === this.dirSource)) {
-        this.dirSource = '__all__';
+      if (!this.dirCatalog.some((p) => p.id === this.dirSource)) {
+        const preferred = this.dirCatalog.find((p) => p.id === 'Main') || this.dirCatalog[0];
+        this.dirSource = preferred?.id || 'Main';
+        try { localStorage.setItem('plotweave:dir-pattern-source:v1', this.dirSource); } catch { /* ignore */ }
       }
 
       const nextDigest = payload.digest || null;
       if (initial) {
         if (this.dirAutoSync && this.dirCatalog.length > 0) {
-          await this.syncFromDirectory({ source: this.dirSource, silent: false, auto: true });
+          await this.syncFromDirectory({ source: this.activeLibraryId, silent: false, auto: true });
         } else {
           this.dirLastDigest = nextDigest;
           if (!prevAvailable) this.renderLeft();
@@ -2359,11 +2633,11 @@ export class TemplateEditorView {
 
       if (nextDigest && this.dirLastDigest && nextDigest !== this.dirLastDigest) {
         if ((this.dirAutoSync || forceSyncIfChanged) && !this.dirty) {
-          await this.syncFromDirectory({ source: this.dirSource, silent: false, auto: true });
+          await this.syncFromDirectory({ source: this.activeLibraryId, silent: false, auto: true });
         } else {
           this.dirPendingUpdate = true;
           this.renderLeft();
-          toast('检测到工作目录 Patterns 有更新，请点「有更新·同步」载入', { type: 'info' });
+          toast('检测到工作目录模板库有更新，请点「有更新·同步」载入', { type: 'info' });
         }
       } else if (!prevAvailable) {
         this.dirLastDigest = nextDigest;
@@ -2374,67 +2648,39 @@ export class TemplateEditorView {
     }
   }
 
-  async syncFromDirectory({ source = this.dirSource, silent = false, auto = false } = {}) {
+  async syncFromDirectory({ source = this.activeLibraryId, silent = false, auto = false } = {}) {
     if (this.dirSyncing) return;
     if (!auto && this.dirty && !(await this.confirmDiscardDraft())) return;
+    const targetId = source && source !== '__all__' ? source : this.activeLibraryId;
     this.dirSyncing = true;
     this.renderLeft();
     try {
-      if (source === '__all__') {
-        const response = await fetch('/api/map-pools/patterns-all', { cache: 'no-store' });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const payload = await response.json();
-        const files = Array.isArray(payload?.files) ? payload.files : [];
-        if (!files.length) {
-          if (!silent) toast('工作目录 Patterns 中没有找到 .patterns.json 文件', { type: 'warning' });
-          return;
-        }
-        const merged = mergePatternLibraryFiles(files, this.store.dungeon.cellTypes);
-        const ok = this.store.importTemplateLibrary({
-          cellTypes: merged.cellTypes,
-          stripTemplates: merged.stripTemplates,
-          templateGroups: merged.templateGroups,
-          replace: true,
-        });
-        if (!ok) throw new Error('部分模板校验未通过，无法整体导入。');
-        this.dirLastDigest = payload.digest || this.dirLastDigest;
-        this.dirPendingUpdate = false;
-        this.loadTemplate(this.store.dungeon.stripTemplates[0] || null);
-        this.renderAll();
-        if (!silent) {
-          toast(
-            auto
-              ? `已自动同步工作目录全部 ${files.length} 份模板库（共 ${merged.stripTemplates.length} 条）`
-              : `已导入工作目录全部 ${files.length} 份模板库（共 ${merged.stripTemplates.length} 条，已按文件分文件夹）`,
-            { type: 'success' },
-          );
-        }
-      } else {
-        const response = await fetch(`/api/map-pools/pattern?id=${encodeURIComponent(source)}`, { cache: 'no-store' });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const payload = await response.json();
-        const data = payload?.data;
-        if (!data || !Array.isArray(data.stripTemplates)) throw new Error('模板库 JSON 无效');
-        const ok = this.store.importTemplateLibrary({
-          cellTypes: data.cellTypes || null,
-          stripTemplates: data.stripTemplates,
-          templateGroups: data.templateGroups || [],
-          replace: true,
-        });
-        if (!ok) throw new Error(`模板库 ${source} 校验未通过`);
-        const catRes = await fetch('/api/map-pools/patterns', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).catch(() => null);
-        if (catRes?.digest) this.dirLastDigest = catRes.digest;
-        this.dirPendingUpdate = false;
-        this.loadTemplate(this.store.dungeon.stripTemplates[0] || null);
-        this.renderAll();
-        if (!silent) {
-          toast(
-            auto
-              ? `已自动同步模板库「${source}」（${data.stripTemplates.length} 条）`
-              : `已从工作目录载入「${source}」（${data.stripTemplates.length} 条）`,
-            { type: 'success' },
-          );
-        }
+      const response = await fetch(`/api/map-pools/pattern?id=${encodeURIComponent(targetId)}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = await response.json();
+      const data = payload?.data;
+      if (!data || !Array.isArray(data.stripTemplates)) throw new Error('模板库 JSON 无效');
+      const ok = this.store.importTemplateLibrary({
+        cellTypes: data.cellTypes || null,
+        stripTemplates: data.stripTemplates,
+        templateGroups: data.templateGroups || [],
+        replace: true,
+      });
+      if (!ok) throw new Error(`模板库 ${targetId} 校验未通过`);
+      this.dirSource = targetId;
+      this.dirLibrarySha = payload.sha256 || null;
+      const catRes = await fetch('/api/map-pools/patterns', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).catch(() => null);
+      if (catRes?.digest) this.dirLastDigest = catRes.digest;
+      this.dirPendingUpdate = false;
+      this.loadTemplate(this.store.dungeon.stripTemplates[0] || null);
+      this.renderAll();
+      if (!silent) {
+        toast(
+          auto
+            ? `已自动同步模板库「${targetId}」（${data.stripTemplates.length} 条）`
+            : `已从工作目录载入「${targetId}」（${data.stripTemplates.length} 条）`,
+          { type: 'success' },
+        );
       }
     } catch (error) {
       if (!silent) toast(`同步工作目录失败：${error.message}`, { type: 'error' });

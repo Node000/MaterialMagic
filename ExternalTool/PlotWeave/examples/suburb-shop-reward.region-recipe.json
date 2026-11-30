@@ -4,7 +4,7 @@
   "recipe": {
     "id": "suburb-shop-reward-test",
     "name": "郊区 · 商店与奖励保底测试",
-    "patternLibraryId": "test10-midleCUBE",
+    "patternLibraryId": "Main",
     "regionTypeId": "suburb_1",
     "guarantees": { "shopMin": 1 },
     "cellRanges": { "reward": { "min": 1 } }

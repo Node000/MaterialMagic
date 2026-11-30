@@ -7,7 +7,7 @@ export function regionGuaranteeMinimum(g, local, type) {
   return Math.max(g?.[type === 'shop' ? 'perRegionShopMin' : 'perRegionRestMin'] || 0, local?.[type + 'Min'] || 0);
 }
 
-export function planCellGuarantees(cells, regionCount, g = {}, localGuarantees = []) {
+export function planCellGuarantees(cells, regionCount, g = {}, localGuarantees = [], stripRangesById = null) {
   const demands = [], owner = new Map(), placed = new Map();
   const regions = Array.from({ length: regionCount }, (_, i) => i);
   const target = (region, type) => region < 0 ? (g[type + 'Min'] || 0) : regionGuaranteeMinimum(g, localGuarantees[region], type);
@@ -27,17 +27,27 @@ export function planCellGuarantees(cells, regionCount, g = {}, localGuarantees =
   }
   for (const id of nonempty) emptyRooms.delete(id);
   const legal = (c, type) => c.allowed?.length >= 2 && c.allowed.includes(type);
+  const getStripRanges = (stripId) => (stripRangesById instanceof Map ? stripRangesById.get(stripId) : stripRangesById?.[stripId]) || null;
   function augment(d, ceiling, seen) {
     const {region,type} = demands[d];
     const filled = new Set(), peers = [...existing[type]];
+    const stripPlacedOfType = new Map();
     for (const [other, i] of placed) if (other !== d) {
       filled.add(cells[i].stripId);
-      if (demands[other].type === type) peers.push(cells[i]);
+      if (demands[other].type === type) {
+        peers.push(cells[i]);
+        stripPlacedOfType.set(cells[i].stripId, (stripPlacedOfType.get(cells[i].stripId) || 0) + 1);
+      }
     }
     const options = [];
     cells.forEach((c, i) => {
       if (seen.has(i) || c.locked || protectedTypes.has(c.type) || !within(c, region)) return;
       if (c.poolOnly && !legal(c, type)) return;
+      const sRanges = getStripRanges(c.stripId);
+      if (sRanges?.[type]?.max != null) {
+        const curInStrip = existing[type].filter(x => x.stripId === c.stripId && !x.postProcessed).length + (stripPlacedOfType.get(c.stripId) || 0);
+        if (curInStrip + 1 > sRanges[type].max) return;
+      }
       const f = fallback.indexOf(c.type);
       const tier = legal(c, type) ? (emptyRooms.has(c.stripId) && !filled.has(c.stripId) ? 0 : 1) : f < 0 ? Infinity : f + 2;
       if (tier > ceiling) return;

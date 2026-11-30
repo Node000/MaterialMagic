@@ -615,6 +615,10 @@ function eligiblePoolForRegion(
 
 import { planCellGuarantees } from './cell-guarantees.js';
 import { planRangePatches } from './cell-range-planner.js';
+import {
+  hasTemplateCellRanges,
+  rollConstrainedStripCellTypes,
+} from './template-cell-ranges.js';
 
 // Enumerable during generation so placement transforms and budget rollbacks preserve provenance.
 // Removed before exposing the generated map.
@@ -653,8 +657,10 @@ function resolvedStripMetrics(cells, entry) {
 }
 
 function buildStripInstance({ id, entry, variant, origin, regionId, role, bridgeBetween = null, typeRng }) {
-  const cells = placeCellsAt(variant.cells, origin.x, origin.y).map((cell, idx) => {
-    const rawType = pickCellType(cell, entry.typeMap, typeRng);
+  const placed = placeCellsAt(variant.cells, origin.x, origin.y);
+  const rolledTypes = rollConstrainedStripCellTypes(placed, entry.template.cellRanges, typeRng);
+  const cells = placed.map((cell, idx) => {
+    const rawType = rolledTypes[idx];
     const type = role !== 'spawn' && rawType === 'spawn' ? 'empty' : rawType;
     const def = entry.typeMap.get(type) || entry.typeMap.get('empty');
     return {
@@ -680,6 +686,7 @@ function buildStripInstance({ id, entry, variant, origin, regionId, role, bridge
     templateName: entry.template.name,
     role,
     noLoop: Boolean(entry.template.noLoop) && role === 'normal',
+    ...(hasTemplateCellRanges(entry.template.cellRanges) ? { cellRanges: clone(entry.template.cellRanges) } : {}),
     regionId,
     bridgeBetween,
     origin: { x: origin.x, y: origin.y },
@@ -2378,9 +2385,11 @@ function applyTemplateToStripSameShape(strip, entry, variant, typeRng) {
   const b = boundsOfCells(strip.cells);
   const newPlaced = placeCellsAt(variant.cells, b.minX, b.minY);
   const byCoord = new Map(newPlaced.map((c) => [coordKey(c.x, c.y), c]));
+  const hitCells = strip.cells.map((oldCell) => byCoord.get(coordKey(oldCell.x, oldCell.y)) || oldCell);
+  const rolledTypes = rollConstrainedStripCellTypes(hitCells, entry.template.cellRanges, typeRng);
   const remappedCells = strip.cells.map((oldCell, idx) => {
     const hit = byCoord.get(coordKey(oldCell.x, oldCell.y));
-    const type = hit ? pickCellType(hit, entry.typeMap, typeRng) : oldCell.type;
+    const type = hit ? rolledTypes[idx] : oldCell.type;
     const def = entry.typeMap.get(type) || entry.typeMap.get('empty');
     return {
       ...oldCell,
@@ -2401,6 +2410,8 @@ function applyTemplateToStripSameShape(strip, entry, variant, typeRng) {
   strip.templateId = entry.template.id;
   strip.templateName = entry.template.name;
   strip.noLoop = Boolean(entry.template.noLoop) && strip.role === 'normal';
+  if (hasTemplateCellRanges(entry.template.cellRanges)) strip.cellRanges = clone(entry.template.cellRanges);
+  else delete strip.cellRanges;
   strip.rotation = variant.rotation;
   strip.resource = resolved.resource;
   strip.difficulty = resolved.difficulty;
@@ -2592,11 +2603,14 @@ function convergeFloorBudget(map, targetBudget, prepared, profile, rng, typeRng)
               leaf.templateId = entry.template.id;
               leaf.templateName = entry.template.name;
               leaf.noLoop = Boolean(entry.template.noLoop);
+              if (hasTemplateCellRanges(entry.template.cellRanges)) leaf.cellRanges = clone(entry.template.cellRanges);
+              else delete leaf.cellRanges;
               leaf.rotation = variant.rotation;
               leaf.shapeSignature = entry.signature;
               leaf.origin = { x: ox, y: oy };
+              const rolledLeafTypes = rollConstrainedStripCellTypes(placed, entry.template.cellRanges, typeRng);
               leaf.cells = placed.map((pc, pi) => {
-                const type = pickCellType(pc, entry.typeMap, typeRng);
+                const type = rolledLeafTypes[pi];
                 const def = entry.typeMap.get(type) || entry.typeMap.get('empty');
                 return {
                   index: pc.index,
@@ -2742,6 +2756,7 @@ function assignTeleportsAndEntries(map, profile, cellTypes, rng) {
           chosen.cell.type = 'spawn';
         } else {
           chosen.cell.type = 'empty';
+          chosen.cell.postProcessed = true;
         }
         chosen.cell.difficultyOffset = 0;
         chosen.cell.enemyLevel = null;
@@ -2822,6 +2837,7 @@ function assignTeleportsAndEntries(map, profile, cellTypes, rng) {
       claimedTpKeys.add(pk);
       protectedKeys.add(pk);
       chosen.cell.type = 'teleport';
+      chosen.cell.postProcessed = true;
       chosen.cell.difficultyOffset = 0;
       chosen.cell.enemyLevel = null;
       chosen.cell.teleport = {
@@ -2863,20 +2879,30 @@ function enforceCellGuarantees(map, guarantees, cellTypes, prepared) {
   for (const tp of map.teleports || []) lockedKeys.add(`${tp.stripId}:${tp.cellIndex}`);
 
   const regions = new Map(map.regions.map((r, i) => [r.id, i]));
+  const stripRangesById = new Map();
+  for (const strip of map.strips) {
+    if (hasTemplateCellRanges(strip.cellRanges)) stripRangesById.set(strip.id, strip.cellRanges);
+  }
   const refs = [], snapshot = [];
   for (const strip of map.strips) for (const cell of strip.cells) {
     const region = strip.role === 'bridge' ? -1 : (regions.get(strip.regionId) ?? -1);
     refs.push({strip, cell});
     snapshot.push({ x: cell.x, y: cell.y, type: cell.type, stripId: strip.id,
       region, poolOnly: hasCellBounds(map.regions[region]?.cellRanges), normal: strip.role === 'normal',
+      postProcessed: Boolean(cell.postProcessed),
       locked: strip.role === 'bridge' || lockedKeys.has(`${strip.id}:${cell.index}`) || crossCoords.has(coordKey(cell.x, cell.y)),
       ...cell._guaranteeSource });
     delete cell._guaranteeSource;
   }
-  const plan = planCellGuarantees(snapshot, regions.size, guarantees, map.regions.map(r => r.guarantees));
+  const plan = planCellGuarantees(snapshot, regions.size, guarantees, map.regions.map(r => r.guarantees), stripRangesById);
   for (const p of plan.patches) snapshot[p.index].type = p.type;
   map.regions.forEach((region, slot) => {
-    if (hasCellBounds(region.cellRanges)) plan.patches.push(...planRangePatches(snapshot, slot, region.cellRanges));
+    const slotHasTemplateRanges = map.strips.some((s) => s.role !== 'bridge' && regions.get(s.regionId) === slot && stripRangesById.has(s.id));
+    if (hasCellBounds(region.cellRanges) || slotHasTemplateRanges) {
+      const rangePatches = planRangePatches(snapshot, slot, region.cellRanges, stripRangesById);
+      for (const p of rangePatches) snapshot[p.index].type = p.type;
+      plan.patches.push(...rangePatches);
+    }
   });
   const touched = new Set();
   map.guaranteePlan = { patches: plan.patches.map(p => {
@@ -3326,9 +3352,11 @@ function generateMap({
       (inBudget ? 10000 : -budgetDist * 20) +
       candidate.stats.maxDistance * 2;
 
-    // With per-slot hard bounds, a budget improvement cannot displace an
+    // With per-slot or per-template hard bounds, a budget improvement cannot displace an
     // otherwise valid candidate with an invalid one. Preserve legacy ranking.
-    const hardErrorDiff = profile.regions.some(r => hasCellBounds(r.cellRanges)) && best
+    const hasHardRanges = profile.regions.some(r => hasCellBounds(r.cellRanges))
+      || candidate.strips.some(s => hasTemplateCellRanges(s.cellRanges));
+    const hardErrorDiff = hasHardRanges && best
       ? best.errors.length - errCount : 0;
     if (hardErrorDiff > 0 || (hardErrorDiff === 0 && rank > bestRank)) {
       bestRank = rank;

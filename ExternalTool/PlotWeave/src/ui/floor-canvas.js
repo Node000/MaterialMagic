@@ -385,7 +385,13 @@ export class FloorCanvas {
     ];
     const patch = map?.guaranteePlan?.patches?.find((p) => p.stripId === strip.id && p.cellIndex === cell.index);
     if (patch) {
-      const reason = { 'empty-room': '抽空房补位', template: '普通模糊格补位', fallback: '模板外替换' }[patch.reason] || '保底补位';
+      const reason = {
+        'empty-room': '抽空房补位',
+        template: '普通模糊格补位',
+        fallback: '模板外替换',
+        'cell-range': '区域格数范围修补',
+        'template-cell-range': '单模板格数范围修补',
+      }[patch.reason] || '保底补位';
       rows.push(h('div', { class: 'hover-sub' }, `${reason}：${tMap.get(patch.before)?.name || patch.before} → ${def.name}`));
     }
     if (Number.isFinite(strip.resource) || Number.isFinite(strip.difficulty)) {

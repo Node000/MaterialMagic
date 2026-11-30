@@ -63,6 +63,7 @@ public sealed class SecondFloorPatternLibrary
         public double? DifficultyOverride { get; }
         public double Resource => ResourceOverride ?? AutoResource;
         public double Difficulty => DifficultyOverride ?? AutoDifficulty;
+        public SecondFloorTemplateCellRanges CellRanges { get; }
         public IReadOnlyList<Variant> Variants { get; }
 
         internal string DeclaredVisualTypeId { get; }
@@ -72,7 +73,8 @@ public sealed class SecondFloorPatternLibrary
 
         internal Template(string id, string parentTemplateId, string name, string role, string visualTypeId, string[] regionIds,
             bool spawnEligible, bool noLoop, bool allowRotate, int max, double weight, bool unique, double autoResource,
-            double autoDifficulty, double? resourceOverride, double? difficultyOverride, IReadOnlyList<Variant> variants)
+            double autoDifficulty, double? resourceOverride, double? difficultyOverride, IReadOnlyList<Variant> variants,
+            SecondFloorTemplateCellRanges cellRanges = null)
         {
             Id = id;
             ParentTemplateId = parentTemplateId;
@@ -90,6 +92,7 @@ public sealed class SecondFloorPatternLibrary
             AutoDifficulty = autoDifficulty;
             ResourceOverride = resourceOverride;
             DifficultyOverride = difficultyOverride;
+            CellRanges = cellRanges ?? SecondFloorTemplateCellRanges.Empty;
             var distinct = new List<Variant>(variants.Count);
             foreach (Variant rotation in variants)
                 if (!distinct.Exists(existing => SameLayout(existing, rotation.Cells, rotation.Edges)))
@@ -370,10 +373,58 @@ public sealed class SecondFloorPatternLibrary
 
         JArray rawEdges = Field<JArray>(template, "openEdges", JTokenType.Array);
         edges = ReadOpenEdges(rawEdges, cells, byPosition, role == "bridge");
+        SecondFloorTemplateCellRanges cellRanges = ReadTemplateCellRanges(template, cells, types);
         rotations = CreateVariants(cells, edges, allowRotate);
         return new Template(id, parentId, name, role, visualTypeId, regions, spawnEligible, noLoop, allowRotate, max, weight, unique,
             Math.Round(autoResource, 2, MidpointRounding.AwayFromZero), Math.Round(autoDifficulty, 2, MidpointRounding.AwayFromZero),
-            resourceOverride, difficultyOverride, rotations);
+            resourceOverride, difficultyOverride, rotations, cellRanges);
+    }
+
+    private static SecondFloorTemplateCellRanges ReadTemplateCellRanges(JObject template, Cell[] cells,
+        Dictionary<string, CellType> types)
+    {
+        JToken token = template["cellRanges"];
+        if (token == null || token.Type == JTokenType.Null)
+            return SecondFloorTemplateCellRanges.Empty;
+        if (token.Type != JTokenType.Object)
+            throw Invalid(token, "cellRanges must be an object.");
+        var bounds = new Dictionary<string, (int? Min, int? Max)>(StringComparer.Ordinal);
+        foreach (JProperty prop in ((JObject)token).Properties())
+        {
+            if (prop.Value == null || prop.Value.Type == JTokenType.Null) continue;
+            if (!SecondFloorTemplateCellRanges.IsSupportedKey(prop.Name, types))
+                throw Invalid(prop, $"unknown or unsupported template cellRanges key '{prop.Name}'.");
+            if (prop.Value.Type != JTokenType.Object)
+                throw Invalid(prop.Value, $"cellRanges.{prop.Name} must be an object.");
+            var row = (JObject)prop.Value;
+            foreach (JProperty field in row.Properties())
+                if (field.Name != "min" && field.Name != "max")
+                    throw Invalid(field, $"unexpected field '{field.Name}' in cellRanges.{prop.Name}.");
+            int? min = ReadOptionalNonNegativeInt(row, "min");
+            int? max = ReadOptionalNonNegativeInt(row, "max");
+            if (min.HasValue && max.HasValue && min.Value > max.Value)
+                throw Invalid(row, $"cellRanges.{prop.Name} min ({min.Value}) cannot exceed max ({max.Value}).");
+            if (min.HasValue || max.HasValue)
+                bounds[prop.Name] = (min, max);
+        }
+        if (bounds.Count == 0) return SecondFloorTemplateCellRanges.Empty;
+        var result = new SecondFloorTemplateCellRanges(bounds);
+        string feasibilityError = result.ValidateStaticFeasibility(cells);
+        if (!string.IsNullOrEmpty(feasibilityError))
+            throw Invalid(token, feasibilityError);
+        return result;
+    }
+
+    private static int? ReadOptionalNonNegativeInt(JObject obj, string name)
+    {
+        JToken token = obj[name];
+        if (token == null || token.Type == JTokenType.Null) return null;
+        if (token.Type != JTokenType.Integer)
+            throw Invalid(token, $"{name} must be a non-negative integer.");
+        long value = token.Value<long>();
+        if (value < 0 || value > int.MaxValue)
+            throw Invalid(token, $"{name} must be a non-negative integer.");
+        return (int)value;
     }
 
     private static IReadOnlyList<CellTypeOption> ReadTypePool(JObject rawCell, string primaryType,

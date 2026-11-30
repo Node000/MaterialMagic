@@ -21,7 +21,7 @@ import { FloorCanvas } from './floor-canvas.js';
 
 export class RegionRecipeEditor {
   constructor(root, {store, listPatterns}) {
-    Object.assign(this, {root, store, listPatterns, patterns: [], seed: '1', libraries: new Map()});
+    Object.assign(this, {root, store, listPatterns, patterns: [], seed: '1', libraries: new Map(), libraryHashes: new Map()});
     root.classList.add('recipe-workspace');
     this.reset();
   }
@@ -29,17 +29,37 @@ export class RegionRecipeEditor {
   reset() { this.open(this.recipes[0]); }
   open(recipe, imported = false) {
     let i=1; while (this.recipes.some(r => r.id === `region_${i}`)) i++;
-    this.draft = normalizeRegionRecipe(recipe || {id:`region_${i}`, name:`区域 ${i}`, patternLibraryId:this.patterns[0]?.id || 'test10-midleCUBE', regionTypeId:'city_1'});
+    this.draft = normalizeRegionRecipe(recipe || {id:`region_${i}`, name:`区域 ${i}`, patternLibraryId:this.patterns[0]?.id || 'Main', regionTypeId:'city_1'});
     this.original = imported ? this.recipes.find(r => r.id === recipe.id) : recipe;
     this.baseline = JSON.stringify(this.original);
     this.dirty = imported;
     this.map = null;
     this.paint();
   }
+  invalidateLibrary(id) {
+    if (!id) { this.libraries.clear(); this.libraryHashes.clear(); }
+    else { this.libraries.delete(id); this.libraryHashes.delete(id); }
+  }
   async refresh({reset = false, fetchCatalog = true} = {}) {
-    if (reset) { this.libraries.clear(); this.patterns=[]; this.reset(); }
+    if (reset) { this.libraries.clear(); this.libraryHashes.clear(); this.patterns=[]; this.reset(); }
     if (!fetchCatalog) return;
-    try { this.patterns = (await this.listPatterns()).patterns || []; this.catalogError=''; }
+    try {
+      const next = (await this.listPatterns()).patterns || [];
+      const activeId = this.draft?.patternLibraryId;
+      let activeInvalidated = false;
+      for (const p of next) {
+        if (this.libraryHashes.has(p.id) && this.libraryHashes.get(p.id) !== p.sha256) {
+          this.libraries.delete(p.id);
+          if (p.id === activeId) activeInvalidated = true;
+        }
+        this.libraryHashes.set(p.id, p.sha256);
+      }
+      this.patterns = next;
+      this.catalogError = '';
+      if (activeId && this.patterns.some(p => p.id === activeId) && (activeInvalidated || !this.libraries.has(activeId))) {
+        await this.library().catch(() => {});
+      }
+    }
     catch (err) { this.catalogError=err.message; }
     this.render();
   }
@@ -150,9 +170,22 @@ export class RegionRecipeEditor {
     }
     const text=()=>JSON.stringify(serializeRegionRecipe(d),null,2);
     const mayReplace=()=>!this.dirty || window.confirm('放弃当前未保存的配方修改？');
-    const librarySelect=select(libraryIds.map(id=>[id,id]),d.patternLibraryId,id=>{
-      if ((Array.isArray(d.allowedTemplateIds) || Array.isArray(d.allowedTemplateFamilyIds)) && !window.confirm('切换模板库将清除本配方的自定义可用条带，改用新库的默认条带。继续切换？')) { librarySelect.value=d.patternLibraryId; return; }
-      d.patternLibraryId=id; delete d.allowedTemplateIds; delete d.allowedTemplateFamilyIds; this.change(); this.paint();
+    const librarySelect=select(libraryIds.map(id=>[id,id]),d.patternLibraryId,async id=>{
+      if (id === d.patternLibraryId) return;
+      d.patternLibraryId = id;
+      try {
+        const nextLib = await this.library();
+        if (Array.isArray(d.allowedTemplateIds)) {
+          const valid = new Set((nextLib.stripTemplates || []).map(t => t.id));
+          const kept = d.allowedTemplateIds.filter(tid => valid.has(tid));
+          const dropped = d.allowedTemplateIds.length - kept.length;
+          d.allowedTemplateIds = kept;
+          if (dropped > 0) toast(`已切换到「${id}」，保留 ${kept.length} 个同名条带，移除了 ${dropped} 个新库中不存在的条带。`, { type: 'info' });
+        }
+      } catch (err) {
+        toast(err.message, { type: 'error' });
+      }
+      this.change(); this.paint();
     });
     const regionTypes=new Set([...DUNGEON_REGION_PRESETS.map(r=>r.id), ...(this.patterns.find(p=>p.id===d.patternLibraryId)?.regionTypeIds || [])]);
     this.state=h('span',{class:'field-hint',role:'status'},this.dirty?'草稿未保存':this.original?`工程版本 ${d.revision}`:'新配方草稿');

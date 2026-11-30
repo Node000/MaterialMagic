@@ -360,24 +360,24 @@ test('出生点唯一性与A1隔离：多出生模板库下全图仅 1 个出生
     }
   }
 
-  assert.equal(wp.pools[0].entries[0].patternLibraryId, 'test10-midleCUBE');
-  assert.equal(wp.pools[1].entries[0].patternLibraryId, 'test10-midleCUBE');
-  assert.equal(wp.pools[2].entries[0].patternLibraryId, 'test10-midleCUBE');
+  assert.equal(wp.pools[0].entries[0].patternLibraryId, 'Main');
+  assert.equal(wp.pools[1].entries[0].patternLibraryId, 'Main');
+  assert.equal(wp.pools[2].entries[0].patternLibraryId, 'Main');
 
-  // 验证使用项目实际 test10-midleCUBE.patterns.json 生成三级地图与报错种子 -779386330
+  // 验证使用项目实际 Main.patterns.json 生成三级地图与报错种子 -779386330
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const test10Path = path.resolve(here, '../../../Assets/Resources/Data/Maps/Patterns/test10-midleCUBE.patterns.json');
-  const test10Data = JSON.parse(fs.readFileSync(test10Path, 'utf8').replace(/^\uFEFF/, ''));
+  const mainPath = path.resolve(here, '../../../Assets/Resources/Data/Maps/Patterns/Main.patterns.json');
+  const mainData = JSON.parse(fs.readFileSync(mainPath, 'utf8').replace(/^\uFEFF/, ''));
   for (let levelIdx = 0; levelIdx < WORLD_TIER_COUNT; levelIdx += 1) {
-    const res10 = generateWorldTierMap({
+    const resMain = generateWorldTierMap({
       worldPools: wp,
       tierIndex: levelIdx,
       entryId: '',
-      seed: levelIdx === 0 ? '-779386330' : `TEST10-L${levelIdx + 1}`,
-      stripTemplates: test10Data.stripTemplates,
-      cellTypes: test10Data.cellTypes,
+      seed: levelIdx === 0 ? '-779386330' : `MAIN-L${levelIdx + 1}`,
+      stripTemplates: mainData.stripTemplates,
+      cellTypes: mainData.cellTypes,
     });
-    const val10 = validateFloorMap(res10.map);
-    assert.equal(val10.ok, true, `test10 Level ${levelIdx + 1} errors: ${val10.errors.map((e) => e.message).join('; ')}`);
+    const valMain = validateFloorMap(resMain.map);
+    assert.equal(valMain.ok, true, `Main Level ${levelIdx + 1} errors: ${valMain.errors.map((e) => e.message).join('; ')}`);
   }
 });
