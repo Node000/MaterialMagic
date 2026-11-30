@@ -704,13 +704,18 @@ internal static partial class SecondFloorPatternGenerator
         foreach (var strip in strips)
         {
             var stripId = $"s{strip.Index}";
-            foreach (var cell in strip.Variant.Cells)
+            var rolledTypes = strip.Template.CellRanges.Active
+                ? strip.Template.CellRanges.RollConstrainedTypes(strip.Variant.Cells, contentRandom)
+                : null;
+            for (int ci = 0; ci < strip.Variant.Cells.Count; ci++)
             {
-                string actualType = PickCellType(cell, library, contentRandom);
+                var cell = strip.Variant.Cells[ci];
+                string actualType = rolledTypes != null ? rolledTypes[ci] : PickCellType(cell, library, contentRandom);
                 var pos = strip.Origin + cell.Position;
                 tileRecords.Add((strip, pos, actualType, cell.DifficultyOffset, stripId));
                 guaranteeCells.Add(new SecondFloorGuaranteePlanner.Cell {
                     Strip = stripId, Region = strip.Slot, Normal = strip.Template.Role == "normal", X = pos.x, Y = pos.y, Rolled = actualType,
+                    StripCellRanges = strip.Template.CellRanges.Active ? strip.Template.CellRanges : null,
                     Allowed = cell.TypePool != null && cell.TypePool.Count > 1
                         ? cell.TypePool.Where(o => o.Weight > 0).Select(o => o.Type).Distinct().ToArray() : Array.Empty<string>()
                 });
@@ -758,8 +763,10 @@ internal static partial class SecondFloorPatternGenerator
                 if (chosenRecordIdx >= 0)
                 {
                     var rec = tileRecords[chosenRecordIdx];
-                    string entryCellType = rec.Pos == spawn ? "spawn" : "empty";
+                    bool isPrimary = rec.Pos == spawn;
+                    string entryCellType = isPrimary ? "spawn" : "empty";
                     tileRecords[chosenRecordIdx] = (rec.Strip, rec.Pos, entryCellType, 0, rec.StripId);
+                    if (!isPrimary) guaranteeCells[chosenRecordIdx].PostProcessed = true;
                     lockedPositions.Add(rec.Pos);
                     entryStripIndices.Add(rec.Strip.Index);
                     resolvedEntries.Add(new SecondFloorFloorMap.EntryPoint(spec.Id, spec.EntryTag, spec.SourceRegionTypeId, rec.Pos));
@@ -806,6 +813,7 @@ internal static partial class SecondFloorPatternGenerator
                 {
                     var rec = tileRecords[chosenIdx];
                     tileRecords[chosenIdx] = (rec.Strip, rec.Pos, "teleport", 0, rec.StripId);
+                    guaranteeCells[chosenIdx].PostProcessed = true;
                     lockedPositions.Add(rec.Pos);
                     resolvedTeleports.Add(new SecondFloorFloorMap.TeleportPoint(
                         spec.Id, rec.Pos, spec.TargetLevel, spec.TargetRegionTypeId, spec.EntryTag, true));
@@ -832,11 +840,12 @@ internal static partial class SecondFloorPatternGenerator
             guaranteeCells[i].Type = rec.Type;
             guaranteeCells[i].Locked = rec.Strip.Slot < 0 || lockedPositions.Contains(rec.Pos) || crossPositions.Contains(rec.Pos);
         }
+        bool hasTemplateCellRanges = strips.Any(s => s.Template.CellRanges.Active);
         var plan = SecondFloorGuaranteePlanner.Plan(guaranteeCells, strips.Where(s => s.Slot >= 0).Select(s => s.Slot),
             g.ShopMin, g.RestMin, g.PerRegionShopMin, g.PerRegionRestMin, slots.Select(s => s.LocalGuarantees).ToArray());
-        if (hasCellRanges)
+        if (hasCellRanges || hasTemplateCellRanges)
         {
-            if (plan.Missing.Count > 0)
+            if (hasCellRanges && plan.Missing.Count > 0)
             {
                 var m = plan.Missing[0];
                 string where = m.Region < 0 ? "全图" : $"区域槽 {m.Region + 1}";

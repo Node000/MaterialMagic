@@ -20,3 +20,5 @@ import './map-pool-exploration-api.test.mjs';
 import './floor-contacts.test.mjs';
 import './world-pools.test.mjs';
 import './region-recipes.test.mjs';
+import './region-cell-ranges.test.mjs';
+import './template-cell-ranges.test.mjs';

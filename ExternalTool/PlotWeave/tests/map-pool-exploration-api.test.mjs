@@ -131,3 +131,78 @@ test('工作目录 Patterns 自动读取接口（patterns / pattern / patterns-a
   assert.deepEqual(validateTemplateFamilies(merged.stripTemplates), [], '合并后父子模板家族结构必须完整有效');
   assert.ok(merged.templateGroups.length >= allRes.body.files.length);
 });
+
+test('POST /api/map-pools/pattern/save 支持原地保存、乐观锁防覆盖、无效模板拦截与 templateCellRangesVersion 握手', async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'plotweave-pattern-save-test-'));
+  try {
+    const maps = join(projectRoot, 'Assets', 'Resources', 'Data', 'Maps');
+    const patterns = join(maps, 'Patterns');
+    await mkdir(patterns, { recursive: true });
+    const host = '127.0.0.1', port = 4173;
+    const api = createMapPoolApi({ projectRoot, host, port });
+    const session = '44444444-4444-4444-8444-444444444444';
+    async function post(route, body) {
+      const request = {
+        url: `/api/map-pools/${route}`, method: 'POST', socket: { remoteAddress: host },
+        headers: { host: `${host}:${port}`, origin: `http://${host}:${port}`, 'content-type': 'application/json', 'x-plotweave-session': session },
+        async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)); },
+      };
+      const response = { destroyed: false, writeHead(status) { this.status = status; }, end(text) { this.body = JSON.parse(text); } };
+      await api(request, response);
+      return response;
+    }
+
+    const sample = JSON.parse(await readFile(join(import.meta.dirname, 'fixtures', 'Sample.patterns.json'), 'utf8'));
+    const save1 = await post('pattern/save', { id: 'Main', data: sample, baseSha256: null });
+    assert.equal(save1.status, 200, JSON.stringify(save1.body));
+    assert.equal(save1.body.id, 'Main');
+    assert.equal(save1.body.sha256.length, 64);
+
+    // 错误 baseSha256 必须返回 409 防止误覆盖
+    const conflict = await post('pattern/save', { id: 'Main', data: sample, baseSha256: '0'.repeat(64) });
+    assert.equal(conflict.status, 409);
+
+    // 传入非法单模板上下限必须被 422 拦截且不覆写磁盘
+    const invalid = structuredClone(sample);
+    invalid.stripTemplates[0].cellRanges = { battle: { min: 99 } };
+    const rejected = await post('pattern/save', { id: 'Main', data: invalid, baseSha256: save1.body.sha256 });
+    assert.equal(rejected.status, 422);
+
+    // 给单模板加上合法 cellRanges 后保存成功
+    const valid = structuredClone(sample);
+    const target = valid.stripTemplates.find((t) => t.role === 'normal' && !t.spawnEligible);
+    target.cells[0].typePool = [{ type: 'empty', weight: 1 }, { type: 'combat', weight: 1 }];
+    target.cells[1].typePool = [{ type: 'empty', weight: 1 }, { type: 'combat', weight: 1 }];
+    target.cellRanges = { battle: { min: 1, max: 2 } };
+    const save2 = await post('pattern/save', { id: 'Main', data: valid, baseSha256: save1.body.sha256 });
+    assert.equal(save2.status, 200, JSON.stringify(save2.body));
+    assert.notEqual(save2.body.sha256, save1.body.sha256);
+
+    // 当主库含单模板 cellRanges 时，Unity 未回报 templateCellRangesVersion: 1 必须拒绝预览审批
+    const spool = join(projectRoot, 'Library', 'Locus', 'tmp', 'plotweave-map-pools');
+    const config = defaultMapPools();
+    config.pools[0].entries[0].patternLibraryId = 'Main';
+    const args = { config, poolId: config.pools[0].id, entryId: config.pools[0].entries[0].id, seed: 7 };
+    const floor = { kind: 'plotweave-floor-map', schemaVersion: 1, id: 'mock', spawn: { x: 0, y: 0 }, cells: [{ x: 0, y: 0, type: 'spawn' }], edges: [] };
+    async function answerPreview(capabilities) {
+      const pending = post('preview', args);
+      let reqFile;
+      const deadline = Date.now() + 3000;
+      while (!reqFile && Date.now() < deadline) {
+        const files = await readdir(spool).catch((e) => (e.code === 'ENOENT' ? [] : (() => { throw e; })()));
+        reqFile = files.find((f) => f.endsWith('.request.json'));
+        if (!reqFile) await delay(15);
+      }
+      assert.ok(reqFile);
+      await writeFile(join(spool, reqFile.replace('.request.json', '.response.json')), JSON.stringify({ ...capabilities, floor, metrics: { resource: 10 }, diagnostics: {} }));
+      return pending;
+    }
+    const noCap = await answerPreview({});
+    assert.equal(noCap.status, 422);
+    assert.match(noCap.body.error, /单模板地块上下限/);
+    const withCap = await answerPreview({ templateCellRangesVersion: 1 });
+    assert.equal(withCap.status, 200);
+  } finally {
+    await rm(projectRoot, { recursive: true, force: true });
+  }
+});

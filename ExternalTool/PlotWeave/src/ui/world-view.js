@@ -563,6 +563,12 @@ export class WorldView {
     });
   }
 
+  invalidateLibrary(id) {
+    if (!id) this.patternLibraryCache.clear();
+    else this.patternLibraryCache.delete(id);
+    void this.pollPatternCatalog();
+  }
+
   async pollPatternCatalog() {
     try {
       const res = await fetch('/api/map-pools/patterns', { cache: 'no-store' });
@@ -925,20 +931,35 @@ export class WorldView {
 
     const changeLibrary = async (event) => {
       const input = event.target;
-      const next = input.value.trim() || 'test10-midleCUBE';
+      const next = input.value.trim() || 'Main';
       input.value = entry.patternLibraryId;
       if (next === entry.patternLibraryId) return;
       const count = entry.regions.filter(r => !r.patternLibraryId && hasCustomTemplates(r)).length;
-      if (count && !await confirmDialog({ title: '切换模板库？', message: `配方有 ${count} 个区域使用自定义名单。切换到 ${next} 后，这些区域将恢复「跟随默认」，不会把旧库的条带 ID 套用到新库。`, confirmText: '切换并恢复默认' })) return;
+      if (count && !await confirmDialog({ title: '切换模板库？', message: `配方有 ${count} 个区域使用自定义名单。切换到 ${next} 后，将优先保留新库中同 ID 的条带。`, confirmText: '切换模板库' })) return;
+      let validIds = null;
+      try {
+        const res = await fetch(`/api/map-pools/pattern?id=${encodeURIComponent(next)}`, { cache: 'no-store' });
+        if (res.ok) {
+          const data = (await res.json())?.data;
+          if (Array.isArray(data?.stripTemplates)) {
+            validIds = new Set(data.stripTemplates.map((t) => t.id));
+            this.patternLibraryCache.set(next, data);
+          }
+        }
+      } catch { /* ignore */ }
       this.slotResults[tierIndex] = null;
       mutateEntry((t) => {
         t.patternLibraryId = next;
         for (const region of t.regions) {
           if (region.patternLibraryId) continue;
-          delete region.allowedTemplateIds;
-          delete region.allowedTemplateFamilyIds;
+          if (validIds && Array.isArray(region.allowedTemplateIds)) {
+            region.allowedTemplateIds = region.allowedTemplateIds.filter((id) => validIds.has(id));
+          } else {
+            delete region.allowedTemplateIds;
+            delete region.allowedTemplateFamilyIds;
+          }
         }
-      }, '修改模板库并恢复区域默认名单');
+      }, '修改模板库');
     };
 
     const floorProfile = worldEntryToFloorProfile(entry);
@@ -1032,7 +1053,7 @@ export class WorldView {
         ),
         h(
           'label',
-          { class: 'mini-field', title: '选择 Patterns 目录下的条带模板库文件（如 test10-midleCUBE）' },
+          { class: 'mini-field', title: '选择 Patterns 目录下的条带模板库文件（如 Main）' },
           h('span', null, '模板库 ID'),
           this.patternCatalog.length > 0
             ? h(
@@ -1042,7 +1063,7 @@ export class WorldView {
                   onchange: changeLibrary,
                 },
                 ...(() => {
-                  const curId = entry.patternLibraryId || 'test10-midleCUBE';
+                  const curId = entry.patternLibraryId || 'Main';
                   const hasCur = this.patternCatalog.some((p) => p.id === curId);
                   const opts = this.patternCatalog.map((p) =>
                     h(
@@ -1060,7 +1081,7 @@ export class WorldView {
             : h('input', {
                 class: 'input mono-input',
                 type: 'text',
-                value: entry.patternLibraryId || 'test10-midleCUBE',
+                value: entry.patternLibraryId || 'Main',
                 onchange: changeLibrary,
               }),
         ),

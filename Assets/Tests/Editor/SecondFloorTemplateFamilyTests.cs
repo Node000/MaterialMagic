@@ -209,9 +209,9 @@ public class SecondFloorTemplateFamilyTests
 
     private static JObject SamplePatternDocument()
     {
-        var asset = Resources.Load<TextAsset>("Data/Maps/Patterns/Sample.patterns");
-        Assert.That(asset, Is.Not.Null);
-        return JObject.Parse(asset.text);
+        string path = System.IO.Path.Combine(Application.dataPath, "..", "ExternalTool", "PlotWeave", "tests", "fixtures", "Sample.patterns.json");
+        Assert.That(System.IO.File.Exists(path), Is.True, $"Missing sample fixture: {path}");
+        return JObject.Parse(System.IO.File.ReadAllText(path));
     }
 
     private static SecondFloorMapPools.GeneratedMap Generate(SecondFloorMapPools pools, JObject document, int seed)

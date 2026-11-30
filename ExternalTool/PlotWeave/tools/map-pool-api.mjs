@@ -5,11 +5,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { POOL_ID, regionTemplateFields, validateMapPools } from '../src/core/map-pools.js';
 
 import { normalizeRegionRecipe } from '../src/core/region-recipes.js';
+import { parseTemplateLibrary, serializeTemplateLibrary } from '../src/core/strip-templates.js';
 
 const PREFIX = '/api/map-pools/';
 const FILE_NAME = 'SecondFloor.map-pools.json';
 const PATTERN_SUFFIX = '.patterns.json';
 const MAX_BODY = 512 * 1024;
+const MAX_PATTERN_BODY = 8 * 1024 * 1024;
 const MAX_APPROVALS = 4096;
 const REQUEST_TIMEOUT = 12000;
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -25,17 +27,17 @@ function reply(response, status, payload) {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   response.end(JSON.stringify(payload));
 }
-async function readBody(request) {
+async function readBody(request, maxBytes = MAX_BODY) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/json') throw new ApiError(415, '需要 JSON 请求。');
   let length = 0;
   const chunks = [];
   for await (const chunk of request) {
     length += chunk.length;
-    if (length > MAX_BODY) throw new ApiError(413, '地图池配置超过 512 KiB 上限。');
+    if (length > maxBytes) throw new ApiError(413, `请求内容超过 ${Math.round(maxBytes / 1024)} KiB 上限。`);
     chunks.push(chunk);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-  catch { throw new ApiError(400, '地图池请求不是有效 JSON。'); }
+  catch { throw new ApiError(400, '请求不是有效 JSON。'); }
 }
 const ASSEMBLY = 'plotweave-world-assembly';
 const SLOT_FIELDS = ['recipeId','recipeName','recipeRevision','patternLibraryId','topology','budget','guarantees','cellRanges','ringSpacing'];
@@ -89,20 +91,37 @@ export function createMapPoolApi({ projectRoot, host, port }) {
   const spool = join(projectRoot, 'Library', 'Locus', 'tmp', 'plotweave-map-pools');
   const approvals = new Set();
   let publishing = false;
+  let savingPattern = false;
   let previewActive = false;
-  const patternHash = async id => {
+  const patternInfo = async id => {
     if (typeof id !== 'string' || !POOL_ID.test(id)) throw new ApiError(422, '无效 Pattern 库 ID。');
     const bytes = await ignoreMissing(join(patterns, id + PATTERN_SUFFIX));
-    if (bytes === null) throw new ApiError(422, `找不到 Patterns/${id}${PATTERN_SUFFIX}，请先从条带模板页导出。`);
-    return sha(bytes);
+    if (bytes === null) throw new ApiError(422, `找不到 Patterns/${id}${PATTERN_SUFFIX}，请先在条带模板页保存模板库。`);
+    let hasTemplateCellRanges = false;
+    try {
+      const parsed = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
+      hasTemplateCellRanges = Array.isArray(parsed?.stripTemplates) && parsed.stripTemplates.some(t =>
+        t?.cellRanges && Object.values(t.cellRanges).some(r => r && (r.min != null || r.max != null)));
+    } catch { /* raw mock fixtures in tests may be minimal JSON */ }
+    return { hash: sha(bytes), hasTemplateCellRanges };
   };
   async function pinLibraries(entry, kind, cache = new Map()) {
     const useMain = kind !== ASSEMBLY || (entry.regionLinks?.length ?? entry.regions.length - 1) > 0 || entry.regions.some(r => !r.patternLibraryId);
     const libraryId = useMain ? entry.patternLibraryId : entry.regions[0].patternLibraryId;
-    const get = id => { if (!cache.has(id)) cache.set(id, patternHash(id)); return cache.get(id); };
-    if (useMain) entry.patternSha256 = await get(libraryId);
-    for (const slot of entry.regions) if (slot.patternLibraryId) slot.patternSha256 = await get(slot.patternLibraryId);
-    return {libraryId, hash:await get(libraryId)};
+    const get = id => { if (!cache.has(id)) cache.set(id, patternInfo(id)); return cache.get(id); };
+    let needsTemplateCellRanges = false;
+    if (useMain) {
+      const info = await get(libraryId);
+      entry.patternSha256 = info.hash;
+      needsTemplateCellRanges ||= info.hasTemplateCellRanges;
+    }
+    for (const slot of entry.regions) if (slot.patternLibraryId) {
+      const info = await get(slot.patternLibraryId);
+      slot.patternSha256 = info.hash;
+      needsTemplateCellRanges ||= info.hasTemplateCellRanges;
+    }
+    const primary = await get(libraryId);
+    return { libraryId, hash: primary.hash, needsTemplateCellRanges };
   }
   const approved = (client, kind, poolId, pinnedEntry) => sha(JSON.stringify([client, kind, poolId, pinnedEntry]));
   async function generate(config, poolId, entryId, seed, libraryId, hash, response) {
@@ -201,6 +220,51 @@ export function createMapPoolApi({ projectRoot, host, port }) {
       } else if (request.method === 'GET' && path === `${PREFIX}published`) {
         const bytes = await ignoreMissing(published);
         reply(response, 200, { config: bytes === null ? null : JSON.parse(bytes.toString('utf8')), revision: bytes === null ? null : sha(bytes) });
+      } else if (request.method === 'POST' && path === `${PREFIX}pattern/save`) {
+        const client = request.headers['x-plotweave-session'];
+        if (typeof client !== 'string' || !/^[0-9a-f-]{36}$/.test(client)) throw new ApiError(400, '缺少本页校验会话，请刷新 PlotWeave。');
+        const body = await readBody(request, MAX_PATTERN_BODY);
+        const id = String(body?.id || 'Main').trim();
+        if (!POOL_ID.test(id)) throw new ApiError(422, '无效 Pattern 库 ID。');
+        if (body?.data == null) throw new ApiError(422, '缺少模板库数据。');
+        const rawText = typeof body.data === 'string' ? body.data : JSON.stringify(body.data);
+        const parsed = parseTemplateLibrary(rawText);
+        if (!parsed.ok) throw new ApiError(422, parsed.errors[0] || '模板库校验未通过。', parsed.errors);
+        const text = serializeTemplateLibrary({
+          cellTypes: parsed.cellTypes,
+          stripTemplates: parsed.stripTemplates,
+          templateGroups: parsed.templateGroups,
+        }) + '\n';
+        const bytes = Buffer.from(text, 'utf8');
+        const target = join(patterns, id + PATTERN_SUFFIX);
+        if (savingPattern) throw new ApiError(409, '已有模板库保存请求运行。');
+        savingPattern = true;
+        try {
+          await mkdir(patterns, { recursive: true });
+          const old = await ignoreMissing(target);
+          const oldSha = old === null ? null : sha(old);
+          if (body.baseSha256 !== undefined && body.baseSha256 !== oldSha) {
+            throw new ApiError(409, '模板库已在外部修改，请先同步最新内容再保存。');
+          }
+          const temp = join(patterns, `.${id}${PATTERN_SUFFIX}.${requestId()}.tmp`);
+          try {
+            await writeFile(temp, bytes, { flag: 'wx' });
+            const current = await ignoreMissing(target);
+            const currentSha = current === null ? null : sha(current);
+            if (body.baseSha256 !== undefined && body.baseSha256 !== currentSha) {
+              throw new ApiError(409, '模板库已在外部修改，未写入。');
+            }
+            await rename(temp, target);
+          } finally { await rm(temp, { force: true }); }
+          const info = await stat(target);
+          reply(response, 200, {
+            id,
+            path: `Assets/Resources/Data/Maps/Patterns/${id}${PATTERN_SUFFIX}`,
+            sha256: sha(bytes),
+            templateCount: parsed.stripTemplates.length,
+            mtimeMs: Math.round(info.mtimeMs),
+          });
+        } finally { savingPattern = false; }
       } else if (request.method === 'POST' && ['preview', 'explore', 'publish'].some((route) => path === `${PREFIX}${route}`)) {
         const client = request.headers['x-plotweave-session'];
         if (typeof client !== 'string' || !/^[0-9a-f-]{36}$/.test(client)) throw new ApiError(400, '缺少本页校验会话，请刷新 PlotWeave。');
@@ -211,11 +275,12 @@ export function createMapPoolApi({ projectRoot, host, port }) {
           const entry = config.pools.find(p => p.id === poolId)?.entries.find(e => e.id === entryId);
           if (!entry || !Number.isInteger(seed) || seed < -2147483648 || seed > 2147483647) throw new ApiError(422, '配方不存在，或种子不是 32 位整数。');
           const needsCellRanges = entry.regions.some(r => r.cellRanges);
-          const {libraryId, hash} = await pinLibraries(entry, config.kind);
+          const { libraryId, hash, needsTemplateCellRanges } = await pinLibraries(entry, config.kind);
           const key = approved(client, config.kind, poolId, entry);
           const data = await generate(config, poolId, entryId, seed, libraryId, hash, response);
           if (config.kind === ASSEMBLY && data.assemblyVersion !== 1) throw new ApiError(422, 'Unity 未确认支持组装格式，不能作为发布预览。');
           if (needsCellRanges && data.cellRangesVersion !== 1) throw new ApiError(422, 'Unity 未确认支持区域格数范围，不能作为发布预览。');
+          if (needsTemplateCellRanges && data.templateCellRangesVersion !== 1) throw new ApiError(422, 'Unity 未确认支持单模板地块上下限，不能作为发布预览。');
           if (data.diagnostics?.errors?.length) throw new ApiError(422, 'Unity 预览未通过校验。', data.diagnostics.errors);
           await pinLibraries(entry, config.kind);
           if (key !== approved(client, config.kind, poolId, entry)) throw new ApiError(409, '预览期间 Pattern 库变更，请重新预览。');

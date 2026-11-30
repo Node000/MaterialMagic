@@ -39,7 +39,7 @@ test('拒绝非法数量和互相矛盾的战斗/精英上下限', () => {
   for(const cellRanges of [{elite:{min:2},battle:{max:1}},{event:{min:3,max:2}},{reward:{max:-1}},{battle:{min:1.5}}]) assert.throws(()=>normalizeRegionRecipe({...recipe,cellRanges}));
 });
 test('实际郊区库：普通区与出生区均满足首测保底', () => {
-  const lib = JSON.parse(read('../../../Assets/Resources/Data/Maps/Patterns/test10-midleCUBE.patterns.json'));
+  const lib = JSON.parse(read('../../../Assets/Resources/Data/Maps/Patterns/Main.patterns.json'));
   for(const isStartRegion of [false,true]) {
     const map = generateRegionPreview({recipe,stripTemplates:lib.stripTemplates,cellTypes:lib.cellTypes,seed:'1',isStartRegion});
     assert.deepEqual(map.errors,[]);

@@ -18,6 +18,7 @@ import { boundsOfCells, computeChainOrderMap, coordKey, overlapCells } from './p
 import { regionGuaranteeMinimum } from './cell-guarantees.js';
 import { countRangeCells, rangeViolations } from './cell-range-planner.js';
 import { REGION_CELL_LABELS } from './region-cell-ranges.js';
+import { hasTemplateCellRanges, templateCellRangeViolations, templateRangeLabel } from './template-cell-ranges.js';
 
 const issue = (level, code, message) => ({ level, code, message });
 
@@ -297,6 +298,7 @@ export function computeFloorStats(map) {
     shopCount >= (g.shopMin || 0) &&
     restCount >= (g.restMin || 0) &&
     regionStats.every((r, i) => ['shop', 'rest'].every(type => r[type + 'Count'] >= regionGuaranteeMinimum(g, regions[i].guarantees, type)));
+  const templateCellRangesOk = strips.every((strip) => !hasTemplateCellRanges(strip.cellRanges) || templateCellRangeViolations(strip.cells, strip.cellRanges).length === 0);
 
   return {
     strips: strips.length,
@@ -325,6 +327,7 @@ export function computeFloorStats(map) {
     entryPointCount,
     guaranteesOk,
     cellRangesOk: regionStats.every(r => r.cellRangesOk),
+    templateCellRangesOk,
     regions: regionStats,
     triangleValid: allPairsBridgedOnce,
     topologyValid: allPairsBridgedOnce,
@@ -349,6 +352,13 @@ export function validateFloorMap(map) {
       issues.push(issue('error', 'floor.strip.edges', `条带「${strip.id}」的内部开放边无效或不连通。`));
     } else if (strip.role === 'bridge' && !isOpenChain(strip.cells)) {
       issues.push(issue('error', 'floor.bridge.chain', `桥「${strip.id}」的开放边不是单链。`));
+    }
+    if (hasTemplateCellRanges(strip.cellRanges)) {
+      for (const v of templateCellRangeViolations(strip.cells, strip.cellRanges)) {
+        const label = templateRangeLabel(v.key);
+        const exemptHint = v.exemptCount > 0 ? `（已按 ${v.exemptCount} 个后处理格豁免下限）` : '';
+        issues.push(issue('error', `floor.strip.cellRanges.${v.key}`, `条带「${strip.templateName || strip.id}(${strip.id})」${label}格 ${v.actual} 个，要求 [${v.effectiveMin}, ${v.max ?? '不限'}]${exemptHint}。`));
+      }
     }
   }
   if (regions.length === 0 && !map?.generator) return { ok: issues.length === 0, issues, stats, errors: issues.map((i) => i.message), warnings: [] };

@@ -235,7 +235,15 @@ function boot() {
     }
   }
 
-  const templateEditor = new TemplateEditorView({ root: wsTemplates, store });
+  const templateEditor = new TemplateEditorView({
+    root: wsTemplates,
+    store,
+    savePatternLibrary: (payload) => poolApi('pattern/save', payload),
+    onPatternSaved: ({ id }) => {
+      poolsEditor?.invalidateLibrary?.(id);
+      worldView?.invalidateLibrary?.(id);
+    },
+  });
   const floorEditor = new FloorEditorView({ root: wsFloor, store });
   let genEngine = 'unity';
   try {
@@ -1277,6 +1285,10 @@ function boot() {
 
     if (mod && key === 's') {
       event.preventDefault();
+      if (store.mode === 'templates' && templateEditor.dirAvailable) {
+        void templateEditor.saveTemplatesToDirectory();
+        return;
+      }
       if (store.mode === 'pools' && !legacyPools) {
         try { poolsEditor.save(); } catch (error) { toast(error.message, { type: 'error' }); return; }
         if (!directory.handle) return;

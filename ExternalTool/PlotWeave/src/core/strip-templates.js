@@ -12,6 +12,10 @@
 
 import { explicitOpenCells, hasConnectedOpenEdges, isOpenChain, validateOpenDirs } from './strip-edges.js';
 import {
+  normalizeTemplateCellRanges,
+  validateTemplateCellRanges,
+} from './template-cell-ranges.js';
+import {
   APP_ID,
   DEFAULT_CELL_TYPES,
   DIRECTIONS,
@@ -259,6 +263,7 @@ export function normalizeStripTemplate(raw, cellTypes = DEFAULT_CELL_TYPES, inde
   const hasSpawn = cells.some((c) => c.type === 'spawn');
   const spawnEligible = role !== 'bridge' && (typeof source.spawnEligible === 'boolean' ? source.spawnEligible : hasSpawn);
   const noLoop = role === 'normal' && !spawnEligible && Boolean(source.noLoop);
+  const cellRanges = normalizeTemplateCellRanges(source.cellRanges, cellTypes);
 
   return {
     id: String(source.id || `tpl_${index + 1}`).trim(),
@@ -276,6 +281,7 @@ export function normalizeStripTemplate(raw, cellTypes = DEFAULT_CELL_TYPES, inde
       : [],
     allowRotate: source.allowRotate !== false,
     cells,
+    ...(cellRanges ? { cellRanges } : {}),
     metrics: {
       resourceOverride: asOptionalNum(metricsRaw.resourceOverride),
       difficultyOverride: asOptionalNum(metricsRaw.difficultyOverride),
@@ -489,6 +495,9 @@ export function validateStripTemplate(template, cellTypes = DEFAULT_CELL_TYPES, 
   }
   if (template.role === 'bridge' && portalCount === 1) {
     warn('template.bridge.onePortal', `桥接条带「${template.name}」只设置了 1 个出入口格，建议设 0 个或至少 2 个（首尾各一）。`);
+  }
+  for (const rangeIssue of validateTemplateCellRanges(cells, template.cellRanges, cellTypes, template.name)) {
+    issues.push(rangeIssue);
   }
 
   const errors = issues.filter((i) => i.level === 'error');

@@ -62,7 +62,7 @@ function newEntry(entries) {
     id: nextId('entry', entries),
     name: `候选条目 ${entries.length + 1}`,
     weight: 1,
-    patternLibraryId: 'test10-midleCUBE',
+    patternLibraryId: 'Main',
     regions: REGION_TYPES.slice(0, 3).map((regionTypeId) => ({
       regionTypeId,
       stripMin: 5,
