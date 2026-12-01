@@ -2,7 +2,7 @@
   "app": "plotweave",
   "kind": "plotweave-strip-templates",
   "schemaVersion": 3,
-  "exportedAt": "2026-11-30T11:58:38.195Z",
+  "exportedAt": "2026-12-01T10:55:31.871Z",
   "cellTypes": [
     {
       "id": "empty",
@@ -173,9 +173,4366 @@
       "name": "仓库特供",
       "parentGroupId": "",
       "order": 9
+    },
+    {
+      "id": "template_group_11",
+      "name": "垃圾场特供",
+      "parentGroupId": "",
+      "order": 10
+    },
+    {
+      "id": "template_group_12",
+      "name": "住宅区特供",
+      "parentGroupId": "",
+      "order": 11
+    },
+    {
+      "id": "template_group_13",
+      "name": "摩天楼特供",
+      "parentGroupId": "",
+      "order": 12
     }
   ],
   "stripTemplates": [
+    {
+      "id": "tpl_217",
+      "folderId": "template_group_13",
+      "name": "鱼骨办公区3-7",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 16,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        },
+        {
+          "rx": 4,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 11,
+          "tags": []
+        },
+        {
+          "rx": 6,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 13,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 15,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "placedOrder": 6,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 0,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "placedOrder": 1,
+          "tags": []
+        },
+        {
+          "rx": 4,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 2,
+          "tags": []
+        },
+        {
+          "rx": 5,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "placedOrder": 3,
+          "tags": []
+        },
+        {
+          "rx": 6,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 4,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 17,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 4,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 12,
+          "tags": []
+        },
+        {
+          "rx": 6,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 14,
+          "tags": []
+        }
+      ],
+      "cellRanges": {
+        "elite": {
+          "min": 0,
+          "max": 2
+        },
+        "combat": {
+          "min": null,
+          "max": 6
+        },
+        "reward": {
+          "min": null,
+          "max": 4
+        },
+        "shop": {
+          "min": null,
+          "max": 1
+        },
+        "rest": {
+          "min": null,
+          "max": 2
+        },
+        "event": {
+          "min": null,
+          "max": 4
+        }
+      },
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 4,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 6,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 2,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 2,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 3,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 4,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 4,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 5,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 6,
+          "y": 1,
+          "dir": "S"
+        }
+      ]
+    },
+    {
+      "id": "tpl_216",
+      "folderId": "template_group_13",
+      "name": "工位1-1",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 1,
+          "tags": []
+        }
+      ],
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 3,
+        "max": 12,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": []
+    },
+    {
+      "id": "tpl_215",
+      "folderId": "template_group_13",
+      "name": "工位2-3",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "city_2"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 0,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 1,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 3,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 2,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 4,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 5,
+          "tags": []
+        }
+      ],
+      "cellRanges": {
+        "combat": {
+          "min": null,
+          "max": 3
+        },
+        "elite": {
+          "min": null,
+          "max": 1
+        },
+        "reward": {
+          "min": null,
+          "max": 2
+        },
+        "event": {
+          "min": null,
+          "max": 3
+        },
+        "shop": {
+          "min": null,
+          "max": 1
+        },
+        "rest": {
+          "min": null,
+          "max": 1
+        },
+        "empty": {
+          "min": null,
+          "max": 4
+        }
+      },
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "dir": "E"
+        }
+      ]
+    },
+    {
+      "id": "tpl_214",
+      "folderId": "template_group_13",
+      "name": "工位2-7",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "city_2"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 7,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 6,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 0,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 1,
+          "tags": []
+        },
+        {
+          "rx": 4,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 2,
+          "tags": []
+        },
+        {
+          "rx": 5,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 3,
+          "tags": []
+        },
+        {
+          "rx": 6,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 15,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 14,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 13,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 2
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 12,
+          "tags": []
+        },
+        {
+          "rx": 4,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 11,
+          "tags": []
+        },
+        {
+          "rx": 5,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        },
+        {
+          "rx": 6,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        }
+      ],
+      "cellRanges": {
+        "battle": {
+          "min": null,
+          "max": 5
+        },
+        "combat": {
+          "min": null,
+          "max": 5
+        },
+        "elite": {
+          "min": null,
+          "max": 2
+        },
+        "event": {
+          "min": null,
+          "max": 8
+        },
+        "shop": {
+          "min": null,
+          "max": 2
+        },
+        "empty": {
+          "min": null,
+          "max": 10
+        }
+      },
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 3,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 3,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 4,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 4,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 5,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 5,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 6,
+          "y": 0,
+          "dir": "S"
+        }
+      ]
+    },
+    {
+      "id": "tpl_213",
+      "folderId": "template_group_13",
+      "name": "办公格间5-5",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "city_2"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 0,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 1,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 2,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 7,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 1,
+          "type": "elite",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 6,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 3,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        }
+      ],
+      "cellRanges": {
+        "battle": {
+          "min": null,
+          "max": 6
+        },
+        "combat": {
+          "min": 2,
+          "max": null
+        },
+        "event": {
+          "min": null,
+          "max": 6
+        },
+        "empty": {
+          "min": null,
+          "max": 8
+        }
+      },
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 0.5,
+        "max": 1,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 2,
+          "y": 1,
+          "dir": "S"
+        }
+      ]
+    },
+    {
+      "id": "tpl_212",
+      "folderId": "template_group_12",
+      "name": "十字3-3",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "placedOrder": 3,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "placedOrder": 1,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 0,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "placedOrder": 2,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "placedOrder": 4,
+          "tags": []
+        }
+      ],
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 1,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "S"
+        }
+      ]
+    },
+    {
+      "id": "tpl_211",
+      "folderId": "template_group_12",
+      "name": "广场3-5",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "city_1"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "reward",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "typePool": [
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 13,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 1,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 2,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 4,
+          "ry": 0,
+          "type": "reward",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "typePool": [
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 14,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 7,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 6,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 2
+            },
+            {
+              "type": "shop",
+              "weight": 2
+            },
+            {
+              "type": "elite",
+              "weight": 2
+            }
+          ],
+          "placedOrder": 3,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        },
+        {
+          "rx": 4,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 12,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 5,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 4,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 11,
+          "tags": []
+        }
+      ],
+      "cellRanges": {
+        "combat": {
+          "min": null,
+          "max": 5
+        },
+        "empty": {
+          "min": null,
+          "max": 7
+        }
+      },
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 3,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 4,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 2,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 3,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 3,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 2,
+          "dir": "E"
+        },
+        {
+          "x": 2,
+          "y": 2,
+          "dir": "E"
+        }
+      ]
+    },
+    {
+      "id": "tpl_210",
+      "folderId": "template_group_11",
+      "name": "L形拐角2-2 全出入口",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "suburb_2",
+        "suburb_1"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        }
+      ],
+      "cellRanges": {
+        "combat": {
+          "min": null,
+          "max": 2
+        },
+        "event": {
+          "min": null,
+          "max": 2
+        }
+      },
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        }
+      ]
+    },
+    {
+      "id": "tpl_209",
+      "folderId": "template_group_11",
+      "name": "L形拐角2-2 中间出入口",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "suburb_2",
+        "suburb_1"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        }
+      ],
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1.4,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        }
+      ]
+    },
+    {
+      "id": "tpl_208",
+      "folderId": "template_group_11",
+      "name": "缺形拐角3-4",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "suburb_2"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 3
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 2
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 5
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 13,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 0,
+          "type": "reward",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "reward",
+              "weight": 0.5
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 14,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 15,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 2,
+          "type": "event",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 11,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 12,
+          "tags": []
+        }
+      ],
+      "cellRanges": {
+        "elite": {
+          "min": null,
+          "max": 1
+        },
+        "event": {
+          "min": null,
+          "max": 3
+        }
+      },
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 3,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "dir": "E"
+        }
+      ]
+    },
+    {
+      "id": "tpl_207",
+      "folderId": "template_group_11",
+      "name": "C形拐角2-3",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "suburb_2"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 11,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 12,
+          "tags": []
+        }
+      ],
+      "cellRanges": {
+        "combat": {
+          "min": 1,
+          "max": null
+        },
+        "battle": {
+          "min": 1,
+          "max": null
+        }
+      },
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "dir": "E"
+        }
+      ]
+    },
+    {
+      "id": "tpl_206",
+      "folderId": "template_group_11",
+      "name": "螺旋山4-4缺2",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "suburb_2"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "reward",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 3
+            },
+            {
+              "type": "combat",
+              "weight": 6
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 2
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 2
+            }
+          ],
+          "placedOrder": 0,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 0,
+          "type": "rest",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "rest",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 1,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 6
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 3
+            }
+          ],
+          "placedOrder": 2,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 2
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 2
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 7,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 1,
+          "type": "reward",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "typePool": [
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 2
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 3,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 11,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 2
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 6,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 2,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 5,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 4,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 3,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 12,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 3,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 13,
+          "tags": []
+        }
+      ],
+      "cellRanges": {
+        "combat": {
+          "min": 3,
+          "max": 7
+        },
+        "battle": {
+          "min": 3,
+          "max": 7
+        },
+        "reward": {
+          "min": 1,
+          "max": 4
+        },
+        "event": {
+          "min": null,
+          "max": 5
+        }
+      },
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1.5,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 3,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 3,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 2,
+          "dir": "E"
+        },
+        {
+          "x": 2,
+          "y": 2,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 3,
+          "dir": "E"
+        }
+      ]
+    },
+    {
+      "id": "tpl_205",
+      "folderId": "template_group_11",
+      "name": "L形拐角2-2",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "suburb_2",
+        "suburb_1"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 10,
+          "tags": []
+        }
+      ],
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        }
+      ]
+    },
+    {
+      "id": "tpl_204",
+      "folderId": "template_group_11",
+      "name": "螺旋山2-2",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "suburb_2"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "rest",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "rest",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 11,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 1,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 12,
+          "tags": []
+        }
+      ],
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "E"
+        }
+      ]
+    },
+    {
+      "id": "tpl_203",
+      "folderId": "template_group_11",
+      "name": "螺旋山2-3",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "suburb_2"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 13,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 1,
+          "type": "reward",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 11,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 12,
+          "tags": []
+        }
+      ],
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "E"
+        }
+      ]
+    },
+    {
+      "id": "tpl_202",
+      "folderId": "template_group_11",
+      "name": "螺旋山4-4",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "suburb_2"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 9,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 0,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 1,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 3
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 2,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 10,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 1,
+          "type": "reward",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 7,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 1,
+          "type": "shop",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "typePool": [
+            {
+              "type": "shop",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 3,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 11,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 6,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 5,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 2,
+          "type": "reward",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 4,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 3,
+          "type": "reward",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 12,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 3,
+          "type": "event",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "event",
+              "weight": 2
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 13,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 3,
+          "type": "event",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 14,
+          "tags": []
+        },
+        {
+          "rx": 3,
+          "ry": 3,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 15,
+          "tags": []
+        }
+      ],
+      "cellRanges": {
+        "combat": {
+          "min": null,
+          "max": 8
+        },
+        "reward": {
+          "min": null,
+          "max": 5
+        },
+        "event": {
+          "min": null,
+          "max": 8
+        },
+        "rest": {
+          "min": null,
+          "max": 2
+        }
+      },
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 2,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 3,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 3,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "dir": "S"
+        },
+        {
+          "x": 1,
+          "y": 2,
+          "dir": "E"
+        },
+        {
+          "x": 2,
+          "y": 2,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 3,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 3,
+          "dir": "E"
+        },
+        {
+          "x": 2,
+          "y": 3,
+          "dir": "E"
+        }
+      ]
+    },
+    {
+      "id": "tpl_201",
+      "folderId": "template_group_11",
+      "name": "螺旋山3-3",
+      "description": "",
+      "role": "normal",
+      "noLoop": false,
+      "spawnEligible": false,
+      "regionIds": [
+        "suburb_2"
+      ],
+      "allowRotate": true,
+      "cells": [
+        {
+          "rx": 0,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "placedOrder": 0,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 0,
+          "type": "empty",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 1,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 0,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 2,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 7,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 1,
+          "type": "reward",
+          "difficultyOffset": 0,
+          "isPortal": true,
+          "typePool": [
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 2
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 8,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 1,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 3,
+          "tags": []
+        },
+        {
+          "rx": 0,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 6,
+          "tags": []
+        },
+        {
+          "rx": 1,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "rest",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 5,
+          "tags": []
+        },
+        {
+          "rx": 2,
+          "ry": 2,
+          "type": "combat",
+          "difficultyOffset": 0,
+          "isPortal": false,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
+          "placedOrder": 4,
+          "tags": []
+        }
+      ],
+      "cellRanges": {
+        "combat": {
+          "min": null,
+          "max": 4
+        },
+        "event": {
+          "min": null,
+          "max": 4
+        },
+        "rest": {
+          "min": null,
+          "max": 1
+        }
+      },
+      "metrics": {
+        "resourceOverride": null,
+        "difficultyOverride": null
+      },
+      "generation": {
+        "weight": 1,
+        "max": 6,
+        "unique": false
+      },
+      "tags": [],
+      "openEdges": [
+        {
+          "x": 0,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "dir": "E"
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "E"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 2,
+          "y": 1,
+          "dir": "S"
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "dir": "E"
+        },
+        {
+          "x": 1,
+          "y": 2,
+          "dir": "E"
+        }
+      ]
+    },
     {
       "id": "tpl_200",
       "folderId": "template_group_10",
@@ -494,6 +4851,24 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": 5,
+          "max": 9
+        },
+        "event": {
+          "min": 3,
+          "max": 5
+        },
+        "shop": {
+          "min": 0,
+          "max": 2
+        },
+        "rest": {
+          "min": 0,
+          "max": 2
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -864,6 +5239,20 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "battle": {
+          "min": 3,
+          "max": 6
+        },
+        "event": {
+          "min": 2,
+          "max": 4
+        },
+        "rest": {
+          "min": 0,
+          "max": 2
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -1272,6 +5661,24 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": null,
+          "max": 6
+        },
+        "battle": {
+          "min": null,
+          "max": 6
+        },
+        "elite": {
+          "min": null,
+          "max": 1
+        },
+        "event": {
+          "min": 1,
+          "max": 6
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -1760,6 +6167,24 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "battle": {
+          "min": null,
+          "max": 8
+        },
+        "combat": {
+          "min": null,
+          "max": 8
+        },
+        "elite": {
+          "min": null,
+          "max": 2
+        },
+        "event": {
+          "min": null,
+          "max": 8
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -2263,6 +6688,24 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": null,
+          "max": 8
+        },
+        "elite": {
+          "min": null,
+          "max": 2
+        },
+        "event": {
+          "min": null,
+          "max": 8
+        },
+        "battle": {
+          "min": null,
+          "max": 8
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -2681,6 +7124,20 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": null,
+          "max": 8
+        },
+        "elite": {
+          "min": null,
+          "max": 1
+        },
+        "event": {
+          "min": null,
+          "max": 5
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -3073,6 +7530,20 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": 1,
+          "max": null
+        },
+        "event": {
+          "min": 1,
+          "max": null
+        },
+        "empty": {
+          "min": null,
+          "max": 5
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -4279,18 +8750,42 @@
         {
           "rx": 1,
           "ry": 0,
-          "type": "empty",
+          "type": "combat",
           "difficultyOffset": 0,
           "isPortal": true,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
           "placedOrder": 1,
           "tags": []
         },
         {
           "rx": 2,
           "ry": 0,
-          "type": "empty",
+          "type": "combat",
           "difficultyOffset": 0,
           "isPortal": true,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 2,
           "tags": []
         },
@@ -4328,9 +8823,19 @@
         {
           "rx": 2,
           "ry": 1,
-          "type": "empty",
+          "type": "combat",
           "difficultyOffset": 0,
           "isPortal": true,
+          "typePool": [
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 1
+            }
+          ],
           "placedOrder": 3,
           "tags": []
         },
@@ -4415,6 +8920,24 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 2
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            }
+          ],
           "placedOrder": 1,
           "tags": []
         },
@@ -4466,6 +8989,20 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            }
+          ],
           "placedOrder": 3,
           "tags": []
         },
@@ -4479,6 +9016,16 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": 1,
+          "max": null
+        },
+        "event": {
+          "min": 1,
+          "max": null
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -4658,6 +9205,12 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "empty": {
+          "min": null,
+          "max": 4
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -5671,11 +10224,11 @@
           "typePool": [
             {
               "type": "reward",
-              "weight": 1
+              "weight": 2
             },
             {
               "type": "empty",
-              "weight": 9
+              "weight": 8
             }
           ],
           "placedOrder": 0,
@@ -5690,11 +10243,11 @@
           "typePool": [
             {
               "type": "reward",
-              "weight": 1
+              "weight": 2
             },
             {
               "type": "empty",
-              "weight": 9
+              "weight": 8
             }
           ],
           "placedOrder": 8,
@@ -5709,11 +10262,11 @@
           "typePool": [
             {
               "type": "reward",
-              "weight": 1
+              "weight": 2
             },
             {
               "type": "empty",
-              "weight": 9
+              "weight": 8
             }
           ],
           "placedOrder": 9,
@@ -5728,11 +10281,11 @@
           "typePool": [
             {
               "type": "reward",
-              "weight": 1
+              "weight": 2
             },
             {
               "type": "empty",
-              "weight": 9
+              "weight": 8
             }
           ],
           "placedOrder": 1,
@@ -5747,11 +10300,11 @@
           "typePool": [
             {
               "type": "reward",
-              "weight": 1
+              "weight": 2
             },
             {
               "type": "empty",
-              "weight": 9
+              "weight": 8
             }
           ],
           "placedOrder": 7,
@@ -5766,11 +10319,11 @@
           "typePool": [
             {
               "type": "reward",
-              "weight": 1
+              "weight": 2
             },
             {
               "type": "empty",
-              "weight": 9
+              "weight": 8
             }
           ],
           "placedOrder": 10,
@@ -6076,6 +10629,16 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "battle": {
+          "min": null,
+          "max": 5
+        },
+        "combat": {
+          "min": null,
+          "max": 5
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -6318,6 +10881,12 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "rest": {
+          "min": null,
+          "max": 2
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -7312,6 +11881,20 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "battle": {
+          "min": null,
+          "max": 7
+        },
+        "combat": {
+          "min": null,
+          "max": 7
+        },
+        "shop": {
+          "min": null,
+          "max": 2
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -8611,6 +13194,24 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            }
+          ],
           "placedOrder": 1,
           "tags": []
         },
@@ -8620,6 +13221,20 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 10,
           "tags": []
         },
@@ -9645,6 +14260,16 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": 2,
+          "max": null
+        },
+        "event": {
+          "min": 2,
+          "max": null
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -10280,6 +14905,20 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": null,
+          "max": 3
+        },
+        "reward": {
+          "min": null,
+          "max": 3
+        },
+        "event": {
+          "min": null,
+          "max": 3
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -10360,6 +14999,20 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 2,
           "tags": []
         },
@@ -10578,6 +15231,16 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 2,
           "tags": []
         },
@@ -11276,6 +15939,12 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": null,
+          "max": 3
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -16715,6 +21384,16 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": 1,
+          "max": null
+        },
+        "empty": {
+          "min": null,
+          "max": 6
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -16786,6 +21465,20 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": true,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 0,
           "tags": []
         },
@@ -16804,6 +21497,20 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": true,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 9,
           "tags": []
         },
@@ -16870,6 +21577,20 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": true,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 13,
           "tags": []
         },
@@ -16888,10 +21609,34 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": true,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 11,
           "tags": []
         }
       ],
+      "cellRanges": {
+        "empty": {
+          "min": null,
+          "max": 6
+        },
+        "event": {
+          "min": null,
+          "max": 3
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -17560,6 +22305,20 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": 1,
+          "max": 5
+        },
+        "battle": {
+          "min": null,
+          "max": 5
+        },
+        "reward": {
+          "min": 1,
+          "max": null
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -19137,6 +23896,12 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": null,
+          "max": 3
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -20564,6 +25329,20 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 1,
           "tags": []
         },
@@ -20601,6 +25380,16 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            }
+          ],
           "placedOrder": 12,
           "tags": []
         },
@@ -20610,10 +25399,34 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 11,
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": 1,
+          "max": null
+        },
+        "empty": {
+          "min": null,
+          "max": 7
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -21679,6 +26492,12 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "empty": {
+          "min": null,
+          "max": 7
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -22011,6 +26830,24 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 8,
           "tags": []
         },
@@ -22029,6 +26866,20 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 2
+            },
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "reward",
+              "weight": 1
+            }
+          ],
           "placedOrder": 1,
           "tags": []
         },
@@ -22246,6 +27097,24 @@
           "type": "empty",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "empty",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "elite",
+              "weight": 1
+            },
+            {
+              "type": "event",
+              "weight": 1
+            }
+          ],
           "placedOrder": 10,
           "tags": []
         },
@@ -22500,6 +27369,16 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": 2,
+          "max": null
+        },
+        "event": {
+          "min": 1,
+          "max": null
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -22936,6 +27815,12 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "empty": {
+          "min": null,
+          "max": 6
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
@@ -23772,9 +28657,23 @@
         {
           "rx": 1,
           "ry": 0,
-          "type": "empty",
+          "type": "event",
           "difficultyOffset": 0,
           "isPortal": false,
+          "typePool": [
+            {
+              "type": "event",
+              "weight": 1
+            },
+            {
+              "type": "combat",
+              "weight": 1
+            },
+            {
+              "type": "empty",
+              "weight": 2
+            }
+          ],
           "placedOrder": 5,
           "tags": []
         },
@@ -23820,6 +28719,12 @@
           "tags": []
         }
       ],
+      "cellRanges": {
+        "combat": {
+          "min": 1,
+          "max": null
+        }
+      },
       "metrics": {
         "resourceOverride": null,
         "difficultyOverride": null
