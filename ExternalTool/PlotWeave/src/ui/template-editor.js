@@ -645,7 +645,7 @@ export class TemplateEditorView {
           onclick: () => void this.saveTemplatesToDirectory(),
         },
         icon('export', 14),
-        h('span', null, this.dirSaving ? '保存中…' : this.dirAvailable ? '保存模板库' : '导出 JSON'),
+        h('span', null, this.dirSaving ? '保存中…' : this.dirAvailable ? '保存模板库' : '导出备份 JSON'),
       ),
       h(
         'button',
@@ -1630,7 +1630,12 @@ export class TemplateEditorView {
     if (saved) {
       this.loadTemplate(saved, { isNew: false, dirty: false });
       this.renderAll();
-      toast(`已保存条带模板「${saved.name}」`, { type: 'success' });
+      toast(
+        this.dirAvailable
+          ? `已更新条带「${saved.name}」（点「保存模板库」或 Ctrl+S 写入 ${this.activeLibraryId}.patterns.json）`
+          : `已保存条带模板「${saved.name}」到浏览器草稿`,
+        { type: 'success' },
+      );
     } else {
       toast('保存失败：父模板可能已被删除，或家族锁定结构已改变。草稿仍保留。', { type: 'error' });
     }

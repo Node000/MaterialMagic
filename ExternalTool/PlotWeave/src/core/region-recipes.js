@@ -43,6 +43,76 @@ export function normalizeRegionRecipe(raw) {
     }, budget, guarantees: {shopMin: number(g.shopMin, 0, 0, 20, '区域商店保底'), restMin: number(g.restMin, 0, 0, 20, '区域休息点保底')},
   };
 }
+export const REGION_RECIPE_LIBRARY_KIND = 'plotweave-region-recipes';
+export const REGION_RECIPE_LIBRARY_VERSION = 1;
+
+export function normalizeRegionRecipeLibrary(rawRecipes) {
+  if (!Array.isArray(rawRecipes)) throw new Error('区域配方列表格式无效。');
+  const seen = new Set();
+  return rawRecipes.map((item) => {
+    const recipe = normalizeRegionRecipe(item);
+    if (seen.has(recipe.id)) throw new Error(`区域配方 ID 重复：${recipe.id}`);
+    seen.add(recipe.id);
+    return recipe;
+  });
+}
+
+export function serializeRegionRecipeLibrary(recipes) {
+  return JSON.stringify({
+    kind: REGION_RECIPE_LIBRARY_KIND,
+    schemaVersion: REGION_RECIPE_LIBRARY_VERSION,
+    recipes: normalizeRegionRecipeLibrary(recipes),
+  }, null, 2);
+}
+
+export function parseRegionRecipeLibrary(input) {
+  try {
+    const data = typeof input === 'string'
+      ? JSON.parse(input.replace(/^\uFEFF/, ''))
+      : input;
+    if (data?.kind !== REGION_RECIPE_LIBRARY_KIND || data?.schemaVersion !== REGION_RECIPE_LIBRARY_VERSION || !Array.isArray(data?.recipes)) {
+      return { ok: false, errors: ['请选择区域配方库文件（plotweave-region-recipes v1）。'], recipes: [] };
+    }
+    return { ok: true, recipes: normalizeRegionRecipeLibrary(data.recipes) };
+  } catch (error) {
+    return { ok: false, errors: [error?.message || '区域配方库 JSON 解析失败。'], recipes: [] };
+  }
+}
+
+export function mergeRegionRecipeLists(diskRecipes, localRecipes) {
+  const disk = normalizeRegionRecipeLibrary(diskRecipes);
+  const local = normalizeRegionRecipeLibrary(localRecipes);
+  const merged = [...disk];
+  const diskById = new Map(disk.map((r) => [r.id, r]));
+  const usedIds = new Set(diskById.keys());
+  let addedCount = 0;
+  let conflictCount = 0;
+
+  for (const item of local) {
+    const existing = diskById.get(item.id);
+    if (!existing) {
+      merged.push(item);
+      usedIds.add(item.id);
+      addedCount += 1;
+      continue;
+    }
+    if (JSON.stringify(existing) === JSON.stringify(item)) continue;
+    let index = 1;
+    let nextId;
+    do {
+      const suffix = index === 1 ? '_local' : `_local_${index}`;
+      const base = item.id.slice(0, Math.max(1, 64 - suffix.length));
+      nextId = `${base}${suffix}`;
+      index += 1;
+    } while (usedIds.has(nextId));
+    usedIds.add(nextId);
+    merged.push({ ...item, id: nextId, name: `${item.name} (本地副本)` });
+    conflictCount += 1;
+  }
+
+  return { recipes: merged, addedCount, conflictCount };
+}
+
 export function serializeRegionRecipe(recipe) {
   return {format:'plotweave-region-recipe', version:1, recipe: normalizeRegionRecipe(recipe)};
 }

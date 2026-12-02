@@ -4,13 +4,15 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { POOL_ID, regionTemplateFields, validateMapPools } from '../src/core/map-pools.js';
 
-import { normalizeRegionRecipe } from '../src/core/region-recipes.js';
+import { normalizeRegionRecipe, parseRegionRecipeLibrary, serializeRegionRecipeLibrary } from '../src/core/region-recipes.js';
 import { parseTemplateLibrary, serializeTemplateLibrary } from '../src/core/strip-templates.js';
 
 const PREFIX = '/api/map-pools/';
 const FILE_NAME = 'SecondFloor.map-pools.json';
+const REGION_RECIPES_FILE = 'SecondFloor.region-recipes.json';
 const PATTERN_SUFFIX = '.patterns.json';
 const MAX_BODY = 512 * 1024;
+const MAX_RECIPES_BODY = 2 * 1024 * 1024;
 const MAX_PATTERN_BODY = 8 * 1024 * 1024;
 const MAX_APPROVALS = 4096;
 const REQUEST_TIMEOUT = 12000;
@@ -88,10 +90,12 @@ export function createMapPoolApi({ projectRoot, host, port }) {
   const maps = join(projectRoot, 'Assets', 'Resources', 'Data', 'Maps');
   const patterns = join(maps, 'Patterns');
   const published = join(maps, FILE_NAME);
+  const regionRecipesPath = join(maps, REGION_RECIPES_FILE);
   const spool = join(projectRoot, 'Library', 'Locus', 'tmp', 'plotweave-map-pools');
   const approvals = new Set();
   let publishing = false;
   let savingPattern = false;
+  let savingRecipes = false;
   let previewActive = false;
   const patternInfo = async id => {
     if (typeof id !== 'string' || !POOL_ID.test(id)) throw new ApiError(422, '无效 Pattern 库 ID。');
@@ -220,6 +224,68 @@ export function createMapPoolApi({ projectRoot, host, port }) {
       } else if (request.method === 'GET' && path === `${PREFIX}published`) {
         const bytes = await ignoreMissing(published);
         reply(response, 200, { config: bytes === null ? null : JSON.parse(bytes.toString('utf8')), revision: bytes === null ? null : sha(bytes) });
+      } else if (request.method === 'GET' && path === `${PREFIX}region-recipes`) {
+        const bytes = await ignoreMissing(regionRecipesPath);
+        if (bytes === null) {
+          reply(response, 200, {
+            exists: false,
+            path: `Assets/Resources/Data/Maps/${REGION_RECIPES_FILE}`,
+            sha256: null,
+            mtimeMs: null,
+            recipes: [],
+          });
+        } else {
+          const parsed = parseRegionRecipeLibrary(bytes.toString('utf8'));
+          if (!parsed.ok) throw new ApiError(422, `${REGION_RECIPES_FILE}: ${parsed.errors[0]}`);
+          const info = await stat(regionRecipesPath);
+          reply(response, 200, {
+            exists: true,
+            path: `Assets/Resources/Data/Maps/${REGION_RECIPES_FILE}`,
+            sha256: sha(bytes),
+            mtimeMs: Math.round(info.mtimeMs),
+            recipes: parsed.recipes,
+          });
+        }
+      } else if (request.method === 'POST' && path === `${PREFIX}region-recipes/save`) {
+        const client = request.headers['x-plotweave-session'];
+        if (typeof client !== 'string' || !/^[0-9a-f-]{36}$/.test(client)) throw new ApiError(400, '缺少本页校验会话，请刷新 PlotWeave。');
+        const body = await readBody(request, MAX_RECIPES_BODY);
+        if (!Array.isArray(body?.recipes)) throw new ApiError(422, '缺少区域配方列表。');
+        let text;
+        try {
+          text = serializeRegionRecipeLibrary(body.recipes) + '\n';
+        } catch (error) {
+          throw new ApiError(422, error.message);
+        }
+        const bytes = Buffer.from(text, 'utf8');
+        if (savingRecipes) throw new ApiError(409, '已有区域配方保存请求运行。');
+        savingRecipes = true;
+        try {
+          await mkdir(maps, { recursive: true });
+          const old = await ignoreMissing(regionRecipesPath);
+          const oldSha = old === null ? null : sha(old);
+          if (body.baseSha256 !== undefined && body.baseSha256 !== oldSha) {
+            throw new ApiError(409, '区域配方文件已在外部修改，请先同步或合并最新内容再保存。', { currentSha256: oldSha });
+          }
+          const temp = join(maps, `.${REGION_RECIPES_FILE}.${requestId()}.tmp`);
+          try {
+            await writeFile(temp, bytes, { flag: 'wx' });
+            const current = await ignoreMissing(regionRecipesPath);
+            const currentSha = current === null ? null : sha(current);
+            if (body.baseSha256 !== undefined && body.baseSha256 !== currentSha) {
+              throw new ApiError(409, '区域配方文件已在外部修改，未写入。', { currentSha256: currentSha });
+            }
+            await rename(temp, regionRecipesPath);
+          } finally { await rm(temp, { force: true }); }
+          const info = await stat(regionRecipesPath);
+          reply(response, 200, {
+            exists: true,
+            path: `Assets/Resources/Data/Maps/${REGION_RECIPES_FILE}`,
+            sha256: sha(bytes),
+            recipeCount: body.recipes.length,
+            mtimeMs: Math.round(info.mtimeMs),
+          });
+        } finally { savingRecipes = false; }
       } else if (request.method === 'POST' && path === `${PREFIX}pattern/save`) {
         const client = request.headers['x-plotweave-session'];
         if (typeof client !== 'string' || !/^[0-9a-f-]{36}$/.test(client)) throw new ApiError(400, '缺少本页校验会话，请刷新 PlotWeave。');

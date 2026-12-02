@@ -41,6 +41,8 @@ public sealed class SecondFloorMinimapGraphic : MaskableGraphic
     private Vector2 floorFacing = Vector2.up;
     private bool hasFloorPlayer;
     private bool showFloorAll;
+    private bool floorOverview;
+    private Vector2 overviewCenter, overviewSpan;
     private Vector2 min;
     private Vector2 max;
     private SecondFloorMinimapBoard drawnBoard;
@@ -70,6 +72,14 @@ public sealed class SecondFloorMinimapGraphic : MaskableGraphic
     internal void RebuildFloor(SecondFloorFloorMap map, bool showAll, Image playerMarker)
     {
         floor = map ?? throw new ArgumentNullException(nameof(map));
+        Vector2Int lower = map.Spawn, upper = map.Spawn;
+        foreach (var tile in map.Tiles)
+        {
+            lower = Vector2Int.Min(lower, tile.Position);
+            upper = Vector2Int.Max(upper, tile.Position);
+        }
+        overviewCenter = ((Vector2)lower + upper) * .5f;
+        overviewSpan = (Vector2)(upper - lower) + Vector2.one * 2f;
         floorPlayerMarker = playerMarker;
         if (session != null)
         {
@@ -114,6 +124,14 @@ public sealed class SecondFloorMinimapGraphic : MaskableGraphic
     {
         float radians = clockwiseDegrees * Mathf.Deg2Rad;
         floorFacing = new Vector2(Mathf.Sin(radians), Mathf.Cos(radians));
+        if (floorOverview) LayoutFloorPlayerMarker();
+        SetVerticesDirty();
+    }
+
+    internal void SetFloorOverview(bool value)
+    {
+        floorOverview = value;
+        LayoutFloorPlayerMarker();
         SetVerticesDirty();
     }
 
@@ -127,7 +145,7 @@ public sealed class SecondFloorMinimapGraphic : MaskableGraphic
         point.y * (session.Part == SecondFloorPart.Lower ? session.Map.LowerYScale : 1f));
 
     // Inverse world heading: the camera's forward vector maps to UI up.
-    private Vector2 RotateFloor(Vector2 point) => new Vector2(
+    private Vector2 RotateFloor(Vector2 point) => floorOverview ? point : new Vector2(
         point.x * floorFacing.y - point.y * floorFacing.x,
         point.x * floorFacing.x + point.y * floorFacing.y);
 
@@ -136,6 +154,7 @@ public sealed class SecondFloorMinimapGraphic : MaskableGraphic
         get
         {
             Rect rect = rectTransform.rect;
+            if (floorOverview) return Mathf.Max(0f, Mathf.Min(rect.width / overviewSpan.x, rect.height / overviewSpan.y));
             return Mathf.Max(0f, Mathf.Min(rect.width, rect.height) / (2 * FloorWindowRadius));
         }
     }
@@ -161,7 +180,8 @@ public sealed class SecondFloorMinimapGraphic : MaskableGraphic
         if (!floorPlayerMarker.enabled) return;
         RectTransform marker = floorPlayerMarker.rectTransform;
         // A centered child anchor shares the same origin as the grid's rect center.
-        marker.anchoredPosition = Vector2.zero;
+        marker.anchoredPosition = floorOverview ? ((Vector2)floorPlayer - overviewCenter) * scale : Vector2.zero;
+        marker.localRotation = floorOverview ? Quaternion.Euler(0, 0, -Mathf.Atan2(floorFacing.x, floorFacing.y) * Mathf.Rad2Deg) : Quaternion.identity;
         marker.sizeDelta = Vector2.one * (scale * FloorMarkerSize);
     }
 
@@ -226,6 +246,17 @@ public sealed class SecondFloorMinimapGraphic : MaskableGraphic
         Rect window = Rect.MinMaxRect(mapCenter.x - halfWindow.x, mapCenter.y - halfWindow.y,
             mapCenter.x + halfWindow.x, mapCenter.y + halfWindow.y);
         Vector2 tileHalf = Vector2.one * (scale * FloorTileSize * 0.5f);
+        if (floorOverview)
+        {
+            foreach (var tile in floor.Tiles)
+            {
+                float opacity = FloorOpacity(tile.Position);
+                if (opacity <= 0f) continue;
+                Vector2 center = mapCenter + ((Vector2)tile.Position - overviewCenter) * scale;
+                DrawFloorCell(mesh, rectTransform.rect, tile.Position, center, tileHalf, scale, opacity);
+            }
+            return;
+        }
         // Bound the inverse-rotated window in world cells, including tiles intersecting its edges.
         int radius = Mathf.FloorToInt(FloorWindowRadius * (Mathf.Abs(floorFacing.x) + Mathf.Abs(floorFacing.y)) + FloorTileSize * 0.5f);
         for (int y = -radius; y <= radius; y++)
@@ -236,10 +267,15 @@ public sealed class SecondFloorMinimapGraphic : MaskableGraphic
             float opacity = FloorOpacity(cell);
             if (opacity <= 0f || !floor.HasTile(cell)) continue;
             Vector2 center = mapCenter + RotateFloor(offset) * scale;
-            AddClippedFloorRect(mesh, window, center, tileHalf, WithOpacity(color, opacity));
-            foreach (var direction in FloorDirections)
-                DrawFloorEdge(mesh, window, cell, center, direction, scale, opacity);
+            DrawFloorCell(mesh, window, cell, center, tileHalf, scale, opacity);
         }
+    }
+
+    private void DrawFloorCell(VertexHelper mesh, Rect window, Vector2Int cell, Vector2 center, Vector2 tileHalf, float scale, float opacity)
+    {
+        AddClippedFloorRect(mesh, window, center, tileHalf, WithOpacity(color, opacity));
+        foreach (var direction in FloorDirections)
+            DrawFloorEdge(mesh, window, cell, center, direction, scale, opacity);
     }
 
     private float FloorOpacity(Vector2Int cell) => showFloorAll || visibleFloor.Contains(cell) ? 1f :

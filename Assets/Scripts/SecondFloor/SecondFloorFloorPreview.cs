@@ -38,6 +38,8 @@ public sealed class SecondFloorFloorPreview : MonoBehaviour
     [SerializeField] private SecondFloorFloorGeometry geometry;
     [SerializeField] private SecondFloorStripArtView stripArt;
     [SerializeField] private SecondFloorFloorMinimapView minimap;
+    [SerializeField, Tooltip("探索时按 M 在小地图与整层地图之间切换。")]
+    private bool enableMapOverviewShortcut;
     [SerializeField] private Transform playerRoot;
     [SerializeField] private EventSystem eventSystem;
     [SerializeField] private SecondFloorExplorationBattle encounterFlow;
@@ -126,6 +128,8 @@ public sealed class SecondFloorFloorPreview : MonoBehaviour
     private void Update()
     {
         if (encounterFlow != null && encounterFlow.IsExplorationBlocked) return;
+        if (enableMapOverviewShortcut && Input.GetKeyDown(KeyCode.M) && minimap.isActiveAndEnabled)
+            minimap.ToggleMapSize();
         if (pendingQuarterTurn != 0)
         {
             AdvanceTurn();

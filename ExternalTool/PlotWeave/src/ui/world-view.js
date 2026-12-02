@@ -52,6 +52,7 @@ export class WorldView {
     previewViaUnity = null,
     publishWorld = null,
     isUnityUnavailableError = null,
+    onRegionRecipesChanged = null,
   }) {
     this.root = root;
     this.store = store;
@@ -60,6 +61,7 @@ export class WorldView {
     this.previewViaUnity = previewViaUnity;
     this.publishWorld = publishWorld;
     this.isUnityUnavailableError = isUnityUnavailableError;
+    this.onRegionRecipesChanged = onRegionRecipesChanged;
 
     this.collapsedTiers = new Set();
     this.selectedTierIndex = 0;
@@ -442,7 +444,7 @@ export class WorldView {
       h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px' } },
         button('应用所选', () => apply(recipes.find(r => r.id === select.value)), !recipes.length),
         button('从库更新此槽', () => apply(source), !source || source.revision <= slot.recipeRevision),
-        button('导入到此槽', async () => {
+        button('导入单条到此槽', async () => {
           const file = await pickFile({ accept: '.json,application/json' });
           if (file) await apply(parseRegionRecipe((await readFileText(file)).replace(/^\uFEFF/, '')));
         }),
@@ -452,9 +454,10 @@ export class WorldView {
             if (project.regionRecipes?.some(r => r.id === recipe.id)) throw new Error('新配方 ID 冲突，请重试。');
             project.regionRecipes = [...(project.regionRecipes || []), recipe];
           }, { label: '从地图区域提取新配方' });
+          this.onRegionRecipesChanged?.();
           toast(`已加入区域配方库：${recipe.name}`, { type: 'success' });
         }),
-        button('导出此槽 JSON', () => {
+        button('导出此槽副本', () => {
           const recipe = extract();
           downloadText(`${recipe.id}.region-recipe.json`, JSON.stringify(serializeRegionRecipe(recipe), null, 2));
         })),
@@ -1840,7 +1843,7 @@ export class WorldView {
             onclick: () => void this.importJson(),
           },
           icon('import', 13),
-          h('span', null, '导入 JSON'),
+          h('span', null, '导入整图 JSON'),
         ),
         h(
           'button',
@@ -1848,11 +1851,11 @@ export class WorldView {
             class: 'tool-btn',
             type: 'button',
             id: 'btn-world-export-json',
-            title: '导出包含全部三级地图配置的单份 JSON 文件',
+            title: '下载包含全部三级地图配置的 JSON 副本（不改项目文件；写入请用「发布到游戏」）',
             onclick: () => this.exportJson(),
           },
           icon('export', 13),
-          h('span', null, '保存 JSON'),
+          h('span', null, '导出整图 JSON'),
         ),
       ),
     );

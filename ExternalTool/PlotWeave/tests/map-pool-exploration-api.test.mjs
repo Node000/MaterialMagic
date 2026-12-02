@@ -206,3 +206,83 @@ test('POST /api/map-pools/pattern/save 支持原地保存、乐观锁防覆盖�
     await rm(projectRoot, { recursive: true, force: true });
   }
 });
+
+test('GET/POST /api/map-pools/region-recipes 支持单文件自动读取、首次创建、乐观锁防覆盖与校验拦截', async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'plotweave-region-recipes-test-'));
+  try {
+    const maps = join(projectRoot, 'Assets', 'Resources', 'Data', 'Maps');
+    await mkdir(maps, { recursive: true });
+    const host = '127.0.0.1', port = 4173;
+    const api = createMapPoolApi({ projectRoot, host, port });
+    const session = '55555555-5555-4555-8555-555555555555';
+    async function call(method, route, body = null) {
+      const request = {
+        url: `/api/map-pools/${route}`,
+        method,
+        socket: { remoteAddress: host },
+        headers: method === 'POST'
+          ? { host: `${host}:${port}`, origin: `http://${host}:${port}`, 'content-type': 'application/json', 'x-plotweave-session': session }
+          : { host: `${host}:${port}` },
+        async *[Symbol.asyncIterator]() {
+          if (body !== null) yield Buffer.from(JSON.stringify(body));
+        },
+      };
+      const response = { destroyed: false, writeHead(status) { this.status = status; }, end(text) { this.body = JSON.parse(text); } };
+      await api(request, response);
+      return response;
+    }
+
+    // 1. 文件不存在时返回 exists:false，不自动建空文件
+    const init = await call('GET', 'region-recipes');
+    assert.equal(init.status, 200);
+    assert.equal(init.body.exists, false);
+    assert.equal(init.body.sha256, null);
+    assert.deepEqual(init.body.recipes, []);
+    assert.deepEqual(await readdir(maps), []);
+
+    // 2. 首次保存创建 SecondFloor.region-recipes.json
+    const recipeA = { id: 'suburb_1', name: '郊区默认', patternLibraryId: 'Main', regionTypeId: 'suburb_1', stripMin: 5, stripMax: 7 };
+    const save1 = await call('POST', 'region-recipes/save', { recipes: [recipeA], baseSha256: null });
+    assert.equal(save1.status, 200, JSON.stringify(save1.body));
+    assert.equal(save1.body.exists, true);
+    assert.equal(save1.body.recipeCount, 1);
+    assert.equal(save1.body.sha256.length, 64);
+
+    // 3. 再次读取可拿回已落盘配方与 sha256
+    const afterSave1 = await call('GET', 'region-recipes');
+    assert.equal(afterSave1.status, 200);
+    assert.equal(afterSave1.body.exists, true);
+    assert.equal(afterSave1.body.sha256, save1.body.sha256);
+    assert.equal(afterSave1.body.recipes.length, 1);
+    assert.equal(afterSave1.body.recipes[0].id, 'suburb_1');
+
+    // 4. 过期 baseSha256 必须返回 409 阻止静默覆盖
+    const conflict = await call('POST', 'region-recipes/save', { recipes: [recipeA], baseSha256: '0'.repeat(64) });
+    assert.equal(conflict.status, 409);
+
+    // 5. 重复 ID / 非法数据返回 422 且不覆写磁盘
+    const invalid = await call('POST', 'region-recipes/save', {
+      recipes: [recipeA, { ...recipeA, name: '重复ID' }],
+      baseSha256: save1.body.sha256,
+    });
+    assert.equal(invalid.status, 422);
+
+    // 6. 携带正确 baseSha256 保存成功
+    const recipeB = { id: 'city_1', name: '城市默认', patternLibraryId: 'Main', regionTypeId: 'city_1', stripMin: 6, stripMax: 8 };
+    const save2 = await call('POST', 'region-recipes/save', { recipes: [recipeA, recipeB], baseSha256: save1.body.sha256 });
+    assert.equal(save2.status, 200);
+    assert.equal(save2.body.recipeCount, 2);
+    assert.notEqual(save2.body.sha256, save1.body.sha256);
+
+    // 7. 强制覆写（不传 baseSha256）成功
+    const forceSave = await call('POST', 'region-recipes/save', { recipes: [recipeB] });
+    assert.equal(forceSave.status, 200);
+    assert.equal(forceSave.body.recipeCount, 1);
+    const disk = JSON.parse(await readFile(join(maps, 'SecondFloor.region-recipes.json'), 'utf8'));
+    assert.equal(disk.kind, 'plotweave-region-recipes');
+    assert.equal(disk.recipes.length, 1);
+    assert.equal(disk.recipes[0].id, 'city_1');
+  } finally {
+    await rm(projectRoot, { recursive: true, force: true });
+  }
+});

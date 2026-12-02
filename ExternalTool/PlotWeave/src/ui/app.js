@@ -24,6 +24,11 @@ import { MapPoolsEditor } from './map-pools-editor.js';
 import { RegionRecipeEditor } from './region-recipe-editor.js';
 import { WorldView } from './world-view.js';
 import { parseWorldPools, serializeWorldPools, worldEntryToFloorProfile } from '../core/world-pools.js';
+import {
+  parseRegionRecipe,
+  parseRegionRecipeLibrary,
+  serializeRegionRecipeLibrary,
+} from '../core/region-recipes.js';
 import { parseTemplateLibrary, serializeTemplateLibrary, validateStripTemplate } from '../core/strip-templates.js';
 import { generateFloorMap, recomputeFloorMetrics, recomputeFloorProgression } from '../core/floor-generator.js';
 import { floorSharedWalls } from '../core/floor-contacts.js';
@@ -73,8 +78,23 @@ function brandNode() {
   );
 }
 
-function projectMenu(store) {
+function projectMenu(store, { importWorkspace = null, exportWorkspace = null, directoryMenu = null } = {}) {
   const rows = [
+    ...(importWorkspace ? [{
+      title: '导入文件 / 备份 JSON',
+      hint: '支持条带模板库、区域配方、完整地图配置或完整工程 JSON。',
+      action: () => void importWorkspace(),
+    }] : []),
+    ...(exportWorkspace ? [{
+      title: '导出备份 / PNG',
+      hint: '下载条带模板库、区域配方库、完整地图、完整工程或单层 PNG 副本。',
+      action: () => void exportWorkspace(),
+    }] : []),
+    ...(directoryMenu ? [{
+      title: '本地工作目录（旧快照）',
+      hint: '授权本地文件夹以读写旧版 project.json 与 Preview.floor.json。',
+      action: () => directoryMenu(),
+    }] : []),
     {
       title: '旧单层地图工具',
       hint: '查看与编辑旧地图快照；不能用于验证游戏地图池。',
@@ -327,9 +347,9 @@ function boot() {
   const projectChip = h('button', {
     class: 'project-chip',
     type: 'button',
-    title: '工程菜单',
+    title: '工程菜单（导入 / 导出备份 / 本地工作目录 / 工程设置）',
     style: { cursor: 'pointer', textAlign: 'left' },
-    onclick: () => projectMenu(store),
+    onclick: () => projectMenu(store, { importWorkspace, exportWorkspace, directoryMenu }),
   });
   const projectName = h('span', { class: 'project-chip-name' });
   const projectMeta = h('span', { class: 'project-chip-meta' });
@@ -337,6 +357,7 @@ function boot() {
     projectChip,
     h('span', { class: 'dot', 'aria-hidden': 'true' }),
     h('span', { style: { display: 'flex', flexDirection: 'column', minWidth: 0 } }, projectName, projectMeta),
+    icon('chevron', 12),
   );
 
   const undoBtn = iconButton('undo', '撤销 (Ctrl+Z)', () => {
@@ -489,8 +510,14 @@ function boot() {
     previewViaUnity: previewWorldViaUnity,
     publishWorld: (config, revision) => poolApi('publish', {config, revision}),
     isUnityUnavailableError,
+    onRegionRecipesChanged: () => void poolsEditor?.saveLibraryToDirectory?.({ silentIfOffline: true }),
   });
-  const poolsEditor = !legacyPools ? new RegionRecipeEditor(wsPools, { store, listPatterns: () => poolApi('patterns') }) : new MapPoolsEditor(wsPools, {
+  const poolsEditor = !legacyPools ? new RegionRecipeEditor(wsPools, {
+    store,
+    listPatterns: () => poolApi('patterns'),
+    loadRecipeLibrary: () => poolApi('region-recipes'),
+    saveRecipeLibrary: (payload) => poolApi('region-recipes/save', payload),
+  }) : new MapPoolsEditor(wsPools, {
     store,
     getPools: () => store.dungeon.mapPools,
     updatePools: config => store.commitProject(project => { project.dungeon.mapPools = config; }, { label: '编辑地图生成池' }),
@@ -601,31 +628,6 @@ function boot() {
     toast(`已保存到 ${directory.handle.name}`, { type: 'success' });
   }
 
-  const importBtn = h(
-    'button',
-    { class: 'btn', type: 'button', id: 'btn-import', title: '导入工程 / Bundle JSON', onclick: () => importWorkspace() },
-    icon('import'),
-    h('span', null, '导入'),
-  );
-  const exportBtn = h(
-    'button',
-    { class: 'btn', type: 'button', id: 'btn-export', title: '导出工程 / 地图 / PNG', onclick: () => exportWorkspace() },
-    icon('export'),
-    h('span', null, '导出'),
-  );
-  const generateBtn = h(
-    'button',
-    {
-      class: 'btn primary',
-      type: 'button',
-      id: 'btn-generate',
-      title: `打开${poolsLabel} (N)`,
-      onclick: () => store.setMode('pools'),
-    },
-    icon('generate'),
-    h('span', null, poolsLabel),
-  );
-
   const themeBtn = h('button', {
     class: 'btn icon ghost',
     type: 'button',
@@ -704,9 +706,9 @@ function boot() {
           },
           { disabled: !store.canRedo },
         ),
-        row('工作目录', '读取和保存 Patterns 中的 JSON', () => directoryMenu()),
-    row('导入 JSON', '读取工程或工程 + 地图 Bundle', () => importWorkspace()),
-        row('导出', '工程、地图、Bundle 或 PNG', () => exportWorkspace()),
+        row('工作目录', '读取和保存旧版 project.json / Preview.floor.json', () => directoryMenu()),
+        row('导入 JSON', '读取模板库、区域配方、完整地图或工程备份', () => importWorkspace()),
+        row('导出备份', '下载模板库、区域配方、完整地图、工程或 PNG 副本', () => exportWorkspace()),
         row('旧单层工具', '编辑旧地图快照，不用于验证游戏配置', () => store.setMode('floor')),
         row(
           getTheme() === 'light' ? '切换到暗色主题' : '切换到亮色主题',
@@ -721,7 +723,7 @@ function boot() {
           },
         ),
         row('使用说明', '快捷键、概念与操作提示', () => openHelp()),
-        row('工程菜单', '新建、载入示例、清空本地缓存', () => projectMenu(store)),
+        row('工程菜单', '新建、载入示例、清空本地缓存', () => projectMenu(store, { importWorkspace, exportWorkspace, directoryMenu })),
       ),
     });
   }
@@ -736,10 +738,6 @@ function boot() {
       { class: 'top-actions' },
       h('div', { class: 'tool-group' }, undoBtn, redoBtn),
       h('span', { class: 'top-divider' }),
-      directoryBtn,
-      importBtn,
-      exportBtn,
-      generateBtn,
       themeBtn,
       helpBtn,
       mobileMenuBtn,
@@ -1023,7 +1021,42 @@ function boot() {
         toast(`已导入 ${parsedTpl.stripTemplates.length} 个条带模板`, { type: 'success' });
         return;
       }
-      if (peek?.kind === 'plotweave-map-pools') {
+      if (peek?.kind === 'plotweave-region-recipes') {
+        const parsedRecipes = parseRegionRecipeLibrary(text);
+        if (!parsedRecipes.ok) {
+          toast(`导入区域配方库失败：${parsedRecipes.errors[0]}`, { type: 'error' });
+          return;
+        }
+        const ok = await confirmDialog({
+          title: '导入区域配方库',
+          message: `识别到包含 ${parsedRecipes.recipes.length} 条区域配方的库文件，是否替换当前工程中的区域配方列表？（可撤销）`,
+          confirmText: '导入替换',
+        });
+        if (!ok) return;
+        store.commitProject((project) => {
+          project.regionRecipes = parsedRecipes.recipes;
+        }, { label: '导入区域配方库' });
+        store.setMode('pools');
+        poolsEditor.open?.(parsedRecipes.recipes[0]);
+        if (poolsEditor.dirAvailable) {
+          await poolsEditor.saveLibraryToDirectory?.({ silentIfOffline: true });
+        } else {
+          toast(`已导入 ${parsedRecipes.recipes.length} 条区域配方`, { type: 'success' });
+        }
+        return;
+      }
+      if (peek?.format === 'plotweave-region-recipe') {
+        try {
+          const recipe = parseRegionRecipe(text);
+          store.setMode('pools');
+          poolsEditor.open?.(recipe, true);
+          toast(`已载入区域配方「${recipe.name}」草稿`, { type: 'success' });
+        } catch (error) {
+          toast(`导入区域配方失败：${error.message}`, { type: 'error' });
+        }
+        return;
+      }
+      if (peek?.kind === 'plotweave-map-pools' || peek?.kind === 'plotweave-world-assembly') {
         const parsedPools = parseWorldPools(text);
         if (!parsedPools.ok) {
           toast(`导入地图池失败：${parsedPools.errors[0]}`, { type: 'error' });
@@ -1031,8 +1064,8 @@ function boot() {
         }
         const total = parsedPools.worldPools.pools.reduce((sum, p) => sum + p.entries.length, 0);
         const ok = await confirmDialog({
-          title: '导入完整地图四等级配置',
-          message: `识别到包含 4 个等级共 ${total} 条配置的地图池 JSON，是否导入到「完整地图」？（可撤销）`,
+          title: '导入完整地图三级配置',
+          message: `识别到包含 3 个等级共 ${total} 条配置的地图池 JSON，是否导入到「完整地图」？（可撤销）`,
           confirmText: '导入替换',
         });
         if (!ok) return;
@@ -1119,18 +1152,26 @@ function boot() {
     const name = slugify(store.project.meta.name);
     const rows = [
       {
-        title: '条带模板库 JSON',
-        hint: `包含全局格子配置与全部 ${store.dungeon.stripTemplates.length} 个条带模板，可独立导入复用。`,
+        title: '条带模板库备份 JSON',
+        hint: `包含全局格子配置与全部 ${store.dungeon.stripTemplates.length} 个条带模板（.patterns.json 格式），可独立导入复用。`,
         run: () => {
           downloadText(
-            `${name}-strip-templates.json`,
+            `${name}.patterns.json`,
             serializeTemplateLibrary({
               cellTypes: store.dungeon.cellTypes,
               stripTemplates: store.dungeon.stripTemplates,
               templateGroups: store.dungeon.templateGroups,
             }),
           );
-          toast('条带模板库 JSON 已导出', { type: 'success' });
+          toast('条带模板库备份 JSON 已导出', { type: 'success' });
+        },
+      },
+      {
+        title: '区域配方库备份 JSON',
+        hint: `包含全部 ${(store.project.regionRecipes || []).length} 条区域配方（SecondFloor.region-recipes.json 格式），用于备份或离线迁移。`,
+        run: () => {
+          downloadText('SecondFloor.region-recipes.json', serializeRegionRecipeLibrary(store.project.regionRecipes || []));
+          toast('区域配方库备份 JSON 已导出', { type: 'success' });
         },
       },
       {
@@ -1159,16 +1200,16 @@ function boot() {
         },
       },
       {
-        title: '完整地图四等级配置 JSON',
-        hint: '包含等级 1 至 等级 4 全部地图池配置（含出生点区域、最小环长度等），单份文件可直接导入或供游戏读取。',
+        title: '完整地图三级配置备份 JSON',
+        hint: '包含 1 级至 3 级全部地图池配置（含出生点区域、最小环长度等）副本，不修改项目文件。',
         run: () => {
           downloadText(`${name}-world-map-pools.json`, serializeWorldPools(store.worldPools));
-          toast('完整地图配置 JSON 已导出', { type: 'success' });
+          toast('完整地图配置备份 JSON 已导出', { type: 'success' });
         },
       },
       {
         title: '完整工程 JSON',
-        hint: '包含全部条带模板、全局格子配置、单层方案与基础工程结构。',
+        hint: `包含全部条带模板、${(store.project.regionRecipes || []).length} 条区域配方、完整地图配置、全局格子配置与工程结构。`,
         run: () => {
           downloadText(`${name}-project.json`, serializeProject(store.project));
           toast('工程 JSON 已导出', { type: 'success' });
@@ -1285,13 +1326,18 @@ function boot() {
 
     if (mod && key === 's') {
       event.preventDefault();
-      if (store.mode === 'templates' && templateEditor.dirAvailable) {
-        void templateEditor.saveTemplatesToDirectory();
+      if (store.mode === 'templates') {
+        if (templateEditor.dirAvailable) void templateEditor.saveTemplatesToDirectory();
+        else toast('未连接本地服务，无法直接写入项目文件，请点「导出备份 JSON」。', { type: 'warning' });
         return;
       }
       if (store.mode === 'pools' && !legacyPools) {
-        try { poolsEditor.save(); } catch (error) { toast(error.message, { type: 'error' }); return; }
-        if (!directory.handle) return;
+        Promise.resolve(poolsEditor.save()).catch((error) => toast(error.message, { type: 'error' }));
+        return;
+      }
+      if (store.mode === 'world') {
+        toast('完整地图需先通过 Unity 实时预览，再点工具栏「发布到游戏」写入 SecondFloor.map-pools.json。', { type: 'info' });
+        return;
       }
       if (directory.handle) void directoryAction(() => saveDirectory({ project: store.mode !== 'floor', map: store.mode === 'floor' }));
       else directoryMenu();
@@ -1355,7 +1401,7 @@ function boot() {
 
   function updateTopbar() {
     projectName.textContent = store.project.meta.name || '未命名工程';
-    projectMeta.textContent = `${store.dungeon.stripTemplates.length} 个条带模板 · ${store.dungeon.cellTypes.length} 类格子 · ${store.floorMaps.length} 张单层`;
+    projectMeta.textContent = `${store.dungeon.stripTemplates.length} 条模板 · ${(store.project.regionRecipes || []).length} 条区域配方`;
     undoBtn.disabled = !store.canUndo;
     redoBtn.disabled = !store.canRedo;
     document.title = `${store.project.meta.name || 'PlotWeave'} · 类银河城地牢编辑器`;

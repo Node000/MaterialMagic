@@ -195,32 +195,32 @@ export function openHelp() {
     'div',
     { class: 'help-grid' },
     helpCard('模式一 · 条带模板', [
-      h('p', null, '条带支持任意四连通多格形状（直线、L/Z/T/U 折线、矩形等），任意格皆可作为门或单格交叉点。'),
-      h('p', { style: { marginTop: '6px' } }, '可在「全局格子配置」统一设定各类格子的资源值与难度值，条带自动求和并支持手动覆写；使用右侧「随机生成条带草稿」后可在画布手工精修并保存、导出 JSON。'),
+      h('p', null, '条带支持任意四连通多格形状与父子变体，任意格皆可作为门或单格交叉点，也支持单模板格数上下限与模糊格类型池。'),
+      h('p', { style: { marginTop: '6px' } }, '「保存模板库」或 Ctrl+S 直接覆写项目 Assets/Resources/Data/Maps/Patterns/Main.patterns.json；开启「自动更新」可监听项目文件变更。'),
     ]),
-    helpCard('模式二 · 单层三角地图', [
-      h('p', null, '每层由 3 个区域呈三角形排布：每区内部至少形成 1 个真实环路（≥3 节点），区域间有且仅有 1 条独立跨区桥接条带且仅用门相连。'),
-      h('p', { style: { marginTop: '6px' } }, '资源/难度总区间留空则自动计算，也可手动指定。以出生点为原点计算节点图 BFS 距离，生成条带等级与战斗格敌人等级（叠加难度偏移，不改条带总难度）。'),
+    helpCard('模式二 · 区域配方', [
+      h('p', null, '配置单个区域的条带数、环路、保底、格数范围与可用条带，支持浏览器预览普通区/出生区与外部桥接接口。'),
+      h('p', { style: { marginTop: '6px' } }, '「保存配方」或 Ctrl+S 统一覆写项目 Assets/Resources/Data/Maps/SecondFloor.region-recipes.json；检测到未同步本地配方时会自动阻止覆盖并提示合并。'),
     ]),
-    helpCard('快捷键与交互', [
+    helpCard('模式三 · 完整地图与快捷键', [
+      h('p', null, '把区域配方应用到 1/2/3 级区域槽并配置跨区桥与传送。必须先通过「Unity 实时」预览全部待发布候选，再点「发布到游戏」写入 SecondFloor.map-pools.json。'),
       h(
         'ul',
-        null,
-        h('li', null, '1 / 2 / 3：切换「条带模板 / 单层地图 / 完整地图」。'),
-        h('li', null, 'N：立即生成新的单层三角地图；F：自适应画布；G：开关网格。'),
-        h('li', null, '单层画布支持滚轮缩放、拖拽平移、点击条带查看或原地替换同形模板与微调偏移。'),
-        h('li', null, '工具栏可一键开启「节点图」叠层（查看 BFS 跳数）与「距离热力」。'),
-        h('li', null, 'Ctrl+Z / Ctrl+Shift+Z 撤销重做；顶栏太阳/月亮切换亮暗主题。'),
+        { style: { marginTop: '6px' } },
+        h('li', null, '1 / 2 / 3：切换「条带模板 / 区域配方 / 完整地图」。'),
+        h('li', null, 'Ctrl+S：原地保存当前工作区到对应项目文件（完整地图需点「发布到游戏」）。'),
+        h('li', null, 'F：适应画布；G：开关网格；Ctrl+Z / Ctrl+Shift+Z：撤销 / 重做。'),
       ),
     ]),
-    helpCard('导入导出与架构', [
-      h('p', null, '支持独立导入导出「条带模板库 JSON」、导出「单层地图 JSON / 2x PNG」以及完整工程 JSON。'),
-      h('p', { style: { marginTop: '6px' } }, '核心算法（polyomino / strip-templates / floor-generator / floor-validator）位于 src/core，纯 ES Modules 无外部依赖，可直接接入游戏引擎或后端。'),
+    helpCard('保存 / 导出 / 发布语义', [
+      h('p', null, '• 保存：原地写入项目磁盘对应文件（Git 可直接跟踪）。'),
+      h('p', { style: { marginTop: '6px' } }, '• 导出副本：仅浏览器下载外部 JSON/PNG 备份，不改项目文件；低频导入/导出备份入口在顶栏工程菜单（▾）。'),
+      h('p', { style: { marginTop: '6px' } }, '• 发布到游戏：经 Unity 实时校验后覆写正式地图池 SecondFloor.map-pools.json。'),
     ]),
   );
   openModal({
     title: 'PlotWeave · 类银河城地牢编辑器说明',
-    subtitle: '条带模板制作 · 三区域三角单层生成 · 节点图等级可视化',
+    subtitle: '条带模板 · 区域配方 · 完整地图组装与发布',
     size: 'wide',
     body,
     footer: [

@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeRegionRecipe, parseRegionRecipe, recipeToSlot, serializeRegionRecipe } from '../src/core/region-recipes.js';
+import {
+  mergeRegionRecipeLists,
+  normalizeRegionRecipe,
+  parseRegionRecipe,
+  parseRegionRecipeLibrary,
+  recipeToSlot,
+  serializeRegionRecipe,
+  serializeRegionRecipeLibrary,
+} from '../src/core/region-recipes.js';
 import { serializeProject, parseProject } from '../src/core/serialization.js';
 import { createDefaultProject } from '../src/core/project.js';
 import { createDefaultWorldPools, parseWorldPools, serializeWorldPools } from '../src/core/world-pools.js';
@@ -60,4 +68,40 @@ test('独立库提供两端普通条带，组装库只需提供桥', () => {
   assert.equal(map.strips.filter(s => s.role === 'bridge').length, 1);
   regionLibraries.delete('Suburb');
   assert.throws(generate, /Suburb/);
+});
+
+test('区域配方库单文件往返、BOM 兼容、确定性序列化与重复 ID 校验', () => {
+  const city = normalizeRegionRecipe({ id: 'city_a', name: '城市 A', patternLibraryId: 'Main', regionTypeId: 'city_1' });
+  const text1 = serializeRegionRecipeLibrary([recipe, city]);
+  const text2 = serializeRegionRecipeLibrary([recipe, city]);
+  assert.equal(text1, text2, '不含时间戳，相同内容应产出稳定字节流');
+
+  const parsed = parseRegionRecipeLibrary('\uFEFF' + text1);
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.recipes, [recipe, city]);
+
+  assert.equal(parseRegionRecipeLibrary(JSON.stringify(serializeRegionRecipe(recipe))).ok, false);
+  assert.throws(() => serializeRegionRecipeLibrary([recipe, { ...recipe, name: '同 ID' }]), /ID 重复/);
+});
+
+test('区域配方库合并保留不冲突项、去重同内容并保护同名本地冲突副本', () => {
+  const diskA = normalizeRegionRecipe({ id: 'suburb_1', name: '郊区-项目版', patternLibraryId: 'Main', regionTypeId: 'suburb_1', stripMin: 5, stripMax: 6 });
+  const diskB = normalizeRegionRecipe({ id: 'city_1', name: '城市-共有', patternLibraryId: 'Main', regionTypeId: 'city_1' });
+  const localSame = structuredClone(diskB);
+  const localDiff = normalizeRegionRecipe({ id: 'suburb_1', name: '郊区-美术本地', patternLibraryId: 'Main', regionTypeId: 'suburb_1', stripMin: 7, stripMax: 8 });
+  const localNew = normalizeRegionRecipe({ id: 'factory_1', name: '工厂-本地新增', patternLibraryId: 'Main', regionTypeId: 'factory_1' });
+  const longId = 'a'.repeat(62) + '_1';
+  const diskLong = normalizeRegionRecipe({ id: longId, name: '长ID项目', patternLibraryId: 'Main', regionTypeId: 'city_2', stripMin: 4, stripMax: 4 });
+  const localLong = normalizeRegionRecipe({ id: longId, name: '长ID本地', patternLibraryId: 'Main', regionTypeId: 'city_2', stripMin: 6, stripMax: 6 });
+
+  const merged = mergeRegionRecipeLists([diskA, diskB, diskLong], [localSame, localDiff, localNew, localLong]);
+  assert.equal(merged.addedCount, 1);
+  assert.equal(merged.conflictCount, 2);
+  assert.equal(merged.recipes.length, 6);
+  assert.equal(merged.recipes.find((r) => r.id === 'suburb_1')?.name, '郊区-项目版');
+  const conflictCopy = merged.recipes.find((r) => r.id === 'suburb_1_local');
+  assert.equal(conflictCopy?.name, '郊区-美术本地 (本地副本)');
+  assert.equal(conflictCopy?.stripMin, 7);
+  const longCopy = merged.recipes.find((r) => r.id.endsWith('_local') && r.id !== 'suburb_1_local');
+  assert.ok(longCopy && longCopy.id.length <= 64 && /^[A-Za-z0-9_-]{1,64}$/.test(longCopy.id));
 });
