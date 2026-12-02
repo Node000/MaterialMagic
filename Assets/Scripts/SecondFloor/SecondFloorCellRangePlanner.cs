@@ -21,7 +21,8 @@ internal static class SecondFloorCellRangePlanner
         public Edge Reverse;
     }
 
-    internal static bool TryApply(IReadOnlyList<Cell> cells, int slot, SecondFloorCellRanges ranges, Result plan, out string violation)
+    internal static bool TryApply(IReadOnlyList<Cell> cells, int slot, SecondFloorCellRanges ranges, Result plan, out string violation,
+        bool commitBestEffort = false)
     {
         violation = null;
         if (slot < 0) return true;
@@ -30,16 +31,16 @@ internal static class SecondFloorCellRangePlanner
         if (!ranges.Active && !hasTemplateRanges) return true;
 
         if (!hasTemplateRanges)
-            return TryApplyLegacyRegion(cells, indices, ranges, plan, out violation);
+            return TryApplyLegacyRegion(cells, indices, ranges, plan, out violation, commitBestEffort);
 
         if (!ranges.Active)
-            return TryApplyTemplateOnly(cells, indices, plan, out violation);
+            return TryApplyTemplateOnly(cells, indices, plan, out violation, commitBestEffort);
 
-        return TryApplyJoint(cells, indices, ranges, plan, out violation);
+        return TryApplyJoint(cells, indices, ranges, plan, out violation, commitBestEffort);
     }
 
     private static bool TryApplyLegacyRegion(IReadOnlyList<Cell> cells, int[] indices, SecondFloorCellRanges ranges,
-        Result plan, out string violation)
+        Result plan, out string violation, bool commitBestEffort)
     {
         violation = null;
         var types = indices.Select(i => cells[i].Type).ToArray();
@@ -99,12 +100,16 @@ internal static class SecondFloorCellRangePlanner
         RunMaxFlow(graph, start, end);
         foreach (var option in choices) if (option.Flow.Capacity > 0) types[option.Local] = option.Type;
         violation = ranges.Violation(types);
-        if (!string.IsNullOrEmpty(violation)) return false;
+        if (!string.IsNullOrEmpty(violation))
+        {
+            if (commitBestEffort) CommitChanges(cells, indices, types, plan, "cell-range");
+            return false;
+        }
         CommitChanges(cells, indices, types, plan, "cell-range");
         return true;
     }
 
-    private static bool TryApplyTemplateOnly(IReadOnlyList<Cell> cells, int[] indices, Result plan, out string violation)
+    private static bool TryApplyTemplateOnly(IReadOnlyList<Cell> cells, int[] indices, Result plan, out string violation, bool commitBestEffort)
     {
         violation = null;
         var types = indices.Select(i => cells[i].Type).ToArray();
@@ -116,6 +121,7 @@ internal static class SecondFloorCellRangePlanner
             list.Add(local);
         }
 
+        string firstViolation = null;
         foreach (var pair in byStrip)
         {
             var stripLocals = pair.Value;
@@ -150,17 +156,26 @@ internal static class SecondFloorCellRangePlanner
             string stripViolation = sRanges.Violation(check, ignoreExempt: false);
             if (!string.IsNullOrEmpty(stripViolation))
             {
-                violation = $"条带 {pair.Key}：{stripViolation}";
-                return false;
+                firstViolation ??= $"条带 {pair.Key}：{stripViolation}";
+                if (!commitBestEffort)
+                {
+                    violation = firstViolation;
+                    return false;
+                }
             }
         }
 
         CommitChanges(cells, indices, types, plan, "template-cell-range");
+        if (!string.IsNullOrEmpty(firstViolation))
+        {
+            violation = firstViolation;
+            return false;
+        }
         return true;
     }
 
     private static bool TryApplyJoint(IReadOnlyList<Cell> cells, int[] indices, SecondFloorCellRanges ranges,
-        Result plan, out string violation)
+        Result plan, out string violation, bool commitBestEffort)
     {
         violation = null;
         bool hasAnyPostProcessed = indices.Any(i => cells[i].PostProcessed);
@@ -169,11 +184,17 @@ internal static class SecondFloorCellRangePlanner
             CommitChanges(cells, indices, types, plan, "cell-range");
             return true;
         }
-        if (hasAnyPostProcessed && TrySolveJoint(cells, indices, ranges, relaxByExempt: true, out types, out violation))
+        string[] bestTypes = types;
+        if (hasAnyPostProcessed)
         {
-            CommitChanges(cells, indices, types, plan, "cell-range");
-            return true;
+            if (TrySolveJoint(cells, indices, ranges, relaxByExempt: true, out var relaxedTypes, out violation))
+            {
+                CommitChanges(cells, indices, relaxedTypes, plan, "cell-range");
+                return true;
+            }
+            if (relaxedTypes != null) bestTypes = relaxedTypes;
         }
+        if (commitBestEffort && bestTypes != null) CommitChanges(cells, indices, bestTypes, plan, "cell-range");
         return false;
     }
 

@@ -3325,44 +3325,76 @@ function generateMap({
   let best = null;
   let bestRank = -Infinity;
 
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const attemptSeed = attempt === 0 ? seed : `${seed}#${attempt + 1}`;
-    const candidate = generateFloorOnce({
-      profile,
-      prepared,
-      cellTypes,
-      targetBudget,
-      previewStart,
-      seed: attemptSeed,
-      attempt,
-      createdAt,
-    });
-    if (!candidate) continue;
+  const evaluateAttempts = (activeProfile, count, seedPrefix) => {
+    for (let attempt = 0; attempt < count; attempt += 1) {
+      const attemptSeed = seedPrefix ? `${seed}#${seedPrefix}-${attempt + 1}` : (attempt === 0 ? seed : `${seed}#${attempt + 1}`);
+      const candidate = generateFloorOnce({
+        profile: activeProfile,
+        prepared,
+        cellTypes,
+        targetBudget,
+        previewStart,
+        seed: attemptSeed,
+        attempt,
+        createdAt,
+      });
+      if (!candidate) continue;
 
-    candidate.seed = seed;
-    candidate.id = `floor_${seed.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 48)}`;
+      candidate.seed = seed;
+      candidate.id = `floor_${seed.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 48)}`;
 
-    const errCount = candidate.errors.length;
-    const localDist = candidate.stats.regions.reduce((sum, stats, i) => sum + localBudgetDistance(stats, profile.regions[i].budget), 0);
-    const budgetDist = localDist + rangeDist(candidate.stats.totalResource, targetBudget.resourceMin, targetBudget.resourceMax) +
-      rangeDist(candidate.stats.totalDifficulty, targetBudget.difficultyMin, targetBudget.difficultyMax);
-    const inBudget = budgetDist === 0;
-    const rank =
-      (errCount === 0 ? 100000 : -errCount * 10000) +
-      (inBudget ? 10000 : -budgetDist * 20) +
-      candidate.stats.maxDistance * 2;
+      const errCount = candidate.errors.length;
+      const localDist = candidate.stats.regions.reduce((sum, stats, i) => sum + localBudgetDistance(stats, activeProfile.regions[i].budget), 0);
+      const budgetDist = localDist + rangeDist(candidate.stats.totalResource, targetBudget.resourceMin, targetBudget.resourceMax) +
+        rangeDist(candidate.stats.totalDifficulty, targetBudget.difficultyMin, targetBudget.difficultyMax);
+      const inBudget = budgetDist === 0;
+      const rank =
+        (errCount === 0 ? 100000 : -errCount * 10000) +
+        (inBudget ? 10000 : -budgetDist * 20) +
+        candidate.stats.maxDistance * 2;
 
-    // With per-slot or per-template hard bounds, a budget improvement cannot displace an
-    // otherwise valid candidate with an invalid one. Preserve legacy ranking.
-    const hasHardRanges = profile.regions.some(r => hasCellBounds(r.cellRanges))
-      || candidate.strips.some(s => hasTemplateCellRanges(s.cellRanges));
-    const hardErrorDiff = hasHardRanges && best
-      ? best.errors.length - errCount : 0;
-    if (hardErrorDiff > 0 || (hardErrorDiff === 0 && rank > bestRank)) {
-      bestRank = rank;
-      best = candidate;
+      // With per-slot or per-template hard bounds, a budget improvement cannot displace an
+      // otherwise valid candidate with an invalid one. Preserve legacy ranking.
+      const hasHardRanges = activeProfile.regions.some(r => hasCellBounds(r.cellRanges))
+        || candidate.strips.some(s => hasTemplateCellRanges(s.cellRanges));
+      const hardErrorDiff = hasHardRanges && best
+        ? best.errors.length - errCount : 0;
+      if (hardErrorDiff > 0 || (hardErrorDiff === 0 && rank > bestRank)) {
+        bestRank = rank;
+        best = candidate;
+      }
+      if (errCount === 0 && inBudget) break;
     }
-    if (errCount === 0 && inBudget) break;
+  };
+
+  evaluateAttempts(profile, attempts, '');
+
+  // Deterministic progressive fallback when the full topology fails to assemble:
+  // 1) Compact regions to stripMin + legacy spacing; 2) Spanning-tree bridges keeping all regions connected.
+  if (!best) {
+    const compactProfile = {
+      ...profile,
+      ringSpacing: 'legacy',
+      regions: profile.regions.map(r => ({
+        ...r,
+        stripMax: r.stripMin,
+        ...(r.ringSpacing ? { ringSpacing: 'legacy' } : {}),
+      })),
+    };
+    evaluateAttempts(compactProfile, Math.min(6, Math.max(3, attempts)), 'compact');
+    if (!best && (profile.regionLinks?.length || 0) > Math.max(0, profile.regions.length - 1)) {
+      const parent = Array.from({ length: profile.regions.length }, (_, i) => i);
+      const find = (x) => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+      const treeLinks = [];
+      for (const [u, v] of profile.regionLinks) {
+        const ru = find(u), rv = find(v);
+        if (ru !== rv) {
+          parent[ru] = rv;
+          treeLinks.push([u, v]);
+        }
+      }
+      evaluateAttempts({ ...compactProfile, regionLinks: treeLinks }, Math.min(6, Math.max(3, attempts)), 'tree');
+    }
   }
 
   if (!best) {

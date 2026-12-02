@@ -464,16 +464,13 @@ public sealed class SecondFloorMapPools
             return data.Library;
         }
         var library = Resolve(entry.PatternLibraryId, entry.PatternSha256, "main");
-        var random = new Random(seed ^ 0x534C4F54);
-        var slots = new SecondFloorPatternGenerator.SlotSettings[entry.Regions.Count];
-        var counts = new int[slots.Length];
-        for (int i = 0; i < slots.Length; i++)
+        var slotLibraries = new SecondFloorPatternLibrary[entry.Regions.Count];
+        for (int i = 0; i < entry.Regions.Count; i++)
         {
             var region = entry.Regions[i];
             var slotLibrary = region.PatternLibraryId == null ? library : Resolve(region.PatternLibraryId, region.PatternSha256, $"slot {(char)('A' + i)}");
             var knownIds = new HashSet<string>(slotLibrary.Templates.Select(t => t.Id), StringComparer.Ordinal);
             var knownFamilies = new HashSet<string>(slotLibrary.FamilyRoots.Select(t => t.FamilyId), StringComparer.Ordinal);
-            counts[i] = random.Next(region.StripMin, region.StripMax + 1);
             if (region.AllowedTemplateIds != null)
             {
                 foreach (var id in region.AllowedTemplateIds)
@@ -482,33 +479,85 @@ public sealed class SecondFloorMapPools
             else if (region.AllowedTemplateFamilyIds != null)
                 foreach (var family in region.AllowedTemplateFamilyIds)
                     if (!knownFamilies.Contains(family)) throw new InvalidOperationException($"区域 {(char)('A' + i)} ({region.RegionTypeId})：模板库 {region.PatternLibraryId ?? entry.PatternLibraryId} 中没有家族 {family}，请重新选择或恢复默认。");
-            slots[i] = new SecondFloorPatternGenerator.SlotSettings(region.RegionTypeId, counts[i], region.MaxNoLoop, region.AllowedTemplateFamilyIds, region.AllowedTemplateIds,
-                region.PatternLibraryId == null ? null : slotLibrary, region.LocalTopology, region.LocalSpacing, region.LocalBudget, region.LocalGuarantees, region.CellRanges);
+            slotLibraries[i] = region.PatternLibraryId == null ? null : slotLibrary;
         }
         var progression = entry.Progression;
         var budget = entry.Budget;
         Func<SecondFloorPatternGenerator.Layout, double> targetDistance = null;
         if (budget.HasBounds) targetDistance = layout => budget.GetDistance(layout.Resource, layout.Difficulty);
         string mapId = $"map-pool/{poolId}/{entry.Id}/{seed.ToString(CultureInfo.InvariantCulture)}";
-        var topology = new SecondFloorPatternGenerator.TopologyOptions(
-            entry.SpawnRegionSlot,
-            entry.MinCycleLength,
-            entry.ExtraLoopChance,
-            entry.LocalClustering,
-            entry.RegionLinks,
-            entry.Guarantees,
-            entry.TeleportsOut,
-            entry.EntryPoints,
-            entry.MinLoopsPerRegion,
-            entry.Looseness,
-            entry.AllowCrossing,
-            entry.CrossChance);
-        var result = SecondFloorPatternGenerator.Generate(library, slots, seed, progression.BaseLevel,
-            progression.LevelPerHop, progression.MaxLevel, targetDistance, mapId, entry.Spacing, topology);
-        if (double.IsInfinity(result.Resource) || double.IsNaN(result.Resource) ||
-            double.IsInfinity(result.Difficulty) || double.IsNaN(result.Difficulty))
-            throw new InvalidOperationException($"Map pool '{poolId}' entry '{entry.Id}' produced non-finite metrics. Check pattern weights and metrics.");
-        return new GeneratedMap(poolId, entry, seed, counts, result);
+
+        bool hasExtraBridges = entry.RegionLinks.Count > Math.Max(0, entry.Regions.Count - 1);
+        int maxFallbackStage = hasExtraBridges ? 6 : 5;
+        SecondFloorPatternGenerator.AssemblyFailedException lastFailure = null;
+
+        for (int stage = 0; stage <= maxFallbackStage; stage++)
+        {
+            int attemptSeed = stage == 0 ? seed : DeriveFallbackSeed(seed, stage);
+            bool compact = stage >= 4;
+            bool spanningTreeOnly = stage >= 6;
+            var random = new Random(attemptSeed ^ 0x534C4F54);
+            var slots = new SecondFloorPatternGenerator.SlotSettings[entry.Regions.Count];
+            var counts = new int[slots.Length];
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var region = entry.Regions[i];
+                counts[i] = compact ? region.StripMin : random.Next(region.StripMin, region.StripMax + 1);
+                var localSpacing = compact ? (RingSpacing?)RingSpacing.Legacy : region.LocalSpacing;
+                slots[i] = new SecondFloorPatternGenerator.SlotSettings(region.RegionTypeId, counts[i], region.MaxNoLoop,
+                    region.AllowedTemplateFamilyIds, region.AllowedTemplateIds, slotLibraries[i],
+                    region.LocalTopology, localSpacing, region.LocalBudget, region.LocalGuarantees, region.CellRanges);
+            }
+            var links = spanningTreeOnly ? BuildSpanningTreeLinks(entry.RegionLinks, entry.Regions.Count) : entry.RegionLinks;
+            var spacing = compact ? RingSpacing.Legacy : entry.Spacing;
+            var topology = new SecondFloorPatternGenerator.TopologyOptions(
+                entry.SpawnRegionSlot,
+                entry.MinCycleLength,
+                entry.ExtraLoopChance,
+                entry.LocalClustering,
+                links,
+                entry.Guarantees,
+                entry.TeleportsOut,
+                entry.EntryPoints,
+                entry.MinLoopsPerRegion,
+                entry.Looseness,
+                entry.AllowCrossing,
+                entry.CrossChance);
+            try
+            {
+                var result = SecondFloorPatternGenerator.Generate(library, slots, attemptSeed, progression.BaseLevel,
+                    progression.LevelPerHop, progression.MaxLevel, targetDistance, mapId, spacing, topology);
+                if (double.IsInfinity(result.Resource) || double.IsNaN(result.Resource) ||
+                    double.IsInfinity(result.Difficulty) || double.IsNaN(result.Difficulty))
+                    throw new InvalidOperationException($"Map pool '{poolId}' entry '{entry.Id}' produced non-finite metrics. Check pattern weights and metrics.");
+                return new GeneratedMap(poolId, entry, seed, counts, result);
+            }
+            catch (SecondFloorPatternGenerator.AssemblyFailedException ex)
+            {
+                lastFailure = ex;
+            }
+        }
+        throw lastFailure ?? new InvalidOperationException($"Cannot assemble floor for seed {seed}.");
+    }
+
+    private static int DeriveFallbackSeed(int seed, int step) =>
+        unchecked(seed + (int)((uint)step * 0x9E3779B9u) ^ (step * 0x45D9F3B));
+
+    private static IReadOnlyList<(int From, int To)> BuildSpanningTreeLinks(IReadOnlyList<(int From, int To)> links, int regionCount)
+    {
+        if (links == null || links.Count <= Math.Max(0, regionCount - 1)) return links;
+        var parent = Enumerable.Range(0, regionCount).ToArray();
+        int Find(int x) => parent[x] == x ? x : (parent[x] = Find(parent[x]));
+        var tree = new List<(int From, int To)>(Math.Max(0, regionCount - 1));
+        foreach (var edge in links)
+        {
+            if (edge.From < 0 || edge.From >= regionCount || edge.To < 0 || edge.To >= regionCount) continue;
+            int ra = Find(edge.From), rb = Find(edge.To);
+            if (ra == rb) continue;
+            parent[ra] = rb;
+            tree.Add(edge);
+        }
+        return tree;
     }
 
     private static SecondFloorMapPools ReadDocument(JObject root)

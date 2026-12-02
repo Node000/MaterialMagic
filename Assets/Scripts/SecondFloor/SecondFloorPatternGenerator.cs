@@ -9,6 +9,11 @@ using Variant = SecondFloorPatternLibrary.Variant;
 /// <summary>Native three-slot layout generator. Its result is the same physical model used to read a PlotWeave snapshot.</summary>
 internal static partial class SecondFloorPatternGenerator
 {
+    internal sealed class AssemblyFailedException : InvalidOperationException
+    {
+        public AssemblyFailedException(string message) : base(message) { }
+    }
+
     private static readonly Vector2Int[] Directions = { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
     private const int LayoutAttempts = 20;
     private const int MultiRegionLayoutAttempts = 32;
@@ -255,6 +260,8 @@ internal static partial class SecondFloorPatternGenerator
         int regionsBuilt = 0;
         int fullLayouts = 0;
         Layout closest = null;
+        int bestLoopDeficit = int.MaxValue;
+        int bestContentViolations = int.MaxValue;
         int fewestMissing = int.MaxValue;
         string lastContentConflict = null;
         bool hasCellRanges = slots.Any(slot => slot.CellRanges.Active);
@@ -263,7 +270,10 @@ internal static partial class SecondFloorPatternGenerator
         double closestContact = double.PositiveInfinity;
         bool improveSpacing = spacing != SecondFloorMapPools.RingSpacing.Legacy;
         int spacingSamples = 0;
-        int maxAttempts = regionCount >= 4 ? MultiRegionLayoutAttempts : LayoutAttempts;
+        int totalTargetStrips = slots.Sum(s => s.StripCount);
+        int regionRetries = totalTargetStrips >= 50 ? 2 : RegionAttempts;
+        int maxFullLayouts = totalTargetStrips >= 50 ? 2 : 8;
+        int maxAttempts = totalTargetStrips >= 50 ? 6 : (regionCount >= 4 ? MultiRegionLayoutAttempts : LayoutAttempts);
         for (int attempt = 0; attempt < maxAttempts; attempt++)
         {
             var regions = new Region[regionCount];
@@ -271,15 +281,32 @@ internal static partial class SecondFloorPatternGenerator
             var byLibrary = new Dictionary<SecondFloorPatternLibrary, Dictionary<string, int>> { [library] = counts };
             int nextIndex = 0;
             bool allBuilt = true;
+            int attemptLoopDeficit = 0;
             for (int i = 0; i < regionCount; i++)
             {
                 var slot = slots[i];
                 var source = slot.PatternLibrary ?? library;
                 if (!byLibrary.TryGetValue(source, out var sourceCounts)) byLibrary[source] = sourceCounts = new Dictionary<string, int>();
-                for (int retry = 0; retry < RegionAttempts && regions[i] == null; retry++)
-                    regions[i] = TryBuildRegion(slot, i, i == spawnSlot, nextIndex, pools[i], spawns, sourceCounts, random, versionRandom,
-                        retry < RegionAttempts - 1 ? slot.LocalSpacing ?? spacing : SecondFloorMapPools.RingSpacing.Legacy, slot.LocalTopology ?? normalizedTopology);
-                if (regions[i] == null) { allBuilt = false; break; }
+                var regionTopology = slot.LocalTopology ?? normalizedTopology;
+                int targetLoops = Math.Max(1, regionTopology.MinLoopsPerRegion);
+                Region bestRegion = null;
+                int bestCycles = -1;
+                for (int retry = 0; retry < regionRetries; retry++)
+                {
+                    var candidate = TryBuildRegion(slot, i, i == spawnSlot, nextIndex, pools[i], spawns, sourceCounts, random, versionRandom,
+                        retry < regionRetries - 1 ? slot.LocalSpacing ?? spacing : SecondFloorMapPools.RingSpacing.Legacy, regionTopology);
+                    if (candidate == null) continue;
+                    int cycles = candidate.Joins.Count - candidate.Strips.Count + 1;
+                    if (bestRegion == null || cycles > bestCycles || (cycles == bestCycles && candidate.Strips.Count > bestRegion.Strips.Count))
+                    {
+                        bestRegion = candidate;
+                        bestCycles = cycles;
+                    }
+                    if (cycles >= targetLoops) break;
+                }
+                if (bestRegion == null) { allBuilt = false; break; }
+                regions[i] = bestRegion;
+                attemptLoopDeficit += Math.Max(0, targetLoops - bestCycles);
                 foreach (var strip in regions[i].Strips) RecordUse(sourceCounts, strip.Template);
                 nextIndex += regions[i].Strips.Count;
             }
@@ -289,7 +316,7 @@ internal static partial class SecondFloorPatternGenerator
             // Per-attempt content stream: retries must not change which types a successful layout draws.
             var contentRandom = new Random(seed ^ 0x54595045 ^ attempt);
             var layout = BuildLayout(mapId ?? $"pattern-preview-{seed}", strips, joins, library, baseLevel, levelPerHop,
-                maxLevel, contentRandom, spawnSlot, normalizedTopology, slots, hasCellRanges, out string conflict);
+                maxLevel, contentRandom, spawnSlot, normalizedTopology, slots, hasCellRanges, out string conflict, out int contentViolations);
             if (layout == null) { lastContentConflict = conflict; continue; }
             double distance = targetDistance?.Invoke(layout) ?? 0;
             for (int i = 0; i < slots.Count; i++)
@@ -297,27 +324,34 @@ internal static partial class SecondFloorPatternGenerator
                 var metrics = layout.SlotMetrics[i];
                 distance += slots[i].LocalBudget?.GetDistance(metrics.Resource, metrics.Difficulty) ?? 0d;
             }
-            int missing = hasLocalGuarantees ? layout.GuaranteePlan.Missing.Sum(m => m.Count) : 0;
-            if (!improveSpacing && distance == 0 && missing == 0) return layout;
+            int missing = (hasLocalGuarantees || hasCellRanges) ? layout.GuaranteePlan.Missing.Sum(m => m.Count) : 0;
+            if (!improveSpacing && attemptLoopDeficit == 0 && contentViolations == 0 && distance == 0 && missing == 0) return layout;
             double contact = improveSpacing ? FloorContactCost(layout, spacing) : 0;
-            if (closest == null || missing < fewestMissing || (missing == fewestMissing &&
-                (distance < closestDistance || (distance == closestDistance && contact < closestContact))))
+            bool isBetter = closest == null
+                || attemptLoopDeficit < bestLoopDeficit
+                || (attemptLoopDeficit == bestLoopDeficit && contentViolations < bestContentViolations)
+                || (attemptLoopDeficit == bestLoopDeficit && contentViolations == bestContentViolations && missing < fewestMissing)
+                || (attemptLoopDeficit == bestLoopDeficit && contentViolations == bestContentViolations && missing == fewestMissing &&
+                    (distance < closestDistance || (distance == closestDistance && contact < closestContact)));
+            if (isBetter)
             {
                 closest = layout;
+                bestLoopDeficit = attemptLoopDeficit;
+                bestContentViolations = contentViolations;
                 fewestMissing = missing;
                 closestDistance = distance;
                 closestContact = contact;
             }
             // Budget stays the first priority; within it compare a few complete valid layouts.
-            if (improveSpacing && missing == 0 && distance == 0 &&
+            if (improveSpacing && attemptLoopDeficit == 0 && contentViolations == 0 && missing == 0 && distance == 0 &&
                 (++spacingSamples >= (spacing == SecondFloorMapPools.RingSpacing.Spacious ? 5 : 4) || contact == 0)) break;
-            if (++fullLayouts >= 8) break;
+            if (++fullLayouts >= maxFullLayouts) break;
         }
         if (closest != null) return closest;
-        if (improveSpacing) return Generate(library, slots, seed, baseLevel, levelPerHop, maxLevel, targetDistance, mapId,
+        if (improveSpacing && totalTargetStrips < 50) return Generate(library, slots, seed, baseLevel, levelPerHop, maxLevel, targetDistance, mapId,
             SecondFloorMapPools.RingSpacing.Legacy, normalizedTopology);
-        if (lastContentConflict != null) throw new InvalidOperationException($"地图种子 {seed} 未找到满足区域格数和保底要求的候选：{lastContentConflict}");
-        throw new InvalidOperationException($"Cannot assemble floor for seed {seed}: {regionsBuilt}/{maxAttempts} attempts built all {regionCount} rings, with no valid bridged layout. Check region pattern eligibility, limits and shapes.");
+        if (lastContentConflict != null) throw new AssemblyFailedException($"地图种子 {seed} 未找到满足区域格数和保底要求的候选：{lastContentConflict}");
+        throw new AssemblyFailedException($"Cannot assemble floor for seed {seed}: {regionsBuilt}/{maxAttempts} attempts built all {regionCount} rings, with no valid bridged layout. Check region pattern eligibility, limits and shapes.");
     }
 
     private static Region TryBuildRegion(SlotSettings settings, int slot, bool isSpawnSlot, int startIndex, Template[] templates,
@@ -369,7 +403,6 @@ internal static partial class SecondFloorPatternGenerator
         {
             AddExtraAdjacentDoors();
         }
-        if (settings.LocalTopology.HasValue && region.Joins.Count - region.Strips.Count + 1 < targetMinLoops) return null;
         return region;
 
         int ShortestStripPath(int fromIndex, int toIndex)
@@ -488,6 +521,7 @@ internal static partial class SecondFloorPatternGenerator
             bool tryCrossFirst = useCrossing && requiredJoins == 1 && random.NextDouble() < topology.CrossChance;
             if (tryCrossFirst)
             {
+                int crossProbes = 400;
                 var crossHosts = owners
                     .Where(p => p.Value.IsPort && !p.Value.Strip.Template.NoLoop && !crossPositions.Contains(p.Key))
                     .OrderBy(_ => random.Next())
@@ -518,6 +552,7 @@ internal static partial class SecondFloorPatternGenerator
 
                             foreach (var port in ports)
                             {
+                                if (--crossProbes < 0) goto AfterCross;
                                 if (!hostIsEmpty && port.Type != "empty") continue;
                                 if (port.Type == "spawn") continue;
                                 var origin = hostPos - port.Position;
@@ -539,6 +574,7 @@ internal static partial class SecondFloorPatternGenerator
                     }
                 }
             }
+            AfterCross:
 
             foreach (var template in candidates)
             {
@@ -676,9 +712,10 @@ internal static partial class SecondFloorPatternGenerator
 
     private static Layout BuildLayout(string mapId, List<Strip> strips, List<Join> joins, SecondFloorPatternLibrary library,
         int baseLevel, float levelPerHop, int maxLevel, Random contentRandom, int spawnSlot, TopologyOptions? topologyOpt,
-        IReadOnlyList<SlotSettings> slots, bool hasCellRanges, out string conflict)
+        IReadOnlyList<SlotSettings> slots, bool hasCellRanges, out string conflict, out int contentViolations)
     {
         conflict = null;
+        contentViolations = 0;
         SecondFloorPatternLibrary Source(int slot) => slot < 0 ? library : slots[slot].PatternLibrary ?? library;
         var topology = topologyOpt ?? TopologyOptions.Legacy;
         var spawnStrip = strips.Single(s => s.Template.SpawnEligible);
@@ -821,21 +858,40 @@ internal static partial class SecondFloorPatternGenerator
             }
         }
 
-        // 3. 商店 / 休整保底修正
+        // 3. 交叉双非空格冲突自动清理（对齐网页端 resolveCrossOverlapConflicts）与商店 / 休整保底修正
         var g = topology.Guarantees;
         var crossPositions = new HashSet<Vector2Int>(joins.Where(j => j.IsCross).Select(j => j.From));
-        var occupiedCrosses = hasCellRanges ? new HashSet<Vector2Int>() : null;
+        var occupiedCrosses = new Dictionary<Vector2Int, int>();
+        static bool IsProtectedCrossType(string t) => t == "spawn" || t == "teleport" || t == "shop" || t == "rest";
         for (int i = 0; i < tileRecords.Count; i++)
         {
             var rec = tileRecords[i];
-            bool constrained = rec.Strip.Slot >= 0 && slots[rec.Strip.Slot].CellRanges.Active;
-            // A crossing is one physical tile. Never satisfy a quota with a hidden roll,
-            // or erase a protected/fixed cell just to make a conflicting crossing fit.
-            if (constrained && crossPositions.Contains(rec.Pos) && rec.Type != "empty" && !occupiedCrosses.Add(rec.Pos))
+            if (crossPositions.Contains(rec.Pos) && rec.Type != "empty")
             {
-                conflict = $"区域槽 {rec.Strip.Slot + 1} 交叉位置 {rec.Pos} 有两个非空格。";
-                return null;
+                if (occupiedCrosses.TryGetValue(rec.Pos, out int prevIdx))
+                {
+                    var prev = tileRecords[prevIdx];
+                    bool clearCurrent = IsProtectedCrossType(prev.Type) && !IsProtectedCrossType(rec.Type);
+                    if (clearCurrent)
+                    {
+                        rec = (rec.Strip, rec.Pos, "empty", 0, rec.StripId);
+                        tileRecords[i] = rec;
+                        guaranteeCells[i].PostProcessed = true;
+                    }
+                    else
+                    {
+                        tileRecords[prevIdx] = (prev.Strip, prev.Pos, "empty", 0, prev.StripId);
+                        guaranteeCells[prevIdx].Type = "empty";
+                        guaranteeCells[prevIdx].PostProcessed = true;
+                        occupiedCrosses[rec.Pos] = i;
+                    }
+                }
+                else
+                {
+                    occupiedCrosses[rec.Pos] = i;
+                }
             }
+            bool constrained = rec.Strip.Slot >= 0 && slots[rec.Strip.Slot].CellRanges.Active;
             guaranteeCells[i].PoolOnly = constrained;
             guaranteeCells[i].Type = rec.Type;
             guaranteeCells[i].Locked = rec.Strip.Slot < 0 || lockedPositions.Contains(rec.Pos) || crossPositions.Contains(rec.Pos);
@@ -850,14 +906,13 @@ internal static partial class SecondFloorPatternGenerator
                 var m = plan.Missing[0];
                 string where = m.Region < 0 ? "全图" : $"区域槽 {m.Region + 1}";
                 conflict = $"{where}的 {m.Type} 保底缺 {m.Count} 个，不能改写固定格或使用池外类型。";
-                return null;
             }
             foreach (var change in plan.Changes) guaranteeCells[change.Index].Type = change.Target;
             for (int i = 0; i < slots.Count; i++)
             {
-                if (SecondFloorCellRangePlanner.TryApply(guaranteeCells, i, slots[i].CellRanges, plan, out string violation)) continue;
-                conflict = $"区域槽 {i + 1}（{slots[i].RegionTypeId}）：{violation}";
-                return null;
+                if (SecondFloorCellRangePlanner.TryApply(guaranteeCells, i, slots[i].CellRanges, plan, out string violation, commitBestEffort: true)) continue;
+                contentViolations++;
+                conflict ??= $"区域槽 {i + 1}（{slots[i].RegionTypeId}）：{violation}";
             }
         }
         foreach (var change in plan.Changes)
