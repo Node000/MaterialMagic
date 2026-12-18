@@ -23,6 +23,10 @@ public class StartSettingsPanelUI : MonoBehaviour, IBeginDragHandler, IDragHandl
     [SerializeField] private Ease showEase = Ease.OutQuart;
     [SerializeField] private Ease hideEase = Ease.InCubic;
 
+    private const string DemoKey = "Map.ResidentialDemo";
+    public static bool ResidentialDemoEnabled => PlayerPrefs.GetInt(DemoKey, 0) != 0;
+    private LocalizedTMPText demoCaption;
+
     private Tween moveTween;
     private bool dragging;
     private Vector2 dragOffset;
@@ -174,6 +178,36 @@ public class StartSettingsPanelUI : MonoBehaviour, IBeginDragHandler, IDragHandl
     {
         InitializeSliders();
         InitializeLanguageDropdown();
+        InitializeDemoSetting();
+    }
+
+    private void InitializeDemoSetting()
+    {
+        if (demoCaption != null || closeButton == null) return;
+        Button button = Instantiate(closeButton, panelRect);
+        button.name = "ResidentialDemoButton";
+        button.onClick = new Button.ButtonClickedEvent();
+        var rect = (RectTransform)button.transform;
+        rect.anchoredPosition = new Vector2(-125, -230);
+        rect.sizeDelta = new Vector2(410, 52);
+        button.gameObject.SetActive(true);
+        var caption = button.GetComponentInChildren<TMP_Text>(true);
+        demoCaption = caption.GetComponent<LocalizedTMPText>() ?? caption.gameObject.AddComponent<LocalizedTMPText>();
+        button.onClick.AddListener(() =>
+        {
+            PlayerPrefs.SetInt(DemoKey, ResidentialDemoEnabled ? 0 : 1);
+            PlayerPrefs.Save();
+            RefreshDemoCaption();
+        });
+        RefreshDemoCaption();
+    }
+
+    private void RefreshDemoCaption()
+    {
+        if (ResidentialDemoEnabled)
+            demoCaption.SetKey("ui.demo.on", "测试版地图（新游戏）  开");
+        else
+            demoCaption.SetKey("ui.demo.off", "测试版地图（新游戏）  关");
     }
 
     private void InitializeSliders()

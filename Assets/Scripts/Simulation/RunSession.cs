@@ -152,6 +152,8 @@ public sealed class RunSession
         RunFlowState from = State;
         if (IsTerminal) return Reject(from, RunTransitionRejection.RunEnded);
         if (State != RunFlowState.Battle) return Reject(from, RunTransitionRejection.WrongPhase);
+        if (owner.MapGrid?.residentialDemo == true && owner.MapGrid.GetCurrentCell()?.demoElite == true)
+            owner.MapGrid.demoBossUnlocked = true;
         if (completesRun || policy.CompleteRunOnBattleWin)
         {
             if (policy.IsBoss) owner.CompleteCurrentBossCell();

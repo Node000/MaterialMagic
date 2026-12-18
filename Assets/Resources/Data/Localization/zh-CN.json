@@ -1,6 +1,22 @@
 {
   "items": [
     {
+      "key": "level.debug_boss.title",
+      "text": "首领测试"
+    },
+    {
+      "key": "level.battle_023.title",
+      "text": "战斗 23"
+    },
+    {
+      "key": "level.battle_022.title",
+      "text": "战斗 22"
+    },
+    {
+      "key": "level.battle_021.title",
+      "text": "战斗 21"
+    },
+    {
       "key": "magic.ignite.name",
       "text": "更好的上"
     },
@@ -86,7 +102,7 @@
     },
     {
       "key": "magic.burning_wind.desc",
-      "text": "本回合获得【道具重复】 （【道具重复】：道具额外触发一次）"
+      "text": "本回合获得【道具重复】"
     },
     {
       "key": "magic.lightning.name",
@@ -254,7 +270,7 @@
     },
     {
       "key": "magic.earth_hand.desc",
-      "text": "获得10点护盾，根据玩家当前护盾，对全体敌人造成等量伤害"
+      "text": "获得10点护盾，对全体敌方造成等同护盾值的伤害"
     },
     {
       "key": "chapter.001.name",
@@ -386,7 +402,7 @@
     },
     {
       "key": "magic.rain_banner.desc",
-      "text": "立即将3张【临时】下箭头加入手牌。下回合抽牌后，将2张【临时】下箭头加入手牌。两次发放均受手牌上限限制。"
+      "text": "将3张【临时】下加入手牌，下回合再将2张【临时】下加入手牌"
     },
     {
       "key": "magic.lighter.name",
@@ -450,7 +466,7 @@
     },
     {
       "key": "magic.chloroplast.desc",
-      "text": "本回合护盾可以保留到下一回合"
+      "text": "保留护盾至下回合"
     },
     {
       "key": "magic.bubble_gum.name",
@@ -514,7 +530,7 @@
     },
     {
       "key": "magic.blueprint.desc",
-      "text": "复制同一行紧邻右槽道具的触发要求与基础施放效果。"
+      "text": "复制右侧相邻道具的配方与基础效果"
     },
     {
       "key": "magic.bar_chart.name",
@@ -522,7 +538,7 @@
     },
     {
       "key": "magic.bar_chart.desc",
-      "text": "每进入一个新房间，当前售价随机变化 -2 到 +2 金。可累积，最低为 0 金。"
+      "text": "每进入一个房间，售价随机变化-2至+2金币"
     },
     {
       "key": "chapter.tutorial.name",

@@ -121,6 +121,8 @@ public class RunMapGridSaveData
     public int playerX;
     public int playerY;
     public bool bossMapActive;
+    public bool residentialDemo;
+    public bool demoBossUnlocked;
     public RunMapCellSaveData[] cells = Array.Empty<RunMapCellSaveData>();
 }
 
@@ -132,6 +134,8 @@ public class RunMapCellSaveData
     public int levelId;
     public bool isBoss;
     public bool isEnd;
+    public bool demoElite;
+    public int demoExits;
     public bool isCompleted;
     public bool isAvailable = true;
     public bool isRevealed;

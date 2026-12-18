@@ -6,7 +6,7 @@
     },
     {
       "key": "tutorial.map.panel.body",
-      "text": "Your goal is to defeat the Boss; study the map to plan your route.\n\nAt first only the Boss cell is revealed; you can unlock the information of adjacent cells."
+      "text": "Defeat the boss to win. Use the map to plan your route.\n\nOnly the boss tile is visible at first. You can reveal tiles next to you."
     },
     {
       "key": "tutorial.map.movement.title",
@@ -14,7 +14,7 @@
     },
     {
       "key": "tutorial.map.movement.body",
-      "text": "Click the up / down / left / right arrows to move to an adjacent cell.\n\nIf the cell you reach is not empty, its content will trigger."
+      "text": "Click an arrow to move one tile up, down, left or right.\n\nIf the tile has an encounter, it begins when you arrive."
     },
     {
       "key": "tutorial.map.step_limit.title",
@@ -22,7 +22,7 @@
     },
     {
       "key": "tutorial.map.step_limit.body",
-      "text": "Once the number of cleared levels reaches the limit, every cell turns into a Boss cell and you are forced into the Boss fight. Prepare before that happens."
+      "text": "When you reach the stage limit, every tile becomes a boss tile and the fight begins. Prepare before you reach the limit."
     },
     {
       "key": "tutorial.battle.info.title",
@@ -38,7 +38,7 @@
     },
     {
       "key": "tutorial.battle.enemy_info.body",
-      "text": "This is the enemy. The icon and number above it show its intent for this turn.\n\nIf there are several enemies, click one to focus it. (The default target is the leftmost enemy.)"
+      "text": "The icon and number above each enemy show what it plans to do this turn.\n\nClick an enemy to target it. Your default target is the leftmost enemy."
     },
     {
       "key": "tutorial.battle.arrow_base.title",
@@ -46,7 +46,7 @@
     },
     {
       "key": "tutorial.battle.arrow_base.body",
-      "text": "This is your hand: the arrows you draw each turn appear here.\n\nThis is the play area: the arrows you are about to play or redraw appear here.\n\nArrows come in four directions: up, down, left and right. Each arrow triggers its own basic effect when read, and then item matching happens."
+      "text": "Your hand holds the arrows you draw this turn.\n\nThe play area holds the arrows you select to play or redraw.\n\nArrows point up, down, left or right. Each arrow triggers its basic effect before the game checks for matching item recipes."
     },
     {
       "key": "tutorial.battle.magic_book.title",
@@ -54,7 +54,7 @@
     },
     {
       "key": "tutorial.battle.magic_book.body",
-      "text": "This is your item bar. When the arrow combination in the play area matches an item recipe, that item's effect triggers.\n\nStarting from the same arrow, if several items qualify, their effects trigger in order from left to right.\n\nYou can drag items to change their order."
+      "text": "These are your items. An item activates when the arrows in the play area match its recipe.\n\nIf several recipes start at the same arrow, the items activate from left to right.\n\nDrag items to change their order."
     },
     {
       "key": "tutorial.battle.play_limit.title",
@@ -62,7 +62,7 @@
     },
     {
       "key": "tutorial.battle.play_limit.body",
-      "text": "The number between the play area and the item bar is your play limit.\n\nChanging or playing arrows uses up your play limit, and once it runs out you cannot play any more.\n\nClick an arrow in your hand to move it to the play area; click an arrow in the play area to cancel playing it."
+      "text": "The number between the play area and your items shows your play limit.\n\nPlaying or redrawing arrows uses up this limit. Once you reach it, you can’t play any more arrows.\n\nClick an arrow in your hand to move it to the play area. Click it again to return it to your hand."
     },
     {
       "key": "tutorial.battle.play.title",
@@ -70,7 +70,7 @@
     },
     {
       "key": "tutorial.battle.play.body",
-      "text": "Click an arrow in your hand to move it to the play area, then click “Act” at the bottom-right to confirm and end your turn."
+      "text": "Click arrows in your hand to move them to the play area. Click “Act” in the lower right to play them and end your turn."
     },
     {
       "key": "tutorial.battle.refresh.title",
@@ -78,11 +78,11 @@
     },
     {
       "key": "tutorial.battle.refresh.body",
-      "text": "When you draw arrows you do not want, click the “Redraw” button to redraw them.\n\nYour redraw count resets to 1 at the start of each turn; some effects can raise it temporarily or permanently.\n\nClick arrows in your hand to move them to the play area, then click the bottom-left button to redraw every arrow in the play area."
+      "text": "Use “Redraw” to replace unwanted arrows.\n\nYou start each turn with 1 redraw. Some effects grant extra redraws temporarily or permanently.\n\nClick arrows in your hand to move them to the play area. Click the button in the lower left to replace all arrows in the play area."
     },
     {
       "key": "tutorial.battle.refresh.body_pe",
-      "text": "When you draw arrows you do not want, click the “Redraw” button to redraw them.\n\nYour redraw count resets to 1 at the start of each turn; some effects can raise it temporarily or permanently.\n\nClick arrows in your hand to move them to the play area, then click the bottom-right button to redraw every arrow in the play area."
+      "text": "Use “Redraw” to replace unwanted arrows.\n\nYou start each turn with 1 redraw. Some effects grant extra redraws temporarily or permanently.\n\nClick arrows in your hand to move them to the play area. Click the button in the lower right to replace all arrows in the play area."
     },
     {
       "key": "tutorial.reward.claim.title",
@@ -90,7 +90,7 @@
     },
     {
       "key": "tutorial.reward.claim.body",
-      "text": "Winning a battle grants 2 Gold, and you may then pick 1 of 3 extra rewards."
+      "text": "Win a battle to earn 2 Gold, then choose 1 of 3 extra rewards."
     },
     {
       "key": "tutorial.shop.buy_hint.title",
@@ -98,7 +98,7 @@
     },
     {
       "key": "tutorial.shop.buy_hint.body",
-      "text": "In the shop you can buy new items and arrows, or delete arrows you no longer need.\nTo leave the shop, click the wide red arrow at the bottom of the screen."
+      "text": "Buy items and arrows or remove arrows from your deck.\nClick the wide red arrow at the bottom of the screen to leave."
     },
     {
       "key": "tutorial.event.options.title",
@@ -106,7 +106,7 @@
     },
     {
       "key": "tutorial.event.options.body",
-      "text": "Each event offers several options, chosen by playing the matching arrow combination; if nothing matches, the option without a requirement triggers automatically.\n\nClick arrows in your hand to move them to the play area, then click “Act” to confirm your option.\n\nEvent draws come from your deck, so if you cannot build the combination you want you can redraw as well."
+      "text": "Play the arrow sequence for the option you want. If no sequence matches, the option with no requirements triggers automatically.\n\nClick arrows in your hand to move them to the play area, then click “Act” to confirm.\n\nYou draw from your deck during events. You can redraw if you need different arrows."
     }
   ]
 }

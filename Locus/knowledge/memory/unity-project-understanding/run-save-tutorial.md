@@ -32,7 +32,7 @@ HandSystemUI.SaveRunProgress按Map/Node检查点去重；Force仅绕去重，不
 
 ## 教程
 
-RunSaveSystem.BeginNewTutorialRun/ConsumeStartingTutorialRun/EndTutorialRun 控制临时上下文；SaveCurrentRun 与 RecordRunEndAndClearCurrentRun 在教程中跳过，不清普通运行档。DifficultyUpgradeSystem.InitializeNewRun 对教程用A0，教程开局固定配置和金币10。
+主菜单 StartTutorial 直接以 balanced 进入教程，跳过牌组选择。RunSaveSystem.BeginNewTutorialRun/ConsumeStartingTutorialRun/EndTutorialRun 控制临时上下文；SaveCurrentRun 与 RecordRunEndAndClearCurrentRun 在教程中跳过，不清普通运行档。DifficultyUpgradeSystem.InitializeNewRun 对教程用A0，教程开局固定配置和金币10。
 
 `Assets/Scripts/Simulation/TutorialPolicy.cs`/TutorialState是真共享门控与固定序列，TutorialManagerUI负责窗口/段落与输入适配；BattleCommandSession、BattleTurnDriver及GameSession使用同一policy。chapter100、battle1001、event level1002、rest201、boss1005、event numeric1001；1×5教学地图无独立商店格。第1回合两火、第2回合三土，刷新固定火火水；动作页不能用Continue跳过。GameSession发地图提示，WaitingForContinue时仅接受TutorialContinue，不能靠直接命令绕过。
 

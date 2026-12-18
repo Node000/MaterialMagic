@@ -190,7 +190,7 @@
     },
     {
       "key": "event.midnight_convenience.start.2",
-      "text": "Only three items remain on the shelves, and the barcode scanner is still muttering to itself."
+      "text": "Blurry ads scroll across the self-checkout screen. There’s no one minding the store. Might as well grab something to get you through a night of work."
     },
     {
       "key": "event.midnight_convenience.option.biscuit",
@@ -210,11 +210,11 @@
     },
     {
       "key": "event.midnight_convenience.energy_drink.1",
-      "text": "The drink flushes out a stray memory. Choose an arrow and remove it from your deck."
+      "text": "You pull a strange-looking can from the cooler. A curious sweet and sour taste spreads across your tongue. Strawberry? Passion fruit? Whatever it is, you feel a little more alert."
     },
     {
       "key": "event.midnight_convenience.mint.1",
-      "text": "Mint bursts on your tongue, and a new item ad pops up."
+      "text": "You grab a bag of mints in a black wrapper. Nothing beats a minty snack when you need to stay awake!"
     },
     {
       "key": "event.midnight_convenience.leave.1",
@@ -230,7 +230,7 @@
     },
     {
       "key": "event.capsule_machine.start.2",
-      "text": "Its coin slot blinks. A sticker nearby says, \"Win rate depends on mood.\""
+      "text": "A card reader hangs over the coin slot, but there’s nowhere to get a card. Maybe you can just slip something small in there."
     },
     {
       "key": "event.capsule_machine.option.insert_coin",
@@ -242,11 +242,11 @@
     },
     {
       "key": "event.capsule_machine.insert_coin.1",
-      "text": "Three capsules roll out, each containing a copy of the same arrow."
+      "text": "You pull the lever. Three identical capsules roll out. Is the machine broken?"
     },
     {
       "key": "event.capsule_machine.smash_open.1",
-      "text": "Plastic shells scatter everywhere. You get hurt, but you pry an arrow from the machine belly."
+      "text": "You kick through the plastic cover at the top of the machine. A shard cuts your shin, but at least you got the prize you wanted."
     },
     {
       "key": "event.capsule_machine.leave.1",
@@ -258,11 +258,11 @@
     },
     {
       "key": "event.anonymous_forum.start.1",
-      "text": "You scroll through an anonymous forum. Every avatar is a default icon, but the posts refresh like living things."
+      "text": "The clunky interface takes you back. Whoever runs this site hasn’t kept up with the times, but the blue theme looks good and there are still plenty of people around."
     },
     {
       "key": "event.anonymous_forum.start.2",
-      "text": "A hot thread flickers: \"You are here already. Say something.\""
+      "text": "You open a subforum that catches your eye. The latest reply to the top thread reads “1 minute ago.”"
     },
     {
       "key": "event.anonymous_forum.option.argue",
@@ -274,11 +274,11 @@
     },
     {
       "key": "event.anonymous_forum.argue.1",
-      "text": "You win an argument with no audience, delete an annoying arrow, and recover some HP."
+      "text": "You disagree with the main point of the hottest thread and spend all night arguing with other users. As the sun rises in the east, victory is finally yours. For now."
     },
     {
       "key": "event.anonymous_forum.post.1",
-      "text": "After posting, the comments bite back at your sanity, but you also earn an item upgrade."
+      "text": "Your new thread takes off. Two camps are fighting it out in the comments, and neither looks ready to quit. That’s the moderators’ problem now. Maybe you’ve got a knack for getting people talking?"
     },
     {
       "key": "event.anonymous_forum.leave.1",
@@ -290,11 +290,11 @@
     },
     {
       "key": "event.coffee_or_cola.start.1",
-      "text": "The vending machine screen is split in two: coffee on one side, cola on the other."
+      "text": "After a full day of sales, the vending machine is almost empty."
     },
     {
       "key": "event.coffee_or_cola.start.2",
-      "text": "It asks, \"Awake, or even more awake?\""
+      "text": "What would you like to drink? Looks like there’s only coffee and cola left."
     },
     {
       "key": "event.coffee_or_cola.option.all",
@@ -310,7 +310,7 @@
     },
     {
       "key": "event.coffee_or_cola.all.1",
-      "text": "You mix both cans and drink them. It tastes dangerous, but your HP and max HP both rise."
+      "text": "You mix the two. The sweetness of the cola balances the bitterness of the coffee. You’ve made a delicious sparkling coffee."
     },
     {
       "key": "event.coffee_or_cola.coffee.1",
@@ -318,7 +318,7 @@
     },
     {
       "key": "event.coffee_or_cola.cola.1",
-      "text": "Bubbles race through your veins. Your max HP increases."
+      "text": "Cold bubbles burst on your tongue. You feel a little more energetic."
     },
     {
       "key": "event.coffee_or_cola.leave.1",
@@ -330,11 +330,11 @@
     },
     {
       "key": "event.limited_sale.start.1",
-      "text": "A mall billboard recognizes your face as a \"potential impulse buyer.\""
+      "text": "The shopping site has sent longtime customers a generous coupon. Looks like a good time to buy something."
     },
     {
       "key": "event.limited_sale.start.2",
-      "text": "Popups pile up: only now, miss it and wait forever."
+      "text": "Has the recommendation algorithm figured out what you like? Everything looks great, but do you really need to use that coupon now?"
     },
     {
       "key": "event.limited_sale.option.clothes",
@@ -350,11 +350,11 @@
     },
     {
       "key": "event.limited_sale.clothes.1",
-      "text": "New clothes fit like armor. Your max HP increases."
+      "text": "Well-made clothes that look good always lift your spirits. You breathe a little easier the moment you click “Confirm Purchase.”"
     },
     {
       "key": "event.limited_sale.weapon.1",
-      "text": "The weapon is only a sticker, but it really changes your item."
+      "text": "That weapon cost a fortune. You hope it’s worth it. Wait, how did you manage to buy a weapon on a legitimate shopping site?"
     },
     {
       "key": "event.limited_sale.no_buy.1",
@@ -366,11 +366,11 @@
     },
     {
       "key": "event.promo_link.start.1",
-      "text": "A popup chases you: \"Share with friends and get a reward now!\""
+      "text": "An ad pops up on your phone offering cash for sharing a link. It looks easy enough to close."
     },
     {
       "key": "event.promo_link.start.2",
-      "text": "Fine print: this event may cause mild social death or HP loss."
+      "text": "What have you got to lose? Why not share it and see?"
     },
     {
       "key": "event.promo_link.option.share",
@@ -382,11 +382,11 @@
     },
     {
       "key": "event.promo_link.repeat.1",
-      "text": "The link is out and the Gold is in. The popup gets more excited: share again?"
+      "text": "You forward the link to a friend who hasn’t been online in ages. Your balance actually goes up. Looks like it’s legit. Share it again?"
     },
     {
       "key": "event.promo_link.leave.1",
-      "text": "You close the popup. It still tries to persuade you during the closing animation."
+      "text": "Any more of this and you’ll start getting on people’s nerves. You decide to call it quits."
     },
     {
       "key": "event.traffic_growth.title",
@@ -422,7 +422,7 @@
     },
     {
       "key": "event.capsule_machine.punch.1",
-      "text": "You punch the capsule machine. The coin slot coughs up two coins, and your hand starts aching."
+      "text": "You pound on the coin slot. Did a few stuck coins just fall out of the loose metal fittings? What a pleasant surprise!"
     },
     {
       "key": "event.anonymous_forum.option.reply",
@@ -430,11 +430,11 @@
     },
     {
       "key": "event.anonymous_forum.reply.1",
-      "text": "You make a sincere reply. A stranger's approval helps you relax and immediately restores 4 Health."
+      "text": "You follow everyone else’s lead and dash off a few pointless replies. That earns you some daily quest points. A local tradition, perhaps? There’s even a shop where you can spend them. You’d love to know how this forum stays in business."
     },
     {
       "key": "event.coffee_or_cola.coffee_remove.1",
-      "text": "The coffee is as bitter as a to-do list. You wake up and decide to delete an arrow that should not stay."
+      "text": "The aroma and bitter taste of coffee shake you out of your drowsiness."
     },
     {
       "key": "event.coffee_or_cola.option.water",
@@ -442,11 +442,11 @@
     },
     {
       "key": "event.coffee_or_cola.water.1",
-      "text": "You pour a cup of plain water. Your body does not complain and quietly recovers a little."
+      "text": "Right now, you just need to hydrate. You’ve had more than enough flavored drinks today."
     },
     {
       "key": "event.limited_sale.no_buy_save.1",
-      "text": "You close every popup and realize the best deal is buying nothing. The system reluctantly spits out 2 Gold as a \"rational spending reward.\""
+      "text": "There’s nothing you need to buy. You can save the coupon for next time."
     },
     {
       "key": "event.promo_link.option.stop",
@@ -458,7 +458,7 @@
     },
     {
       "key": "event.traffic_growth.start.video.1",
-      "text": "You post a clear video online. Within minutes, views surge like a neon tide. Comments and likes crowd the screen, and suddenly the next journey feels faster."
+      "text": "You post a video of your run. Within minutes, views surge like a neon tide. Comments and likes flood the screen. Suddenly, you feel like you could pick up the pace on the next leg of your journey."
     },
     {
       "key": "event.traffic_growth.option.cheer",
@@ -518,23 +518,23 @@
     },
     {
       "key": "event.arrow_claw_machine.start.2",
-      "text": "The claw hangs in midair and only responds to arrows of matching direction."
+      "text": "The claw hangs in midair. Four directional buttons blink invitingly. Looks like you can play without putting in a coin."
     },
     {
       "key": "event.arrow_claw_machine.option.up",
-      "text": "Grab Up Arrow"
+      "text": "Move Forward"
     },
     {
       "key": "event.arrow_claw_machine.option.down",
-      "text": "Grab Down Arrow"
+      "text": "Move Back"
     },
     {
       "key": "event.arrow_claw_machine.option.left",
-      "text": "Grab Left Arrow"
+      "text": "Move Left"
     },
     {
       "key": "event.arrow_claw_machine.option.right",
-      "text": "Grab Right Arrow"
+      "text": "Move Right"
     },
     {
       "key": "event.arrow_claw_machine.up.1",
@@ -554,7 +554,7 @@
     },
     {
       "key": "event.arrow_claw_machine.leave.1",
-      "text": "You release the joystick, and the arrows inside keep flashing neon."
+      "text": "You don’t have time to stick around. So much for that free turn."
     },
     {
       "key": "event.screen_protector_stall.title",
@@ -566,7 +566,7 @@
     },
     {
       "key": "event.screen_protector_stall.start.2",
-      "text": "He flicks a scraper with practiced ease. Bubbles under the neon look like tiny item accidents."
+      "text": "The vendor shows you a few bestsellers. Is one of them free to try?"
     },
     {
       "key": "event.screen_protector_stall.option.free",
@@ -582,15 +582,15 @@
     },
     {
       "key": "event.screen_protector_stall.free.1",
-      "text": "The free film fits surprisingly well. Choose an arrow and let it stay in your hand a little longer."
+      "text": "All you want is a little protection in case you drop your phone. The free one will do."
     },
     {
       "key": "event.screen_protector_stall.cheap.1",
-      "text": "The film cracks into pretty patterns as soon as it sticks. Choose an arrow and make it fragile."
+      "text": "Why would anyone sell a screen protector like this? Maybe people like the look of shattered glass. You decide to buy one and see for yourself."
     },
     {
       "key": "event.screen_protector_stall.tempered.1",
-      "text": "The tempered glass clicks sharply. Choose an arrow and make it return next turn."
+      "text": "You run a finger along the edge of the screen protector. It feels tough enough to stop a bullet."
     },
     {
       "key": "event.printer_accident.title",
@@ -598,7 +598,7 @@
     },
     {
       "key": "event.printer_accident.start.1",
-      "text": "A self-service printer is spitting out direction arrows, steam rising from the paper edges."
+      "text": "A self-service printer keeps churning out posters, but everything on them is blurred together."
     },
     {
       "key": "event.printer_accident.start.2",
@@ -618,15 +618,15 @@
     },
     {
       "key": "event.printer_accident.unclear.1",
-      "text": "You decide to pretend you do not understand. The printer refunds two coins as compensation for emotional damage."
+      "text": "You can’t tell what went wrong with the printout, so you just cancel the original print job."
     },
     {
       "key": "event.printer_accident.wrong_size.1",
-      "text": "The print ratio stretches. Choose an arrow and turn it into a larger multi-slot arrow."
+      "text": "Looks like the poster’s aspect ratio is off. Resizing the image should fix it."
     },
     {
       "key": "event.printer_accident.misaligned.1",
-      "text": "The same arrow was printed twice. Choose an arrow and make it heavier when read."
+      "text": "Looks like someone hit Print too many times in a row. Restarting the printer should do the trick."
     },
     {
       "key": "event.website_emergency.title",
@@ -638,7 +638,7 @@
     },
     {
       "key": "event.website_emergency.start.2",
-      "text": "Error messages stack up like monsters rushing to sign up."
+      "text": "Strange pop-ups appear one after another, throwing your plans off course."
     },
     {
       "key": "event.website_emergency.option.refresh",
@@ -654,15 +654,15 @@
     },
     {
       "key": "event.website_emergency.refresh.1",
-      "text": "You press refresh. The page briefly returns to normal, and your spirit recovers a little too."
+      "text": "You hit Refresh. The page goes back to normal for a moment. Who knows how long that’ll last?"
     },
     {
       "key": "event.website_emergency.reversed_direction.1",
-      "text": "The page freezes on a loading spinner. Choose an arrow and make it stay in hand at turn end."
+      "text": "The page is stuck on a loading spinner. Looks like you’ll be here a while."
     },
     {
       "key": "event.website_emergency.popups.1",
-      "text": "The more popups you close, the more appear. Choose an arrow and teach it to copy itself after play."
+      "text": "You can’t close the pop-ups as fast as they appear. Maybe you should just close the browser."
     },
     {
       "key": "event.neon_wayfinding.title",
@@ -758,15 +758,15 @@
     },
     {
       "key": "event.tutorial_signpost.left.1",
-      "text": "You choose left. Your max HP increases."
+      "text": "You go left."
     },
     {
       "key": "event.tutorial_signpost.right.1",
-      "text": "You choose right. The pain and tradeoff both feel real."
+      "text": "You go right."
     },
     {
       "key": "event.tutorial_signpost.straight.1",
-      "text": "You refuse to turn, so you receive an item reward."
+      "text": "The road straight ahead is open. Why turn?"
     },
     {
       "key": "event.idle_trade_platform.title",

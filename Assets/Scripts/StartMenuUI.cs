@@ -42,7 +42,7 @@ public class StartMenuUI : MonoBehaviour
     private PointerEventData pointerEventData;
     private PlayerStartConfigData selectedConfig;
     private bool selectingStartConfig;
-    private bool startingTutorial;
+    private bool enteringGame;
     private bool confirmingExit;
     private bool confirmingAbandonRun;
 
@@ -170,6 +170,12 @@ public class StartMenuUI : MonoBehaviour
 
     private void SetActionButtonsVisible(bool visible)
     {
+        if (visible)
+        {
+            SetActionLabel(confirmButton, "ui.common.confirm");
+            SetActionLabel(backButton, "ui.common.cancel");
+        }
+
         if (configActionButtonsRoot != null)
             configActionButtonsRoot.gameObject.SetActive(visible);
 
@@ -177,6 +183,13 @@ public class StartMenuUI : MonoBehaviour
             confirmButton.gameObject.SetActive(visible);
         if (backButton != null)
             backButton.gameObject.SetActive(visible);
+    }
+
+    private static void SetActionLabel(Button button, string key)
+    {
+        var label = button != null ? button.GetComponentInChildren<TMPro.TMP_Text>(true) : null;
+        if (label != null)
+            label.text = LocalizationSystem.GetText(key, label.text);
     }
 
     private void RunConfigDelay(float delay, System.Action onComplete)
@@ -313,10 +326,17 @@ public class StartMenuUI : MonoBehaviour
         if (selectedConfig == null)
             return;
 
-        PlayerState.SelectedStartConfigId = selectedConfig.id;
+        EnterGame(selectedConfig.id, seed, false);
+    }
+
+    private void EnterGame(string configId, int seed, bool tutorial)
+    {
+        if (enteringGame) return;
+        enteringGame = true;
+        PlayerState.SelectedStartConfigId = configId;
         PlayerState.ContinueSavedRun = false;
         PlayerState.GameSceneEntryRequested = true;
-        if (startingTutorial)
+        if (tutorial)
             RunSaveSystem.BeginNewTutorialRun();
         else
             RunSaveSystem.BeginNewRun(seed);
@@ -328,10 +348,9 @@ public class StartMenuUI : MonoBehaviour
             SceneManager.LoadScene(gameSceneName);
     }
 
-    private void ShowStartConfigSelection(bool tutorial = false)
+    private void ShowStartConfigSelection()
     {
         selectingStartConfig = true;
-        startingTutorial = tutorial;
         selectedConfig = null;
         SetActionButtonsVisible(false);
         HideExitConfirm();
@@ -351,10 +370,7 @@ public class StartMenuUI : MonoBehaviour
         if (!selectingStartConfig)
             return;
 
-        if (startingTutorial)
-            startConfigSelectionUI.ShowOnly("balanced", () => SetActionButtonsVisible(selectingStartConfig));
-        else
-            startConfigSelectionUI.Show(() => SetActionButtonsVisible(selectingStartConfig));
+        startConfigSelectionUI.Show(() => SetActionButtonsVisible(selectingStartConfig));
     }
 
     private void HideStartConfigSelection()
@@ -363,7 +379,6 @@ public class StartMenuUI : MonoBehaviour
             return;
 
         selectingStartConfig = false;
-        startingTutorial = false;
         selectedConfig = null;
         SetActionButtonsVisible(false);
         HideAscensionDetail();
@@ -383,7 +398,7 @@ public class StartMenuUI : MonoBehaviour
     private void StartTutorial()
     {
         if (!selectingStartConfig)
-            ShowStartConfigSelection(true);
+            EnterGame("balanced", 0, true);
     }
 
     private void ConfigureTutorialButton()

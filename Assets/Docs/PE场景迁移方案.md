@@ -4,7 +4,7 @@
 
 共享脚本/数据修改会影响两端，场景结构、引用、按钮入口和布局须分别确认。PC改动不能直接整场覆盖PE；只补本次需要的结构和Inspector绑定，保留PE的坐标、字号、颜色与触摸布局。先查Prefab来源/Override，不能因PC可用就推断PE已接线。
 
-平台场景选择由SceneTransitionManager控制：Android/iOS编译宏选PE，Editor可forceMobileSceneInEditor。当前磁盘Build Settings启用StartScene和PE、PC禁用；这是当前配置，未在知识重建中改动。PC二层另在Assets根目录且未列入构建。
+平台场景选择由SceneTransitionManager控制：Android/iOS编译宏选PE，Editor可forceMobileSceneInEditor。当前 Build Settings 启用 StartScene、PC 和 PE。PC 二层位于 Assets/Scenes/，未列入构建。
 
 教程两端共享管理器，PE优先本地化key_pe，当前换牌正文已有中英_pe条目。13页步骤/输入门控按TutorialManagerUI，不能再用旧“PE只有11页”报告判断。
 

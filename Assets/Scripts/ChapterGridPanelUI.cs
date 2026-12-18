@@ -273,7 +273,9 @@ public class ChapterGridPanelUI : MonoBehaviour
     public void RefreshTexts()
     {
         if (titleText != null)
-            titleText.text = LocalizationSystem.GetText("ui.chapter_grid.title", "地图");
+            titleText.text = currentGrid?.residentialDemo == true
+                ? LocalizationSystem.GetText("ui.demo.area", "住宅区")
+                : LocalizationSystem.GetText("ui.chapter_grid.title", "地图");
         if (actionPowerText != null)
             actionPowerText.gameObject.SetActive(false);
     }
@@ -554,6 +556,13 @@ public class ChapterGridPanelUI : MonoBehaviour
         if (currentGrid == null || gridRoot == null)
             return;
 
+        if (scrollRect != null) scrollRect.horizontal = currentGrid.residentialDemo;
+        if (currentGrid.residentialDemo)
+        {
+            BuildDistrictView();
+            return;
+        }
+
         float viewportHeight = scrollRect != null && scrollRect.viewport != null ? scrollRect.viewport.rect.height : rectTransform.rect.height;
         Vector2 cellSize = GetCellSize();
         float stepX = cellSize.x + CellSpacing;
@@ -582,6 +591,63 @@ public class ChapterGridPanelUI : MonoBehaviour
             cells.Add(cell);
         }
         playerMarker.SetAsLastSibling();
+    }
+
+    private void BuildDistrictView()
+    {
+        Canvas.ForceUpdateCanvases();
+        Vector2 viewport = scrollRect != null && scrollRect.viewport != null
+            ? scrollRect.viewport.rect.size : rectTransform.rect.size;
+        Vector2 prefabSize = GetCellSize();
+        float step = Mathf.Clamp(Mathf.Min(viewport.x, viewport.y) / 7.5f, 62f, 88f);
+        playerMarker.localScale = Vector3.one * Mathf.Min(1f, step * 0.76f / Mathf.Max(1f, playerMarker.rect.width));
+        float scale = step * 0.78f / Mathf.Max(prefabSize.x, prefabSize.y);
+        Vector2 span = new Vector2(currentGrid.width - 1, currentGrid.height - 1) * step;
+        // Leave room to centre the marker even on an outer street.
+        Vector2 size = span + viewport;
+        if (scrollContent != null) scrollContent.sizeDelta = new Vector2(span.x, size.y);
+        contentRoot.sizeDelta = size;
+        gridRoot.anchorMin = gridRoot.anchorMax = new Vector2(0.5f, 1f);
+        gridRoot.pivot = Vector2.one * 0.5f;
+        gridRoot.sizeDelta = span + Vector2.one * step;
+        gridRoot.anchoredPosition = Vector2.down * (size.y * 0.5f);
+        Color streetColor = GetHandLineColor();
+        Vector2 Position(RunMapCellModel c) => new Vector2(c.x, c.y) * step - span * 0.5f;
+        foreach (var model in currentGrid.cells)
+        {
+            Vector2 center = Position(model);
+            if ((model.demoExits & 1) != 0) AddStreet(center, Vector2.up, step, streetColor);
+            if ((model.demoExits & 2) != 0) AddStreet(center, Vector2.right, step, streetColor);
+        }
+        foreach (var model in currentGrid.cells)
+        {
+            var cell = CreateCell(model, Position(model), prefabSize);
+            cell.Rect.localScale = Vector3.one * scale;
+            cells.Add(cell);
+        }
+        playerMarker.SetAsLastSibling();
+    }
+
+    private Color GetHandLineColor()
+    {
+        // The foreground filled outline precedes the backing bar in the hand canvas.
+        Transform parent = directionRoot != null ? directionRoot.parent : null;
+        if (parent != null)
+            foreach (Transform child in parent)
+                if (child.TryGetComponent(out SpringLineHighlightUI line) && line.FillEnabled)
+                    return line.color;
+        return labelColor;
+    }
+
+    private void AddStreet(Vector2 origin, Vector2 direction, float step, Color streetColor)
+    {
+        var road = new GameObject("Street", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        road.raycastTarget = false;
+        road.color = streetColor;
+        var rect = road.rectTransform;
+        rect.SetParent(gridRoot, false);
+        rect.anchoredPosition = origin + direction * (step * 0.5f);
+        rect.sizeDelta = (Vector2.one * 0.12f + direction * 0.38f) * step;
     }
 
     private Vector2 GetCellSize()
@@ -720,7 +786,7 @@ public class ChapterGridPanelUI : MonoBehaviour
         if (cell.Model != null && cell.Model.isBoss)
         {
             iconSprite = ResolveBossMapIcon();
-            labelText = "Boss";
+            labelText = LocalizationSystem.GetText("ui.chapter_grid.boss", "Boss");
         }
         else if (cell.Model != null && cell.Model.level != null)
         {
@@ -927,6 +993,16 @@ public class ChapterGridPanelUI : MonoBehaviour
         float scrollableHeight = Mathf.Max(0f, scrollContent.rect.height - scrollRect.viewport.rect.height);
         scrollRect.StopMovement();
         scrollRect.velocity = Vector2.zero;
+        if (currentGrid?.residentialDemo == true)
+        {
+            var target = new Vector2(-playerMarker.anchoredPosition.x,
+                -playerMarker.anchoredPosition.y - scrollRect.viewport.rect.height * 0.5f);
+            scrollTween?.Kill(false);
+            if (instant) scrollContent.anchoredPosition = target;
+            else scrollTween = scrollContent.DOAnchorPos(target, verticalScrollFollowDuration)
+                .SetEase(verticalScrollFollowEase).SetTarget(this);
+            return;
+        }
         if (scrollableHeight <= 0f)
         {
             scrollContent.anchoredPosition = Vector2.zero;

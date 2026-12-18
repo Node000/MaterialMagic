@@ -14,7 +14,7 @@
     },
     {
       "key": "buff.burning.desc",
-      "text": "Enemies take Burning damage at the start of the enemy turn, before any enemy acts. The player takes it at the start of their turn. Take damage equal to the stack count, then halve the stacks. This damage ignores Shield and Vulnerable."
+      "text": "At the start of its turn, the target takes 1 damage per stack, then loses half its stacks. Ignores Shield."
     },
     {
       "key": "buff.weak.name",
@@ -46,7 +46,7 @@
     },
     {
       "key": "buff.arc.desc",
-      "text": "Whenever an item triggers, this target takes extra damage equal to the stack count. This damage is not affected by Vulnerable. Cleared at turn end."
+      "text": "This turn, whenever an item triggers, the target takes 1 extra damage per stack."
     },
     {
       "key": "buff.spell_power.name",
@@ -62,7 +62,7 @@
     },
     {
       "key": "buff.charge_next_draw.desc",
-      "text": "The first {0} arrows drawn next turn gain Charge. Consumes 1 stack per arrow and clears remaining stacks after drawing."
+      "text": "The first {0} arrows drawn next turn gain Charge."
     },
     {
       "key": "buff.burning_next_turn.name",
@@ -70,11 +70,11 @@
     },
     {
       "key": "buff.burning_next_turn.desc",
-      "text": "At the start of next turn, gain Burn equal to the stack count, then clear this."
+      "text": "Gain 1 Burn per stack at the start of your next turn."
     },
     {
       "key": "buff.shield_reflect.name",
-      "text": "Shield Thorns"
+      "text": "Shield Reflect"
     },
     {
       "key": "buff.shield_reflect.desc",
@@ -94,15 +94,15 @@
     },
     {
       "key": "buff.extra_draw.desc",
-      "text": "Draw extra cards equal to the stack count, then clear this after drawing."
+      "text": "Draw 1 extra card per stack."
     },
     {
       "key": "buff.extra_refresh.name",
-      "text": "Extra Refresh"
+      "text": "Extra Redraw"
     },
     {
       "key": "buff.extra_refresh.desc",
-      "text": "After next turn starts, gain extra redraw chances equal to the stack count, then clear this."
+      "text": "Gain 1 extra redraw per stack next turn."
     },
     {
       "key": "buff.sturdy.name",
@@ -110,7 +110,7 @@
     },
     {
       "key": "buff.sturdy.desc",
-      "text": "The first {0} arrows drawn next turn gain Sturdy. Consumes 1 stack per arrow and clears remaining stacks after drawing."
+      "text": "The first {0} arrows drawn next turn gain Sturdy."
     },
     {
       "key": "buff.stable.name",
@@ -134,7 +134,7 @@
     },
     {
       "key": "buff.defense_power.desc",
-      "text": "Each stack increases Shield gained by 1. Cleared at the end of the player turn; enemies keep it while active."
+      "text": "Each stack increases Shield gained by 1. Players lose all stacks at the end of their turn. Enemies keep theirs."
     },
     {
       "key": "buff.burn_on_attack.name",
@@ -142,7 +142,7 @@
     },
     {
       "key": "buff.burn_on_attack.desc",
-      "text": "This turn, whenever this unit attacks, it gains Burning equal to the stack count."
+      "text": "This turn, each time this unit attacks, it gains 1 Burn per stack."
     },
     {
       "key": "buff.repeat_spell.name",
@@ -166,7 +166,7 @@
     },
     {
       "key": "buff.vortex_next_draw.desc",
-      "text": "The first {0} arrows drawn next turn gain Vortex. Consumes 1 stack per arrow and clears remaining stacks after drawing."
+      "text": "The first {0} arrows drawn next turn gain Vortex."
     },
     {
       "key": "buff.eggdeathexplosion.name",
@@ -198,11 +198,11 @@
     },
     {
       "key": "buff.attributedisabled.desc",
-      "text": "Arrows of the specified direction you draw this turn gain [Disabled] and cannot be played."
+      "text": "Arrows of the specified direction added to your hand this turn gain 【Disabled】."
     },
     {
       "key": "buff.attributedisabled.desc_with_material",
-      "text": "{0} arrows you draw this turn gain [Disabled] and cannot be played."
+      "text": "{0} arrows added to your hand this turn gain 【Disabled】."
     },
     {
       "key": "buff.curse.name",
@@ -222,7 +222,7 @@
     },
     {
       "key": "buff.directionweakbonus.name",
-      "text": "Down: Bonus Debuff"
+      "text": "Down: Extra Debuff Stacks"
     },
     {
       "key": "buff.directionweakbonus.desc",
@@ -258,7 +258,7 @@
     },
     {
       "key": "buff.preparedshield.desc",
-      "text": "At the start of next turn, gain Shield equal to the stack count, then clear this."
+      "text": "Gain 1 Shield per stack at the start of your next turn."
     },
     {
       "key": "buff.kindling_next_draw.name",
@@ -266,7 +266,7 @@
     },
     {
       "key": "buff.kindling_next_draw.desc",
-      "text": "The first {0} arrows drawn next turn gain 【Kindling】. Consumes 1 stack per arrow and clears remaining stacks after drawing."
+      "text": "The first {0} arrows drawn next turn gain 【Kindling】."
     },
     {
       "key": "buff.draw_on_enemy_attack.name",
@@ -278,11 +278,11 @@
     },
     {
       "key": "buff.burning_on_enemy_attack.name",
-      "text": "Counter Burning"
+      "text": "Counter Burn"
     },
     {
       "key": "buff.burning_on_enemy_attack.desc",
-      "text": "This turn, whenever an enemy attacks, the attacker gains {0} Burning."
+      "text": "This turn, each time an enemy attacks, it gains {0} Burn."
     },
     {
       "key": "buff.extra_draw_on_enemy_damage.name",
@@ -314,7 +314,7 @@
     },
     {
       "key": "buff.next_magic_repeat.desc",
-      "text": "The next item triggers {0} extra time(s), then clear this."
+      "text": "The next item triggers {0} extra time(s)."
     },
     {
       "key": "buff.keep_hand.name",
@@ -322,7 +322,7 @@
     },
     {
       "key": "buff.keep_hand.desc",
-      "text": "Keep your hand at the end of your next player turn, then clear this."
+      "text": "Keep your hand the next time your turn ends."
     },
     {
       "key": "buff.lazy_next_draw.name",
@@ -330,7 +330,7 @@
     },
     {
       "key": "buff.lazy_next_draw.desc",
-      "text": "Draw {0} fewer card(s) next turn, then clear this after drawing."
+      "text": "Draw {0} fewer card(s) next turn."
     },
     {
       "key": "buff.claw.name",
@@ -362,15 +362,15 @@
     },
     {
       "key": "buff.retained_next_draw.desc",
-      "text": "The first {0} arrows drawn next turn gain 【Retained】. Consumes 1 stack per arrow and clears remaining stacks after drawing."
+      "text": "The first {0} arrows drawn next turn gain 【Retained】."
     },
     {
       "key": "buff.double_enemy_burning_on_turn_end.name",
-      "text": "Double Burning"
+      "text": "Double Burn"
     },
     {
       "key": "buff.double_enemy_burning_on_turn_end.desc",
-      "text": "At player turn end, double this target's Burning stacks, then clear this."
+      "text": "Double the target's Burn stacks at the end of your turn."
     },
     {
       "key": "buff.extra_enemy_debuff.name",
@@ -394,7 +394,7 @@
     },
     {
       "key": "buff.keep_shield_next_turn.desc",
-      "text": "At next turn start, do not clear Shield, then clear this."
+      "text": "Keep your Shield at the start of your next turn."
     },
     {
       "key": "buff.burning_damage_shield_next_turn.name",
@@ -402,7 +402,7 @@
     },
     {
       "key": "buff.burning_damage_shield_next_turn.desc",
-      "text": "This turn, when an enemy takes Burning damage, gain prepared Shield next turn equal to damage x {0}."
+      "text": "This turn, when an enemy takes Burn damage, gain prepared Shield next turn equal to damage x {0}."
     },
     {
       "key": "buff.spell_power_on_extra_draw.name",
@@ -434,7 +434,7 @@
     },
     {
       "key": "buff.weak_next_turn.desc",
-      "text": "At turn start, gain Weak equal to the stack count, then clear this."
+      "text": "Gain 1 Weak per stack at the start of your next turn."
     },
     {
       "key": "buff.foam_shield.name",
@@ -450,23 +450,15 @@
     },
     {
       "key": "buff.shield_on_next_draw.desc",
-      "text": "At the start of next turn, gain {0} Shield for each card drawn, then clear this."
-    },
-    {
-      "key": "modifier.sturdy.name",
-      "text": "Sturdy"
-    },
-    {
-      "key": "modifier.sturdy.desc",
-      "text": "When this arrow triggers an item, gain 1 Shield."
+      "text": "At the start of your next turn, gain {0} Shield for each card drawn."
     },
     {
       "key": "buff.refresh_limit_next_turn.name",
-      "text": "Fewer Refreshes Next Turn"
+      "text": "Fewer Redraws Next Turn"
     },
     {
       "key": "buff.refresh_limit_next_turn.desc",
-      "text": "Have {0} fewer refresh chance(s) next turn."
+      "text": "You have {0} fewer redraw(s) next turn."
     },
     {
       "key": "buff.random_next_draw.name",
@@ -474,7 +466,7 @@
     },
     {
       "key": "buff.random_next_draw.desc",
-      "text": "The first {0} arrows drawn next turn gain Random. Consumes 1 stack per arrow and clears remaining stacks after drawing."
+      "text": "The first {0} arrows drawn next turn gain Random."
     },
     {
       "key": "buff.temporary_proliferating_next_draw.name",
@@ -482,7 +474,7 @@
     },
     {
       "key": "buff.temporary_proliferating_next_draw.desc",
-      "text": "The first {0} arrows drawn next turn gain Temporary and Proliferating. Consumes 1 stack per arrow and clears remaining stacks after drawing."
+      "text": "The first {0} arrows drawn next turn gain Temporary and Proliferating."
     },
     {
       "key": "buff.hand_limit_next_turn.name",
@@ -498,7 +490,7 @@
     },
     {
       "key": "buff.rain_banner.desc",
-      "text": "After drawing next turn, add {0} Temporary Down arrows to your hand, up to your hand limit."
+      "text": "Add {0} Temporary Down arrows to your hand next turn."
     }
   ]
 }

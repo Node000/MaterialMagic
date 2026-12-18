@@ -1,0 +1,8 @@
+[
+  { "valid": true, "ranges": { "battle": { "max": 1 }, "elite": { "min": 1 }, "event": { "max": 0 } } },
+  { "valid": true, "ranges": { "reward": { "min": 1, "max": null } } },
+  { "valid": false, "ranges": { "elite": { "min": 2 }, "battle": { "max": 1 } } },
+  { "valid": false, "ranges": { "event": { "min": 3, "max": 2 } } },
+  { "valid": false, "ranges": { "reward": { "max": -1 } } },
+  { "valid": false, "ranges": { "battle": { "min": 1.5 } } }
+]

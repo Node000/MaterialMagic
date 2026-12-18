@@ -4,8 +4,8 @@
 
 ## 构建/平台
 
-- 当前磁盘 Build Settings 启用 StartScene 和 PE，PC 禁用；从菜单选择 PC 的源码路径存在，但这个列表不能支持完整 PC 构建流程。未改平台设置。
-- PC 二层场景实际在 `Assets/SampleScene_PC_SecondFloor.unity`，未列入构建。EnterSecondFloor 仅有定义，没有常规流程调用者。
+- StartScene、PC 和 PE 都已加入构建，平台包的启动流程仍需分别验收。
+- PC 二层场景实际在 `Assets/Scenes/SampleScene_PC_SecondFloor.unity`，未列入构建。EnterSecondFloor 仅有定义，没有常规流程调用者。
 - 规则分离已完成 Unity 程序集编译 / 268项EditMode与独立宿主smoke；PC/PE隔离战斗、奖励、商店及真实射线交互已补验，详见运行验收报告；正式菜单/槽位、全面画面、真机、二层正式入口与后台未验。二层原型已委托纯Move/Turn/Reveal，不等于新增常规入口。
 
 ## 内容与节点

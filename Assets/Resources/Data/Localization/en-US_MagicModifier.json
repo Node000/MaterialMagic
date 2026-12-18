@@ -2,11 +2,11 @@
   "items": [
     {
       "key": "ui.magic_modifier.panel.title",
-      "text": "Choose Item Enhancement"
+      "text": "Choose an Item Upgrade"
     },
     {
       "key": "ui.magic_modifier.panel.hint",
-      "text": "Choose an enhancement, then click an existing item to enchant it; an existing enhancement will be replaced."
+      "text": "Choose an upgrade, then click an item to apply it. This replaces any existing upgrade."
     },
     {
       "key": "ui.magic_modifier.panel.back",
@@ -14,7 +14,7 @@
     },
     {
       "key": "ui.magic_modifier.panel.empty",
-      "text": "No item enhancements available"
+      "text": "No item upgrades available"
     },
     {
       "key": "ui.magic_modifier.empty_slot",
@@ -22,11 +22,11 @@
     },
     {
       "key": "ui.magic_modifier.already_has_modifier",
-      "text": "This item already has an enhancement; the old one will be replaced."
+      "text": "This will replace the item’s current upgrade."
     },
     {
       "key": "ui.magic_modifier.not_applicable",
-      "text": "This enhancement cannot be applied to that item!"
+      "text": "This upgrade cannot be applied to that item!"
     },
     {
       "key": "magic_modifier.echo_recast.name",
@@ -50,7 +50,7 @@
     },
     {
       "key": "magic_modifier.pioneer_extra_draw.desc",
-      "text": "If this item triggered 2 times this turn, draw 1 extra arrow next turn."
+      "text": "After this item triggers twice in a turn, draw 1 extra arrow next turn."
     },
     {
       "key": "magic_modifier.mercury_weak.name",
@@ -66,7 +66,7 @@
     },
     {
       "key": "magic_modifier.mirror_reverse_recipe.desc",
-      "text": "This item's recipe order is reversed."
+      "text": "Reverse this item's recipe."
     },
     {
       "key": "magic_modifier.rupture_vulnerable.name",
@@ -106,11 +106,11 @@
     },
     {
       "key": "rest.option.study",
-      "text": "Item Enhancement"
+      "text": "Item Upgrade"
     },
     {
       "key": "rest.option.study.effect",
-      "text": "Choose 1 of 2 enhancements and enchant an item with it."
+      "text": "Choose 1 of 2 upgrades to apply to an item."
     },
     {
       "key": "rest.option.arrow_modifier",
@@ -118,7 +118,7 @@
     },
     {
       "key": "rest.option.arrow_modifier.effect",
-      "text": "Choose 1 of 2 enhancements and enchant an arrow with it."
+      "text": "Choose 1 of 2 enchantments to apply to an arrow."
     },
     {
       "key": "rest.default_heal",

@@ -175,6 +175,11 @@ public static class RunSaveSystem
             return;
 
         RunSaveData data = CreateRunEndSnapshot(player, mapNodes, currentMapNodeIndex, chapter, currentLevel, playSeconds);
+        if (data?.mapGrid?.residentialDemo == true)
+        {
+            ClearCurrentRun();
+            return;
+        }
         if (data != null)
         {
             AppendHistoryRecord(data, resultType, playSeconds);
@@ -523,9 +528,8 @@ public static class RunSaveSystem
     {
         PlayerSaveData player = data.player;
         int totalNodeCount = data.mapNodes != null ? data.mapNodes.Length : 0;
-        int progressNode = totalNodeCount > 0 ? Mathf.Clamp(data.currentMapNodeIndex + 1, 1, totalNodeCount) : 0;
         string resultText = resultType.ToString();
-        return new RunHistoryRecordData
+        var record = new RunHistoryRecordData
         {
             historyVersion = HistoryVersion,
             gameVersion = Application.version,
@@ -538,7 +542,6 @@ public static class RunSaveSystem
             currentMapNodeIndex = data.currentMapNodeIndex,
             totalMapNodeCount = totalNodeCount,
             currentLevelNumericId = data.currentNode != null ? data.currentNode.levelId : 0,
-            progressText = BuildProgressText(data.chapterNumericId, progressNode, totalNodeCount, data.currentNode != null ? data.currentNode.levelId : 0),
             ascensionLevel = data.difficulty != null ? data.difficulty.ascensionLevel : 0,
             maxHealth = player != null ? player.maxHealth : 0,
             currentHealth = player != null ? player.currentHealth : 0,
@@ -547,13 +550,24 @@ public static class RunSaveSystem
             magicBook = player != null && player.magicBook != null ? player.magicBook : Array.Empty<MagicSlotSaveData>(),
             deck = player != null && player.deck != null ? player.deck : Array.Empty<MaterialCardSaveData>()
         };
+        record.progressText = FormatHistoryProgress(record);
+        return record;
     }
 
-    private static string BuildProgressText(int chapterNumericId, int progressNode, int totalNodeCount, int currentLevelId)
+    // Saved progressText is a snapshot in the language used when the run ended.
+    public static string FormatHistoryProgress(RunHistoryRecordData record)
     {
-        string chapterText = chapterNumericId > 0 ? $"章节 {chapterNumericId}" : "未知章节";
-        string nodeText = totalNodeCount > 0 ? $"{progressNode}/{totalNodeCount}" : "未知进度";
-        LevelData level = GetLevel(currentLevelId);
+        int id = record.chapterNumericId;
+        string chapterText = id > 0
+            ? string.Format(LocalizationSystem.GetText("ui.run_history.chapter", "章节 {0}"), id)
+            : LocalizationSystem.GetText("ui.run_history.unknown_chapter", "未知章节");
+        if (id > 0 && GameDataDatabase.TryGetChapterData(id, out ChapterData chapter))
+            chapterText = LocalizationSystem.GetText(chapter.nameKey, chapterText);
+        int total = record.totalMapNodeCount;
+        string nodeText = total > 0
+            ? $"{Mathf.Clamp(record.currentMapNodeIndex + 1, 1, total)}/{total}"
+            : LocalizationSystem.GetText("ui.run_history.unknown_progress", "未知进度");
+        LevelData level = GetLevel(record.currentLevelNumericId);
         string levelText = level != null ? LocalizationSystem.GetText(level.titleKey, LevelTypeText.GetName(level.levelType)) : string.Empty;
         return string.IsNullOrEmpty(levelText) ? $"{chapterText} · {nodeText}" : $"{chapterText} · {nodeText} · {levelText}";
     }
@@ -571,7 +585,7 @@ public static class RunSaveSystem
         }
 
         int arrowCount = player.deck != null ? player.deck.Length : 0;
-        return $"道具 {magicCount} / 箭头 {arrowCount}";
+        return string.Format(LocalizationSystem.GetText("ui.run_history.build.summary", "道具 {0} / 箭头 {1}"), magicCount, arrowCount);
     }
 
 }

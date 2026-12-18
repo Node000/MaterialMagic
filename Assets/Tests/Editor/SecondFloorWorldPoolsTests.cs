@@ -331,6 +331,32 @@ public sealed class SecondFloorWorldPoolsTests
     }
 
     [Test]
+    public void RegionBoundsMatchPlotWeaveFixtures()
+    {
+        string path = System.IO.Path.Combine(Application.dataPath, "..", "ExternalTool", "PlotWeave",
+            "tests", "fixtures", "region-bounds.json");
+        var cases = JArray.Parse(System.IO.File.ReadAllText(path));
+        Assert.That(cases.Count, Is.Positive);
+        var doc = JObject.Parse(BuildFourTierJson());
+        doc["kind"] = "plotweave-world-assembly";
+        var entry = (JObject)doc["pools"][0]["entries"][0];
+        entry["patternLibraryId"] = "Main";
+        entry["spawnRegionSlot"] = "A";
+        entry["regionLinks"] = new JArray();
+        var slot = new JObject { ["regionTypeId"] = "suburb_1", ["stripMin"] = 5, ["stripMax"] = 6, ["maxNoLoop"] = 1 };
+        entry["regions"] = new JArray(slot);
+        foreach (var item in cases)
+        {
+            slot["cellRanges"] = item["ranges"];
+            string json = doc.ToString();
+            if ((bool)item["valid"])
+                Assert.DoesNotThrow(() => SecondFloorMapPools.Read(json), item.ToString());
+            else
+                Assert.Throws<FormatException>(() => SecondFloorMapPools.Read(json), item.ToString());
+        }
+    }
+
+    [Test]
     public void RegionCellRangesApplyShopRewardAndRejectImpossibleBounds()
     {
         var doc = JObject.Parse(BuildFourTierJson());

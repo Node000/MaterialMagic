@@ -55,6 +55,7 @@ public class MagicItemView : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
     private readonly List<Image> recipeBlocks = new List<Image>();
     private readonly Color emptyBackgroundColor = new Color(0.08f, 0.08f, 0.12f, 1f);
     private MagicModel magic;
+    private bool? iconAspectBeforeCodexLock;
     private Tween pulseTween;
     private Tween modifierMarkerTween;
     private Tween localDetailTooltipTween;
@@ -148,9 +149,23 @@ public class MagicItemView : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
         HideSellPopupImmediate();
         SetSlotFillVisible(true);
 
+        RefreshBoundVisual();
+        SetHoverHighlightEnabled(true);
+        RebuildRecipe();
+    }
+
+    internal void RefreshBoundVisual()
+    {
+        if (magic == null)
+            return;
         SetIconVisible(true);
         if (iconImage != null)
         {
+            if (iconAspectBeforeCodexLock.HasValue)
+            {
+                iconImage.preserveAspect = iconAspectBeforeCodexLock.Value;
+                iconAspectBeforeCodexLock = null;
+            }
             iconImage.sprite = LoadMagicIcon(magic.Data.iconName);
             iconImage.color = Color.white;
         }
@@ -159,8 +174,6 @@ public class MagicItemView : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
             magicNameText.text = magic.Name;
 
         SetModifierMarker(magic.PrimaryModifier);
-        SetHoverHighlightEnabled(true);
-        RebuildRecipe();
     }
 
     public void SetCodexLockedVisual(string placeholderText, Sprite placeholderIcon)
@@ -169,6 +182,7 @@ public class MagicItemView : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
 
         if (iconImage != null)
         {
+            iconAspectBeforeCodexLock ??= iconImage.preserveAspect;
             iconImage.sprite = placeholderIcon;
             iconImage.color = Color.white;
             iconImage.preserveAspect = true;
@@ -259,7 +273,7 @@ public class MagicItemView : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
         sellButton.gameObject.SetActive(true);
         sellButton.transform.localScale = tooltipHiddenScale;
         if (sellButtonText != null)
-            sellButtonText.text = "卖出 " + price + "$";
+            sellButtonText.text = string.Format(LocalizationSystem.GetText("ui.item.sell_price", "卖出 {0}$"), price);
         if (sellButtonCanvasGroup != null)
         {
             sellButtonCanvasGroup.alpha = 0f;

@@ -42,7 +42,7 @@
     },
     {
       "key": "magic_modifier.searing_burning.desc",
-      "text": "本道具触发后，额外施加1层【燃烧】"
+      "text": "此道具触发后，额外施加1层【燃烧】"
     },
     {
       "key": "magic_modifier.pioneer_extra_draw.name",
@@ -50,7 +50,7 @@
     },
     {
       "key": "magic_modifier.pioneer_extra_draw.desc",
-      "text": "若此道具在本回合中触发了2次，下回合额外抽取1张素材"
+      "text": "本回合此道具触发2次后，下回合额外抽1张素材"
     },
     {
       "key": "magic_modifier.mercury_weak.name",
@@ -66,7 +66,7 @@
     },
     {
       "key": "magic_modifier.mirror_reverse_recipe.desc",
-      "text": "此道具的配方顺序被倒置"
+      "text": "反转此道具的配方顺序"
     },
     {
       "key": "magic_modifier.rupture_vulnerable.name",

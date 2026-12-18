@@ -1,5 +1,5 @@
 using System;
-#if UNITY_EDITOR || (DEVELOPMENT_BUILD && MATERIALMAGIC_QA_UNLOCK)
+#if UNITY_EDITOR || OXY_PUBLISHER || (DEVELOPMENT_BUILD && MATERIALMAGIC_QA_UNLOCK)
 using System.Collections.Generic;
 #endif
 using System.IO;
@@ -59,7 +59,7 @@ public static class MagicCodexProgressSystem
         SaveCurrent(progress);
     }
 
-#if UNITY_EDITOR || (DEVELOPMENT_BUILD && MATERIALMAGIC_QA_UNLOCK)
+#if UNITY_EDITOR || OXY_PUBLISHER || (DEVELOPMENT_BUILD && MATERIALMAGIC_QA_UNLOCK)
     internal static void DiscoverAllForQA(int slotIndex)
     {
         MagicCodexProgressData progress = Load(slotIndex);

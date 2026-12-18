@@ -44,6 +44,13 @@ public class RunResultPanelUI : MonoBehaviour
 
     public void ShowVictory(float playSeconds, IReadOnlyList<string> magicNames, bool tutorialVictory = false)
     {
+        if (owner?.ChapterMapGrid?.residentialDemo == true)
+        {
+            Show(LocalizationSystem.GetText("ui.demo.win", "试玩通关"),
+                LocalizationSystem.GetText("ui.demo.body", "你击败了住宅区首领！\n探索用时 {0}\n感谢试玩《有氧地下城》").Replace("{0}", FormatPlayTime(playSeconds)),
+                LocalizationSystem.GetText("ui.demo.return", "返回标题"));
+            return;
+        }
         string bodyTemplate = tutorialVictory
             ? LocalizationSystem.GetText("ui.run_result.victory.tutorial.body", "恭喜你完成了新手教程！")
             : LocalizationSystem.GetText(

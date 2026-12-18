@@ -279,7 +279,7 @@ public class RunHistoryPanelUI : MonoBehaviour
         builder.AppendLine(string.Format(LocalizationSystem.GetText("ui.run_history.detail.time", "用时：{0}"), FormatPlayTime(record.playSeconds)));
         if (!string.IsNullOrEmpty(record.startConfigId) && GameDataDatabase.TryGetPlayerStartConfigData(record.startConfigId, out PlayerStartConfigData config))
             builder.AppendLine(string.Format(LocalizationSystem.GetText("ui.run_history.detail.character", "角色：{0}"), LocalizationSystem.GetText(config.displayNameKey, config.displayName)));
-        builder.AppendLine(string.Format(LocalizationSystem.GetText("ui.run_history.detail.progress", "进度：{0}"), record.progressText));
+        builder.AppendLine(string.Format(LocalizationSystem.GetText("ui.run_history.detail.progress", "进度：{0}"), RunSaveSystem.FormatHistoryProgress(record)));
         builder.AppendLine(string.Format(LocalizationSystem.GetText("ui.run_history.detail.ascension", "进阶：{0}"), AscensionUIUtility.FormatLevel(record.ascensionLevel)));
         builder.AppendLine(string.Format(LocalizationSystem.GetText("ui.run_history.detail.health", "生命：{0}/{1}"), record.currentHealth, record.maxHealth));
         builder.AppendLine(string.Format(LocalizationSystem.GetText("ui.run_history.detail.gold", "金币：{0}"), record.gold));
@@ -308,7 +308,7 @@ public class RunHistoryPanelUI : MonoBehaviour
         builder.AppendLine();
         builder.Append(LocalizationSystem.GetText("ui.run_history.build.arrow_prefix", "箭头："));
         builder.Append(record.deck != null ? record.deck.Length : 0);
-        builder.Append(LocalizationSystem.GetText("ui.run_history.build.arrow_count_suffix", "张"));
+        builder.Append(LocalizationSystem.GetText("ui.run_history.build.arrow_count_suffix"));
         return builder.ToString();
     }
 

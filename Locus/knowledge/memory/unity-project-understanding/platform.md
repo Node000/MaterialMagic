@@ -36,4 +36,4 @@ PlatformPolicyTests已纳入268/268通过的最终合并EditMode批次，仅验�
 
 政策/UI行为事实见 `Assets/Docs/隐私授权UI需求与文案.md`；政策起草文件不代表已发布或法律审核通过。不从SDK能力推断本游戏采集范围，不把登录成功等同实名认证/防沉迷完成。发布日期、主体、删除流程与服务端保留期限需运营证据。
 
-SceneTransitionManager平台宏Android/iOS选择PE，Editor可forceMobileSceneInEditor；当前Build Settings的PC禁用限制见PROJECT。构建窗口Android重绘和构建后刷新曾崩溃，先看Editor.log判成功与崩溃先后，别无依据重写游戏代码。
+SceneTransitionManager平台宏Android/iOS选择PE，Editor可forceMobileSceneInEditor；构建场景及验证边界见PROJECT。构建窗口Android重绘和构建后刷新曾崩溃，先看Editor.log判成功与崩溃先后，别无依据重写游戏代码。

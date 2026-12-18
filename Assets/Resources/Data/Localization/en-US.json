@@ -1,6 +1,22 @@
 {
   "items": [
     {
+      "key": "level.debug_boss.title",
+      "text": "Boss Test"
+    },
+    {
+      "key": "level.battle_023.title",
+      "text": "Battle 23"
+    },
+    {
+      "key": "level.battle_022.title",
+      "text": "Battle 22"
+    },
+    {
+      "key": "level.battle_021.title",
+      "text": "Battle 21"
+    },
+    {
       "key": "magic.fireball_art.name",
       "text": "Molotov"
     },
@@ -50,7 +66,7 @@
     },
     {
       "key": "magic.magma.name",
-      "text": "Ramen"
+      "text": "Spicy Chicken Ramen"
     },
     {
       "key": "magic.magma.desc",
@@ -102,7 +118,7 @@
     },
     {
       "key": "magic.burning_wind.desc",
-      "text": "Gain Item Echo this turn. (Item Echo: items trigger one extra time.)"
+      "text": "Gain Item Echo this turn."
     },
     {
       "key": "magic.lightning.name",
@@ -134,7 +150,7 @@
     },
     {
       "key": "magic.gale.desc",
-      "text": "Gain 1 Extra Draw. The next 3 arrows drawn next turn gain Retain."
+      "text": "Gain 1 Extra Draw. The first 3 arrows you draw next turn gain Retained."
     },
     {
       "key": "magic.ice_pick.desc",
@@ -238,7 +254,7 @@
     },
     {
       "key": "magic.thorn_bush.desc",
-      "text": "Gain 3 Shield and gain Shield Thorns."
+      "text": "Gain 3 Shield and Shield Reflect."
     },
     {
       "key": "magic.refine.name",
@@ -254,7 +270,7 @@
     },
     {
       "key": "magic.earth_hand.desc",
-      "text": "Gain 10 Shield. Deal damage to all enemies equal to your current Shield."
+      "text": "Gain 10 Shield. Deal damage equal to your Shield to all enemies."
     },
     {
       "key": "chapter.001.name",
@@ -386,7 +402,7 @@
     },
     {
       "key": "magic.rain_banner.desc",
-      "text": "Immediately add 3 Temporary Down arrows to your hand. After drawing next turn, add 2 Temporary Down arrows to your hand. Both grants respect your hand limit."
+      "text": "Add 3 Temporary Down arrows to your hand and 2 more next turn."
     },
     {
       "key": "magic.lighter.name",
@@ -410,7 +426,7 @@
     },
     {
       "key": "magic.can.desc",
-      "text": "This turn, when an enemy takes Burning damage, gain Shield next turn equal to the damage."
+      "text": "This turn, when an enemy takes Burn damage, gain Shield next turn equal to the damage."
     },
     {
       "key": "magic.plastic_bag.name",
@@ -450,7 +466,7 @@
     },
     {
       "key": "magic.chloroplast.desc",
-      "text": "This turn, Shield can be kept until next turn."
+      "text": "Keep your Shield until next turn."
     },
     {
       "key": "magic.bubble_gum.name",
@@ -514,7 +530,7 @@
     },
     {
       "key": "magic.blueprint.desc",
-      "text": "Copy the trigger requirements and base cast effect of the item in the adjacent slot to the right, in the same row."
+      "text": "Copy the recipe and base effect of the item immediately to the right."
     },
     {
       "key": "magic.bar_chart.name",
@@ -522,7 +538,7 @@
     },
     {
       "key": "magic.bar_chart.desc",
-      "text": "On entering a new room, change this item's current sell price by a random amount from -2 to +2 Gold. Changes stack, but the price cannot fall below 0."
+      "text": "Whenever you enter a room, the sell price changes by a random amount from -2 to +2 Gold."
     },
     {
       "key": "chapter.tutorial.name",

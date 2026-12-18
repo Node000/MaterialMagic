@@ -348,7 +348,12 @@ public static class LocalizationSystem
             return;
 
         initialized = true;
-        string savedLanguage = PlayerPrefs.GetString(LanguagePrefsKey, DefaultLanguage);
+#if OXY_PUBLISHER
+        const string initialLanguage = "en-US";
+#else
+        const string initialLanguage = DefaultLanguage;
+#endif
+        string savedLanguage = PlayerPrefs.GetString(LanguagePrefsKey, initialLanguage);
         LoadLanguage(savedLanguage);
     }
 

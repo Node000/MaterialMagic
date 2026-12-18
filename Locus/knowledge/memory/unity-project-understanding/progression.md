@@ -14,9 +14,11 @@ StartAscensionSelectionUI、AscensionDetailPanelUI、AscensionTopBarIndicatorUI�
 
 `Assets/Scripts/Data/UnlockSystem.cs`按targetType/targetId规则过滤开局、道具、箭头附魔、道具强化；没有规则通常默认开放。Magic可先按字符串id规则，再按numericId回退。UnityAdapters/UnlockProgressSaveSystem经RuleProfilePersistence端口持久化进度；每世界Rules.Profile是detached固定输入，Simulation不读写真实profile；正常运行结算调用推进与弹窗；教程隔离，不用调试授予代替正式条件验证。
 
-主菜单设置中的「开发者模式」只开放给 Editor 和显式启用 `MATERIALMAGIC_QA_UNLOCK` 的 Development Build。QA 包在目标平台的 Player Settings → Scripting Define Symbols 添加该宏；不要用仅传给脚本编译器的临时 define 代替。构建场景处理器移除非 QA 包的整个按钮子树，解锁执行逻辑也不编入。QA 玩家包的玩法存档用 `Save_QA` 和独立选槽键，不与正式 `Save` 共用；Editor 默认仍使用当前存档，可用绝对路径环境变量 `MATERIALMAGIC_EDITOR_SAVE_PATH` 隔离验证。
+主菜单设置中的「一键全解」开放给 Editor、带 `OXY_PUBLISHER` 的发行商包和显式启用 `MATERIALMAGIC_QA_UNLOCK` 的 Development Build。构建场景处理器读取目标平台的 Scripting Define Symbols，普通正式包移除按钮子树且不编入解锁逻辑。发行商用 Oxy Dungeon 原有的 Save 和选槽键，QA 玩家包用 Save_QA 和独立选槽键。Editor 可用绝对路径环境变量 `MATERIALMAGIC_EDITOR_SAVE_PATH` 隔离验证。
 
 确认后 `DeveloperUnlockService` 只给当前槽补规则、开放进阶上限、点亮现有道具图鉴；不伪造通关、不清原弹窗队列、不修改正在进行的局。操作持久化，可重复调用补后续内容；图鉴/解锁各写自己的文件，失败可以重试。
+
+主菜单预先创建图鉴条目。每次打开图鉴，StartMagicCodexPanelUI 按当前槽刷新；StartMagicCodexItemUI 从锁定切换为已发现时，通过 MagicItemView.RefreshBoundVisual 恢复已绑定道具的图标、名称和标记。验证全解时也要检查同一会话中预热过的卡片，单看发现数量无法确认占位图已替换。
 
 `Assets/Scripts/Data/ArrowUpgradeSystem.cs`、ArrowUpgradeConfig、ArrowUpgradePanelUI与Visual配置已存在；RunSaveSystem保存节点ID、下回合护盾等，PlayerState基础效果接入。二层入口未正式串联，不能把“强化系统存在”写成“二层过渡流程完成”。数值/颜色从SO和现有视觉配置读，不复制到代码默认值。
 

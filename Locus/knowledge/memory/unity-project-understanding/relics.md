@@ -27,6 +27,8 @@ aiEditMode: inherit
 
 ## 获得、保存与边界
 
+遗物名称和说明由 RelicData 的 nameKey、descriptionKey 对应到 Assets/Resources/Data/Localization/ 下的 zh-CN_Relic.json 和 en-US_Relic.json。数值写在文案中，改配置时需同步两种语言。
+
 RelicOfferService.Create 固定候选并写 PendingRelicOffer，未领取同池不重掷；TryClaim 验权威 pending ID/价格，重复/过时副本不能再次领取。服务没有 UI/IO，实际渠道接入时需库存、金币、领取阶段一同安全保存。GoldBonus 只修正常 Reward，不修 Refund/Compensation/Spend；金币动画已改一次规则提交，飞行金币只推进显示。
 
 RunSaveSystem v4 保存遗物状态和 pending，v3 缺字段为空；未知 ID/script/状态版本保留为禁用占位。恢复不重播 Acquired、不补偿、不推进 RNG。玩家战斗快照 runtimeBuffs 保存 Buff 私有计数/待下回合标记，通过工厂直接恢复不经 AddBuff。仍按现有节点检查点频率，不承诺任意动画中途/所有旧临时状态完整恢复。正式渠道 UI 阶段、GainRelic case、既有商店商品、二层流程尚未接入。

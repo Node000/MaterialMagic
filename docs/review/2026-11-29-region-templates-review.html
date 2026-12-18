@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>区域条带选择｜设计评审</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #FBFBF9; --card: #FFFFFF; --ink: #22262C; --muted: #5A6470; --line: #DFE3E1;
+    --accent: #0E7C6F; --accent-soft: #E7F1EF; --nut-bg: #EFF5F3; --nut-line: #C9DAD6;
+    --ok: #2E7D4F; --warn: #9A6B15; --bad: #A8443A;
+    --ok-bg: #E8F3EC; --warn-bg: #F7EFDD; --bad-bg: #F7E7E4;
+    --code-bg: #F3F4F2; --flow-bg: #F6F7F5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #14171A; --card: #1B1F23; --ink: #E6E9EA; --muted: #99A3AC; --line: #2D3337;
+      --accent: #43BFAD; --accent-soft: #1C2B29; --nut-bg: #1D2926; --nut-line: #2E4440;
+      --ok: #57C289; --warn: #DDB25A; --bad: #DF8177;
+      --ok-bg: #1B2B21; --warn-bg: #2C2517; --bad-bg: #2E1D1A;
+      --code-bg: #21262B; --flow-bg: #1E2327;
+    }
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #FBFBF9; --card: #FFFFFF; --ink: #22262C; --muted: #5A6470; --line: #DFE3E1;
+    --accent: #0E7C6F; --accent-soft: #E7F1EF; --nut-bg: #EFF5F3; --nut-line: #C9DAD6;
+    --ok: #2E7D4F; --warn: #9A6B15; --bad: #A8443A;
+    --ok-bg: #E8F3EC; --warn-bg: #F7EFDD; --bad-bg: #F7E7E4;
+    --code-bg: #F3F4F2; --flow-bg: #F6F7F5;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #14171A; --card: #1B1F23; --ink: #E6E9EA; --muted: #99A3AC; --line: #2D3337;
+    --accent: #43BFAD; --accent-soft: #1C2B29; --nut-bg: #1D2926; --nut-line: #2E4440;
+    --ok: #57C289; --warn: #DDB25A; --bad: #DF8177;
+    --ok-bg: #1B2B21; --warn-bg: #2C2517; --bad-bg: #2E1D1A;
+    --code-bg: #21262B; --flow-bg: #1E2327;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    font-size: 16px; line-height: 1.85; }
+  h1, h2, h3 { font-family: "Songti SC", "Noto Serif CJK SC", "SimSun", serif; text-wrap: balance; line-height: 1.4; }
+  .wrap { max-width: 50rem; margin: 0 auto; padding: 0 1.25rem 6rem; }
+  .topbar { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .topbar-inner { max-width: 50rem; margin: 0 auto; padding: 0.6rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .topbar .doc-tag { font-size: 0.8rem; letter-spacing: 0.08em; color: var(--muted); }
+  .copy-btn { font: inherit; font-size: 0.85rem; background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 0.35rem 0.9rem; cursor: pointer; }
+  .copy-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .copy-btn.copied { background: var(--ok); }
+  header.doc-head { padding-top: 3rem; }
+  header.doc-head h1 { font-size: 1.75rem; margin: 0.2rem 0 0.8rem; }
+  .doc-date { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  .howto { background: var(--accent-soft); border-radius: 10px; padding: 0.8rem 1.2rem; font-size: 0.92rem; }
+  nav.toc { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.4rem; margin: 1.6rem 0; font-size: 0.92rem; }
+  nav.toc ol { margin: 0.3rem 0 0; padding-left: 1.4em; columns: 2; column-gap: 2rem; }
+  nav.toc li { margin: 0.15rem 0; break-inside: avoid; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  @media (max-width: 600px) { nav.toc ol { columns: 1; } }
+  section.block { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1.6rem 1.8rem 1.4rem; margin: 2.2rem 0; scroll-margin-top: 4rem; }
+  section.block h2 { font-size: 1.32rem; margin: 0 0 0.6rem; }
+  section.block h3 { font-size: 1.06rem; margin: 1.6rem 0 0.4rem; }
+  section.block p { margin: 0.45rem 0; }
+  section.block ul, section.block ol { margin: 0.45rem 0; padding-left: 1.4em; }
+  section.block li { margin: 0.3rem 0; }
+  .secnum { color: var(--muted); font-weight: 400; margin-right: 0.55em; font-variant-numeric: tabular-nums; }
+  .chip { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; border-radius: 999px; padding: 0.05rem 0.6rem; vertical-align: 0.15em; margin-left: 0.4rem; font-family: -apple-system, "PingFang SC", sans-serif; }
+  .chip.decided { background: var(--ok-bg); color: var(--ok); }
+  .chip.proposed { background: var(--accent-soft); color: var(--accent); }
+  .chip.open { background: var(--warn-bg); color: var(--warn); }
+  table { border-collapse: collapse; margin: 0.8rem 0; width: 100%; font-size: 0.92rem; }
+  th, td { border: 1px solid var(--line); padding: 0.4rem 0.65rem; text-align: left; vertical-align: top; }
+  th { background: var(--accent-soft); font-weight: 600; }
+  td.num, th.num { font-variant-numeric: tabular-nums; }
+  .table-scroll { overflow-x: auto; }
+  pre.flow, pre.ir { background: var(--flow-bg); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1.1rem; overflow-x: auto; font-size: 0.86rem; line-height: 1.7; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  pre.ir { background: var(--code-bg); }
+  .nut { font: inherit; color: var(--accent); background: none; border: none; padding: 0; cursor: pointer; border-bottom: 1.5px dotted var(--accent); }
+  .nut:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nut.open { border-bottom-style: solid; }
+  .nut-body { display: block; background: var(--nut-bg); border-left: 3px solid var(--nut-line); border-radius: 0 6px 6px 0; padding: 0.55rem 0.9rem; margin: 0.5rem 0; font-size: 0.92rem; }
+  .nut-body .nut-body { margin-left: 0.9rem; background: color-mix(in srgb, var(--nut-bg) 60%, var(--card)); }
+  .nut-dead { color: var(--muted); border-bottom: 1.5px dotted var(--muted); }
+  dl#glossary-list { margin: 0.8rem 0 0; }
+  dl#glossary-list dt { font-weight: 600; margin-top: 0.9rem; color: var(--accent); }
+  dl#glossary-list dd { margin: 0.15rem 0 0; font-size: 0.95rem; }
+  section.block .cost { border-top: 1px dashed var(--line); margin-top: 1.4rem; padding-top: 0.7rem; font-size: 0.92rem; }
+  section.block .cost strong { color: var(--warn); }
+  .note-box { margin-top: 1rem; border-top: 1px dashed var(--line); padding-top: 1rem; }
+  .note-box .note-title { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 0.5rem; }
+  .verdicts { display: flex; gap: 0.5rem; margin-bottom: 0.6rem; flex-wrap: wrap; }
+  .v-btn { font: inherit; font-size: 0.85rem; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--muted); padding: 0.25rem 0.95rem; cursor: pointer; }
+  .v-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .v-btn[data-v="accept"].on { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+  .v-btn[data-v="revise"].on { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+  .v-btn[data-v="reject"].on { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+  .note-box textarea { width: 100%; min-height: 3rem; font: inherit; font-size: 0.92rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.7rem; resize: vertical; }
+  .note-box textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  footer.doc-foot { color: var(--muted); font-size: 0.88rem; margin-top: 3rem; }
+  @media (prefers-reduced-motion: no-preference) {
+    .nut-body { animation: nutin 0.15s ease-out; }
+    @keyframes nutin { from { opacity: 0; } to { opacity: 1; } }
+  }
+figure{margin:1em 0;padding:1rem;border:1px solid currentColor;border-radius:.5rem}.pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;margin:.7rem 0}.pairs>div{border:1px solid currentColor;border-radius:.35rem;padding:.75rem}.pairs ul{padding-inline-start:1.2rem;min-height:4em}figcaption{font-weight:600}</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <span class="doc-tag">MaterialMagic　地图生成池</span>
+    <button class="copy-btn" id="copyJson">复制批注 JSON</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="doc-date">2026-11-29　Review 稿 v1</div>
+  <h1>每个区域可以用哪些条带？</h1>
+  <p>美术在地图生成池里给一个区域停用某个<button class="nut" data-term="模板家族" aria-expanded="false">模板家族</button>，不改共享库，也不影响邻区。这份稿子请你决定：名单什么时候固定，跨区桥由谁允许，怎样证明禁用项没有进到游戏里。</p>
+  <p class="howto">阅读方式：带虚线下划线的词都能点，解释就地展开，展开里的词还能继续点（灰色虚线词是已经展开过的，防止绕圈）。每节标题后的角标：绿色是已拍板，青色是待拍板的提议，黄色是开放问题。每个决策单元末尾有批注栏——圈一个态度、写几句话，批注即时保存在本机，读完点右上角「复制批注 JSON」一次带走。</p>
+</header>
+
+<nav class="toc"><strong>评审目录</strong><ol><li><a href="#scope">在区域里改，不去库里删</a></li><li><a href="#inherit">第一次修改才记名单</a></li><li><a href="#bridge">普通、出生、桥分开选</a></li><li><a href="#storage">换库不串设置，换槽不串区域</a></li><li><a href="#append">只向指定级追加一个条目</a></li><li><a href="#runtime">禁用必须对整张地图有效</a></li><li><a href="#verify">用 test10 在完整地图里验收</a></li></ol></nav><section class="block" id="scope"><h2><span class="secnum">1</span>在区域里改，不去库里删<span class="chip proposed">提议</span></h2><p>美术只想让一个区域少用一种条带，邻区仍要用。删掉共享素材，会连带改变使用同一库的区域。</p><div><strong>建议：</strong>在地图生成池展开一个条目的区域，选中槽位和库，在两列之间移动模板家族。禁用只改变这个区域的选择，不删除素材。<figure><figcaption>地图生成池　／　条目 A　／　区域槽位 02　／　test10<br><small>静态示意，名称仅作示例。当前分类：普通（另有出生、桥）。</small></figcaption><div class="pairs"><div><b>本区域已启用　2</b><ul><li>平直条带</li><li>折角条带</li></ul><small>选中后移至禁用 →</small></div><div><b>本区域已禁用　1</b><ul><li>分岔条带</li></ul><small>← 选中后重新启用</small></div></div><small>修改范围：仅槽位 02 的 test10，不写回模板库。</small></figure></div><p><strong>结果：</strong>玩家在邻区仍能见到这类条带。</p><p class="cost"><strong>代价：</strong>每个区域都要能看清自己正在改哪一份列表。</p>  <div class="note-box">
+    <div class="note-title">批注</div>
+    <div class="verdicts" data-id="scope"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div>
+    <textarea aria-label="批注" placeholder="写批注……"></textarea>
+  </div></section>
+<section class="block" id="inherit"><h2><span class="secnum">2</span>第一次修改才记名单<span class="chip proposed">提议</span></h2><p>旧条目没有单独指定允许哪些家族。把“没设”当成“一个都不准用”，旧地图就可能生成不了。</p><div><strong>建议：</strong>未设时继承所选库原有候选规则。第一次实际移动家族时，以当时有效候选为底，记下修改后的<button class="nut" data-term="根模板白名单" aria-expanded="false">根模板白名单</button>。之后新增根家族默认禁用；已允许根下的合法变体沿用根的许可。打开面板不算修改。</div><p><strong>结果：</strong>旧条目保持原貌；调过的区域不会因库里新增家族而突然变样。</p><p class="cost"><strong>代价：</strong>新家族要在已调整的区域手动启用。</p>  <div class="note-box">
+    <div class="note-title">批注</div>
+    <div class="verdicts" data-id="inherit"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div>
+    <textarea aria-label="批注" placeholder="写批注……"></textarea>
+  </div></section>
+<section class="block" id="bridge"><h2><span class="secnum">3</span>普通、出生、桥分开选<span class="chip proposed">提议</span></h2><p>普通地面、出生处和跨区桥承担不同用途。只看桥的一端，会把另一端禁用的桥铺进地图。</p><div><strong>建议：</strong>普通只选本区域允许的普通家族；出生只选本区域允许的出生家族；跨区时，桥家族必须同时出现在两端有效的桥候选中，还得满足原有连接条件。一端允许不代表可以放。</div><p><strong>结果：</strong>起点不被普通地面替代，跨区桥不会违反任一端的选择。</p><p class="cost"><strong>代价：</strong>相邻区域可能没有共同的桥；应指出两端槽位，不放禁用桥。</p>  <div class="note-box">
+    <div class="note-title">批注</div>
+    <div class="verdicts" data-id="bridge"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div>
+    <textarea aria-label="批注" placeholder="写批注……"></textarea>
+  </div></section>
+<section class="block" id="storage"><h2><span class="secnum">4</span>换库不串设置，换槽不串区域<span class="chip proposed">提议</span></h2><p>同一库可用于多个区域，同一槽位也可能来回切库。只按区域名称或只按库保存，两处选择容易互相覆盖。</p><div><strong>建议：</strong>把配置放在当前生成池条目内，按区域槽位、按库分别保存。槽位 02 从 test10 切到另一库，读取另一库自己的设置；切回 test10 恢复原名单。槽位 03 不受影响。</div><p><strong>结果：</strong>玩家不会因为美术试用别的库而看到另一处区域跟着变化。</p><p class="cost"><strong>代价：</strong>保存并重开后，要复查两个槽位和两份库的选择。</p>  <div class="note-box">
+    <div class="note-title">批注</div>
+    <div class="verdicts" data-id="storage"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div>
+    <textarea aria-label="批注" placeholder="写批注……"></textarea>
+  </div></section>
+<section class="block" id="append"><h2><span class="secnum">5</span>只向指定级追加一个条目<span class="chip proposed">提议</span></h2><p>美术调好一个条目，完整地图的目标级已经有其他条目。用整个生成池替换目标级，会抹掉已经验收的内容。</p><div><strong>建议：</strong>先选源条目，再选完整地图及目标级。确认后在该级末尾追加一份，带上各槽位、各库的选择；不覆盖同名项，不改变原条目顺序，也不写其他级。目标级无效就不写入。</div><p><strong>结果：</strong>原有地图内容保留，多出一个可以实际生成的条目。</p><p class="cost"><strong>代价：</strong>导出前后核对：目标级条目数只加一，其余级不变。</p>  <div class="note-box">
+    <div class="note-title">批注</div>
+    <div class="verdicts" data-id="append"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div>
+    <textarea aria-label="批注" placeholder="写批注……"></textarea>
+  </div></section>
+<section class="block" id="runtime"><h2><span class="secnum">6</span>禁用必须对整张地图有效<span class="chip proposed">提议</span></h2><p>局部预览能看到一个区域，却看不到整张图拼接及补洞后的结果。只降低抽取概率，或只过滤首轮，重试时仍可能抽中禁用项。</p><div><strong>建议：</strong>JS 和 Unity 都必须在选取和最终放置时硬过滤：普通填充、出生、跨区桥，以及重试、补洞和任何备用选取都不能绕开。没有合法候选就说明位置、分类和原因，不从全库补。</div><p><strong>结果：</strong>玩家实际走到的地方，与美术允许的范围一致。</p><p class="cost"><strong>代价：</strong>要分别检查两端生成结果，不以预览代替游戏内验收。</p>  <div class="note-box">
+    <div class="note-title">批注</div>
+    <div class="verdicts" data-id="runtime"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div>
+    <textarea aria-label="批注" placeholder="写批注……"></textarea>
+  </div></section>
+<section class="block" id="verify"><h2><span class="secnum">7</span>用 test10 在完整地图里验收<span class="chip proposed">提议</span></h2><p>只看名单或局部预览，不能证明导出的条目真的被抽到。即使禁用项没出现，也可能是这一轮根本没有生成目标条目。</p><div><strong>建议：</strong>在测试用完整地图指定级追加该条目，记录追加前后清单；确保实际选中新增条目并记下级、槽位、库和种子。JS 生成整图，Unity 实际进入该级，从出生处走过普通区域和桥。对照两端实际放置的根模板；分别测桥两端同意和仅一端同意，再用空名单触发无候选。</div><p><strong>结果：</strong>允许项能正常出现、出生可用、桥可通行；禁用家族及其变体放置数必须为零。空名单应明确报出，不能当作未设。</p><p class="cost"><strong>代价：</strong>保留两端生成记录、整图和实际游玩画面。此处是实施后的验收条件，本稿未执行。</p>  <div class="note-box">
+    <div class="note-title">批注</div>
+    <div class="verdicts" data-id="verify"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div>
+    <textarea aria-label="批注" placeholder="写批注……"></textarea>
+  </div></section><section class="block"><h2>决策索引</h2><div class="table-scroll"><table><tr><th>决策</th><th>位置</th><th>依据</th></tr><tr><td>在区域里改，不去库里删</td><td><a href="#scope">§1</a></td><td>本轮需求，具体做法待复核</td></tr><tr><td>第一次修改才记名单</td><td><a href="#inherit">§2</a></td><td>本轮需求，具体做法待复核</td></tr><tr><td>普通、出生、桥分开选</td><td><a href="#bridge">§3</a></td><td>本轮需求，具体做法待复核</td></tr><tr><td>换库不串设置，换槽不串区域</td><td><a href="#storage">§4</a></td><td>本轮需求，具体做法待复核</td></tr><tr><td>只向指定级追加一个条目</td><td><a href="#append">§5</a></td><td>本轮需求，具体做法待复核</td></tr><tr><td>禁用必须对整张地图有效</td><td><a href="#runtime">§6</a></td><td>本轮需求，具体做法待复核</td></tr><tr><td>用 test10 在完整地图里验收</td><td><a href="#verify">§7</a></td><td>本轮需求，具体做法待复核</td></tr></table></div></section><section class="block" id="sec-glossary">
+  <h2>术语表</h2>
+  <p>由中央词典自动生成，与正文点开的解释同源。</p>
+  <dl id="glossary-list"></dl>
+</section>
+
+<footer class="doc-foot">
+  <p>依据：本轮需求；示例库文件为 test10-midleCUBE.patterns.json。图示不是现有产品截图。批注完成后点右上角「复制批注 JSON」发回对话，逐条落决策日志。</p>
+</footer>
+
+</div>
+
+<script>
+(function () {
+  // ── 中央词典：所有就地解释集中于此，[[概念]] 为递归引用，[[概念|别名]] 支持别名 ──
+  var NUTS = {'模板家族':'一份根模板和从它派生出的变体。在本方案里整组启用或禁用，不用逐个勾变体。','根模板白名单':'当前区域明确允许的根模板清单。候选先归到所属[[模板家族]]，根不在名单上，整组都不能用。'};
+  function nutExpandHtml(def) {
+    return def.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, function (m, t, d) {
+      d = d || t;
+      if (!NUTS[t]) { console.warn('[nut] 未注册术语:', t); return d; }
+      return '<button class="nut" data-term="' + t + '" aria-expanded="false">' + d + '</button>';
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.nut');
+    if (!btn) return;
+    if (btn.classList.contains('open')) {
+      var body = btn.nextElementSibling;
+      if (body && body.classList.contains('nut-body')) body.remove();
+      btn.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    var term = btn.getAttribute('data-term');
+    var def = NUTS[term];
+    if (!def) return;
+    var seen = {};
+    seen[term] = true;
+    var p = btn.parentElement;
+    while (p) {
+      if (p.classList && p.classList.contains('nut-body') && p.getAttribute('data-term')) {
+        seen[p.getAttribute('data-term')] = true;
+      }
+      p = p.parentElement;
+    }
+    var span = document.createElement('span');
+    span.className = 'nut-body';
+    span.setAttribute('data-term', term);
+    span.innerHTML = nutExpandHtml(def);
+    span.querySelectorAll('.nut').forEach(function (b) {
+      if (seen[b.getAttribute('data-term')]) {
+        var s = document.createElement('span');
+        s.className = 'nut-dead';
+        s.textContent = b.textContent;
+        b.replaceWith(s);
+      }
+    });
+    btn.after(span);
+    btn.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+  });
+  // ── 术语表：从中央词典自动生成 ──
+  (function buildGlossary() {
+    var dl = document.getElementById('glossary-list');
+    if (!dl) return;
+    Object.keys(NUTS).forEach(function (term) {
+      var dt = document.createElement('dt');
+      dt.textContent = term;
+      var dd = document.createElement('dd');
+      dd.innerHTML = nutExpandHtml(NUTS[term]);
+      dl.appendChild(dt);
+      dl.appendChild(dd);
+    });
+  })();
+  // ── 批注：按批注位（.note-box）遍历，id 取 .verdicts 的 data-id；即时存 localStorage，刷新不丢 ──
+  var STORE_KEY = location.pathname + '#notes';
+  function loadStore() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } }
+  function saveStore(s) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) {} }
+  var store = loadStore();
+  function noteBoxes() { return Array.prototype.slice.call(document.querySelectorAll('.note-box')); }
+  function boxId(box) {
+    var g = box.querySelector('.verdicts');
+    if (g && g.getAttribute('data-id')) return g.getAttribute('data-id');
+    var sec = box.closest('section');
+    return sec && sec.id ? sec.id : '';
+  }
+  function headingText(h) {
+    var clone = h.cloneNode(true);
+    clone.querySelectorAll('.chip, .secnum').forEach(function (c) { c.remove(); });
+    return clone.textContent.trim();
+  }
+  function boxTitle(box) {
+    var el = box;
+    while (el && !(el.classList && el.classList.contains('wrap'))) {
+      var sib = el.previousElementSibling;
+      while (sib) {
+        if (/^H[234]$/.test(sib.tagName)) return headingText(sib);
+        if (sib.querySelectorAll) {
+          var inner = sib.querySelectorAll('h2, h3, h4');
+          if (inner.length) return headingText(inner[inner.length - 1]);
+        }
+        sib = sib.previousElementSibling;
+      }
+      el = el.parentElement;
+    }
+    return boxId(box);
+  }
+  noteBoxes().forEach(function (box) {
+    var id = boxId(box);
+    var saved = store[id] || {};
+    var ta = box.querySelector('textarea');
+    if (ta) {
+      if (saved.note) ta.value = saved.note;
+      ta.addEventListener('input', function () {
+        store[id] = store[id] || {};
+        store[id].note = ta.value;
+        saveStore(store);
+      });
+    }
+    var group = box.querySelector('.verdicts');
+    if (group) {
+      group.querySelectorAll('.v-btn').forEach(function (btn) {
+        var isSaved = saved.verdict === btn.getAttribute('data-v');
+        btn.setAttribute('aria-pressed', isSaved ? 'true' : 'false');
+        if (isSaved) btn.classList.add('on');
+        btn.addEventListener('click', function () {
+          var wasOn = btn.classList.contains('on');
+          group.querySelectorAll('.v-btn').forEach(function (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); });
+          if (!wasOn) { btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true'); }
+          store[id] = store[id] || {};
+          store[id].verdict = wasOn ? '' : btn.getAttribute('data-v');
+          saveStore(store);
+        });
+      });
+    }
+  });
+  // ── 导出批注 JSON：标题自动取最近的标题元素（去编号与角标），不另外维护映射 ──
+  document.getElementById('copyJson').addEventListener('click', function () {
+    var notes = noteBoxes().map(function (box) {
+      var group = box.querySelector('.verdicts');
+      var on = group ? group.querySelector('.v-btn.on') : null;
+      var ta = box.querySelector('textarea');
+      return { id: boxId(box), title: boxTitle(box), verdict: on ? on.getAttribute('data-v') : '', note: ta ? ta.value.trim() : '' };
+    });
+    var payload = JSON.stringify({ notes: notes }, null, 2);
+    var btn = document.getElementById('copyJson');
+    function done() { btn.classList.add('copied'); btn.textContent = '已复制'; setTimeout(function () { btn.classList.remove('copied'); btn.textContent = '复制批注 JSON'; }, 1600); }
+    function showManual() {
+      var v = document.createElement('textarea');
+      v.value = payload;
+      v.setAttribute('aria-label', '批注 JSON，请手动复制');
+      v.style.cssText = 'position:fixed;left:1rem;right:1rem;bottom:1rem;height:8rem;z-index:99;background:var(--card);color:var(--ink);border:2px solid var(--accent);border-radius:8px;padding:0.6rem;font:inherit;font-size:0.85rem;';
+      document.body.appendChild(v);
+      v.focus(); v.select();
+      btn.textContent = '自动复制失败，请在下方手动复制';
+      v.addEventListener('blur', function () { v.remove(); btn.textContent = '复制批注 JSON'; });
+    }
+    function fallback() {
+      var t = document.createElement('textarea');
+      t.value = payload;
+      t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
+      document.body.appendChild(t);
+      t.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(t);
+      if (ok) { done(); } else { showManual(); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(payload).then(done, function () { fallback(); });
+    } else { fallback(); }
+  });
+})();
+</script>
+
+</body>
+</html>

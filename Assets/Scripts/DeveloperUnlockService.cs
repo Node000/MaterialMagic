@@ -1,8 +1,8 @@
-#if UNITY_EDITOR || (DEVELOPMENT_BUILD && MATERIALMAGIC_QA_UNLOCK)
+#if UNITY_EDITOR || OXY_PUBLISHER || (DEVELOPMENT_BUILD && MATERIALMAGIC_QA_UNLOCK)
 using System;
 using System.Collections.Generic;
 
-/// <summary>QA-only grant of profile progress, independent of the active run and its history.</summary>
+/// <summary>Grant profile progress independently of the active run and its history.</summary>
 internal static class DeveloperUnlockService
 {
     internal static bool TryUnlockCurrentSlot(int confirmedSlot)

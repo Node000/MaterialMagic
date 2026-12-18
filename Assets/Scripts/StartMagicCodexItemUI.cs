@@ -41,12 +41,15 @@ public class StartMagicCodexItemUI : MonoBehaviour, IPointerEnterHandler, IPoint
         if (magicItemView != null)
             magicItemView.Bind(MagicFactory.Create(data));
 
+        this.unlocked = unlocked;
         RefreshState(unlocked, isNew, unlockedAlpha, lockedAlpha);
     }
 
     public void RefreshState(bool unlocked, bool isNew, float unlockedAlpha, float lockedAlpha)
     {
         CacheReferences();
+        if (unlocked && !this.unlocked && magicItemView != null)
+            magicItemView.RefreshBoundVisual();
         this.unlocked = unlocked;
         this.isNew = isNew;
 

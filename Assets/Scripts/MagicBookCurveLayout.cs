@@ -266,6 +266,19 @@ public class MagicBookCurveLayout : MonoBehaviour
         scale = Mathf.Lerp(edgeScale, 1f, arcFactor);
     }
 
+    // Compare the dragged centre with fixed arc slots, never with animated neighbours.
+    public int GetInsertionIndex(float centerX, int count, int preview)
+    {
+        if (count < 1) return -1;
+        int index = Mathf.Clamp(preview, 0, count - 1);
+        if (slotStep <= 0f) return index;
+        float position = centerX / slotStep + (count - 1) * 0.5f;
+        const float threshold = 0.55f; // 5% beyond the midpoint in either direction.
+        while (index < count - 1 && position >= index + threshold) index++;
+        while (index > 0 && position <= index - threshold) index--;
+        return index;
+    }
+
     public int GetSlotAtLocalX(float localX)
     {
         CollectActiveSlots(transform as RectTransform);

@@ -5,7 +5,7 @@ using UnityEditor.Build.Reporting;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>Removes the authored QA subtree from player scenes unless QA is explicitly enabled.</summary>
+/// <summary>Keep the unlock panel only for publisher and opt-in QA builds.</summary>
 internal sealed class DeveloperUnlockBuildStripper : IProcessSceneWithReport
 {
     private const string QaDefine = "MATERIALMAGIC_QA_UNLOCK";
@@ -24,8 +24,10 @@ internal sealed class DeveloperUnlockBuildStripper : IProcessSceneWithReport
 
     internal static void StripForBuild(Scene scene, BuildOptions options, string defines)
     {
-        if ((options & BuildOptions.Development) != 0 &&
-            Array.Exists(defines.Split(';'), define => define.Trim() == QaDefine))
+        string[] symbols = defines.Split(';');
+        if (Array.Exists(symbols, define => define.Trim() == "OXY_PUBLISHER") ||
+            ((options & BuildOptions.Development) != 0 &&
+             Array.Exists(symbols, define => define.Trim() == QaDefine)))
             return;
 
         foreach (GameObject root in scene.GetRootGameObjects())

@@ -1,9 +1,9 @@
 using UnityEngine;
 
-/// <summary>Scene marker for the QA-only settings subtree, also used by build stripping.</summary>
+/// <summary>Settings entry for publisher and QA unlocks, also used by build stripping.</summary>
 public sealed class DeveloperUnlockPanelUI : MonoBehaviour
 {
-#if UNITY_EDITOR || (DEVELOPMENT_BUILD && MATERIALMAGIC_QA_UNLOCK)
+#if UNITY_EDITOR || OXY_PUBLISHER || (DEVELOPMENT_BUILD && MATERIALMAGIC_QA_UNLOCK)
     [SerializeField] private UnityEngine.UI.Button openButton;
     [SerializeField] private GameObject confirmationRoot;
     [SerializeField] private TMPro.TMP_Text confirmationText;

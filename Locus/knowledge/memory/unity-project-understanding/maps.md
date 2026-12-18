@@ -18,13 +18,19 @@ Chapter1数据仍为宽5高8、起点(2,0)、levelLength18，进阶可修正。�
 
 Boss建图时 ResolveChapterBoss 确定关卡和敌组，chapterBossLevelId/chapterBossGroupIndex随RunPool保存。额外Boss格不等于逐格独立抽组；组mapIconPath优先，缺失回退关卡/通用图标。Session持激活条件，UI保留原揭示动画提交时机。
 
+## 主菜单试玩地图
+
+StartSettingsPanelUI 的本机开关 Map.ResidentialDemo 默认关闭，只在 HandSystemUI.BuildDebugMap 的普通新局生效。教程、直接打开主体场景的调试局和读档不按开关换图。先沿用正式章节初始化节点、敌池与 Boss 缓存，再由 ResidentialDemoMap 读取 SecondFloor.region-recipes 的 region_1 及其图案库，调用 SecondFloorPatternGenerator 生成单区六条带。只取地形、出生点与可通行边，普通节点使用章节规则，未使用二层场景、传送或房间预算。
+
+RunMapGridModel.residentialDemo 标记试玩局，demoExits 的 1、2、4、8 表示北东南西，移动、揭示、寻路和 ChapterGridPanelUI 的双轴拖动地图共用这份连接数据。最远格为 isBoss + isEnd，初始锁定，解锁前后均显示 Boss。连接线读取手牌区前景 SpringLineHighlightUI 的线色。任意 demoElite 格战胜后 RunSession.BattleWon 置 demoBossUnlocked。格子内容进房即消费，精英标记与通路、解锁状态由 RuleRunSnapshot 独立保存。首领胜利复用 RunResultPanelUI 的试玩文案。试玩仍占本槽当前局，结束清当前局，跳过正式历史、通关计数和局终解锁。图鉴与普通局中行为仍沿用原逻辑。
+
 ## 整局脚本入口
 
 `Assets/Scripts/Simulation/GameSessionFactory.cs` 的 Production 使用显式catalog/profile/seed、真实ApplyStartConfig和RunMapGenerationRules；GameSession复用Run/Battle/Command/Event/Rest/Reward/Shop/Bonus/Tutorial各共享会话，不是第二套效果实现。AI只经合法命令改变状态，可见观察不提供牌堆顺序/RNG/隐藏关卡内容；诊断指纹和checkpoint另行处理。
 
 ## PC二层与F17条带原型
 
-`Assets/SampleScene_PC_SecondFloor.unity` 使用SecondFloorPCMapGenerator与Resources配置；区域参数以SO为准。HandSystemUI.EnterSecondFloor存在公开加载接口，但普通流程无调用者、场景未入构建表，不能据此声称一层到二层通关已接通。
+`Assets/Scenes/SampleScene_PC_SecondFloor.unity` 使用SecondFloorPCMapGenerator与Resources配置；区域参数以SO为准。HandSystemUI.EnterSecondFloor存在公开加载接口，但普通流程无调用者、场景未入构建表，不能据此声称一层到二层通关已接通。
 
 `Assets/Scripts/SecondFloor/StripDungeonMapGenerator.cs` 与StripDungeonMap/Config/主题数据是另一套独立条带生成器，不可套用PC区域参数。F17 `Assets/Scripts/SecondFloor/SecondFloorStripDungeonFirstPersonPrototype.cs` 的坐标、Turn、MoveForward、Reveal已委托纯 `Assets/Scripts/Simulation/FirstPersonGridExplorationSession.cs`，camera、环境和minimap仍在适配层，未改序列化参数。
 

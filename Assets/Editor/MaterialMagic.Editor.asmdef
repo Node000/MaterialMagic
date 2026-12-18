@@ -3,7 +3,9 @@
   "references": [
     "MaterialMagic.Core",
     "MaterialMagic.UnityAdapters",
-    "MaterialMagic.Presentation"
+    "MaterialMagic.Presentation",
+    "Unity.TextMeshPro",
+    "UnityEngine.UI"
   ],
   "includePlatforms": ["Editor"],
   "excludePlatforms": [],

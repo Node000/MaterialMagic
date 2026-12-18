@@ -2,11 +2,11 @@
   "items": [
     {
       "key": "tag.burning.name",
-      "text": "Burning"
+      "text": "Burn"
     },
     {
       "key": "tag.burning.desc",
-      "text": "Resolve enemy Burning before any enemy acts and player Burning at the start of the player turn. Take damage equal to the stack count, then halve the stacks. This damage ignores Shield and Vulnerable."
+      "text": "At the start of its turn, the target takes 1 damage per stack, then loses half its stacks. Ignores Shield."
     },
     {
       "key": "tag.arc.name",
@@ -14,7 +14,7 @@
     },
     {
       "key": "tag.arc.desc",
-      "text": "Whenever an item triggers, this target takes extra damage equal to the stack count. This damage is not affected by Vulnerable. Cleared at turn end."
+      "text": "This turn, whenever an item triggers, the target takes 1 extra damage per stack."
     },
     {
       "key": "tag.charge.name",
@@ -30,7 +30,7 @@
     },
     {
       "key": "tag.temporary.desc",
-      "text": "Disappears when discarded or after being played and resolved. Does not return to the draw pile."
+      "text": "Disappears when discarded or played. Ignores the play limit."
     },
     {
       "key": "tag.vortex.name",
@@ -38,7 +38,7 @@
     },
     {
       "key": "tag.vortex.desc",
-      "text": "When this arrow triggers an item, apply 1 random Weak, Slow, or Vulnerable to a random enemy and draw 1 extra arrow into the play area."
+      "text": "When this arrow triggers an item, apply 1 stack of Weak, Slow, or Vulnerable at random to a random enemy and draw 1 arrow into the play area."
     },
     {
       "key": "tag.vulnerable.name",
@@ -54,7 +54,7 @@
     },
     {
       "key": "tag.slow.desc",
-      "text": "Each stack reduces defense by 1. Stacks are halved at turn end."
+      "text": "Each stack reduces Shield gained by 1. Lose 1 stack for each point of Shield prevented. Halve the remaining stacks at turn end."
     },
     {
       "key": "tag.weak.name",
@@ -62,7 +62,7 @@
     },
     {
       "key": "tag.weak.desc",
-      "text": "Each stack reduces attack by 1. Stacks are halved at turn end."
+      "text": "Each stack reduces damage dealt by 1. Halve the stacks after each attack and at turn end."
     },
     {
       "key": "tag.sturdy.name",
@@ -86,23 +86,23 @@
     },
     {
       "key": "tag.extra_draw.desc",
-      "text": "Draw extra cards equal to the stack count, then clear this after drawing."
+      "text": "Draw 1 extra card per stack."
     },
     {
       "key": "tag.extra_refresh.name",
-      "text": "Extra Refresh"
+      "text": "Extra Redraw"
     },
     {
       "key": "tag.extra_refresh.desc",
-      "text": "After next turn starts, gain extra redraw chances equal to the stack count."
+      "text": "Gain 1 extra redraw per stack next turn."
     },
     {
       "key": "tag.spell_power.name",
-      "text": "Spell Power"
+      "text": "Damage Up"
     },
     {
       "key": "tag.spell_power.desc",
-      "text": "Spell Power X: damage dealt +X. Cleared at turn end."
+      "text": "Damage Up X: Deal X extra damage. Clears at turn end."
     },
     {
       "key": "tag.defense_power.name",
@@ -110,7 +110,7 @@
     },
     {
       "key": "tag.defense_power.desc",
-      "text": "Each stack increases Shield gained by 1. Cleared at turn end."
+      "text": "Each stack increases Shield gained by 1. Players lose all stacks at the end of their turn. Enemies keep theirs."
     },
     {
       "key": "tag.kindling.name",
@@ -118,11 +118,11 @@
     },
     {
       "key": "tag.kindling.desc",
-      "text": "When this arrow triggers an item, apply 1 Burning to a random enemy."
+      "text": "When this arrow triggers an item, apply 1 Burn to a random enemy."
     },
     {
       "key": "tag.repeat_spell.name",
-      "text": "Repeat Item"
+      "text": "Item Echo"
     },
     {
       "key": "tag.repeat_spell.desc",
@@ -138,11 +138,11 @@
     },
     {
       "key": "tag.burning_on_enemy_attack.name",
-      "text": "Counter Burning"
+      "text": "Counter Burn"
     },
     {
       "key": "tag.burning_on_enemy_attack.desc",
-      "text": "This turn, whenever an enemy attacks, the attacker gains Burning."
+      "text": "This turn, each time an enemy attacks, it gains Burn."
     },
     {
       "key": "tag.shield_reflect_boost.name",
@@ -174,7 +174,7 @@
     },
     {
       "key": "tag.keep_hand.desc",
-      "text": "Keep your hand at the end of your next player turn."
+      "text": "The next time your turn ends, keep your hand."
     },
     {
       "key": "tag.remove_hand.name",
@@ -186,19 +186,11 @@
     },
     {
       "key": "tag.debuff_power.name",
-      "text": "Debuff Power"
+      "text": "Debuff Up"
     },
     {
       "key": "tag.debuff_power.desc",
       "text": "This turn, debuff stacks this target gains increase."
-    },
-    {
-      "key": "modifier.retained_arrow.name",
-      "text": "Retained"
-    },
-    {
-      "key": "modifier.retained_arrow.desc",
-      "text": "If this arrow is in your hand at the end of your turn, keep it."
     },
     {
       "key": "tag.extra_enemy_debuff.name",
@@ -206,7 +198,7 @@
     },
     {
       "key": "tag.extra_enemy_debuff.desc",
-      "text": "This turn, enemies gain additional stacks when they receive debuffs."
+      "text": "This turn, whenever an enemy gains debuff stacks, it gains the same number again."
     }
   ]
 }

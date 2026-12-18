@@ -18,6 +18,8 @@ public class RunMapCellModel
     public LevelData level;
     public bool isBoss;
     public bool isEnd;
+    public bool demoElite;
+    public int demoExits;
     public bool isCompleted;
     public bool isAvailable = true;
     public bool isRevealed;
@@ -34,6 +36,8 @@ public class RunMapGridModel
     public int playerX;
     public int playerY;
     public bool bossMapActive;
+    public bool residentialDemo;
+    public bool demoBossUnlocked;
     public readonly List<RunMapCellModel> cells = new List<RunMapCellModel>();
     private readonly Queue<RunMapCellModel> reachableQueue = new Queue<RunMapCellModel>();
 
@@ -62,10 +66,24 @@ public class RunMapGridModel
         }
     }
 
+    // North, east, south and west. A wall may separate two adjacent streets.
+    public bool HasPassage(RunMapCellModel from, RunMapCellModel to)
+    {
+        if (!residentialDemo) return true;
+        if (from == null || to == null) return false;
+        int dx = to.x - from.x, dy = to.y - from.y;
+        if (System.Math.Abs(dx) + System.Math.Abs(dy) != 1) return false;
+        int bit = dy == 1 ? 1 : dx == 1 ? 2 : dy == -1 ? 4 : 8;
+        return (from.demoExits & bit) != 0;
+    }
+
     public bool CanEnterCell(RunMapCellModel target)
     {
         if (target == null || !target.isAvailable)
             return false;
+
+        if (residentialDemo)
+            return HasPassage(GetCurrentCell(), target) && (!target.isBoss || demoBossUnlocked);
 
         if (!HasFixedBossPath || !target.isBoss)
             return true;
@@ -124,18 +142,19 @@ public class RunMapGridModel
             if (cell == target)
                 return true;
 
-            EnqueueReachableNeighbor(cell.x, cell.y + 1);
-            EnqueueReachableNeighbor(cell.x, cell.y - 1);
-            EnqueueReachableNeighbor(cell.x - 1, cell.y);
-            EnqueueReachableNeighbor(cell.x + 1, cell.y);
+            EnqueueReachableNeighbor(cell, cell.x, cell.y + 1);
+            EnqueueReachableNeighbor(cell, cell.x, cell.y - 1);
+            EnqueueReachableNeighbor(cell, cell.x - 1, cell.y);
+            EnqueueReachableNeighbor(cell, cell.x + 1, cell.y);
         }
         return false;
     }
 
-    private void EnqueueReachableNeighbor(int x, int y)
+    private void EnqueueReachableNeighbor(RunMapCellModel from, int x, int y)
     {
         RunMapCellModel cell = GetCell(x, y);
-        if (cell == null || !cell.isAvailable || cell.reachableSearchVisited)
+        if (cell == null || !cell.isAvailable || cell.reachableSearchVisited ||
+            !HasPassage(from, cell) || (residentialDemo && cell.isBoss && !demoBossUnlocked))
             return;
 
         cell.reachableSearchVisited = true;

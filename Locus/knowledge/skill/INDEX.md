@@ -14,6 +14,7 @@ skillSurface: command
 
 | 任务 | 先读 | 再按需读取 |
 | --- | --- | --- |
+| 道具、箭头附魔、道具强化、状态和关键词的描述撰写、精简与翻译 | [效果文案](effect-copy/SKILL.md) | 涉及新增内容或规则改动时再读对应接入或战斗 Skill |
 | 新增/修改敌人、道具、事件、附魔 | [内容接入](content-integration/SKILL.md) | [敌人](content-integration/enemies.md)、[道具](content-integration/magics.md)、[事件](content-integration/events.md)、[箭头附魔](content-integration/enchantments.md) |
 | Scene/Prefab UI、按钮、详情、多语言、PC/PE接线 | [场景UI接入](scene-ui-integration/SKILL.md) | ui-localization模块知识与具体资产 |
 | 伤害/Buff/回合/箭头读取/施法顺序 | [战斗规则修改](battle-rule-change/SKILL.md) | combat/arrows模块知识和对应现有测试 |

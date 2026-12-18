@@ -44,7 +44,7 @@ skillEnabled: false
 { "slotIndex": 0, "magicId": 900001 }
 ```
 
-slotIndex为示例，必须选择当前布局和进阶容量允许的槽位；注意已有初始道具避免覆盖。实际读取入口GameDataDatabase.PlayerStartConfigData指向StartConfig文件，不是PlayerStartConfig.json。
+slotIndex为示例，必须选择当前布局和进阶容量允许的槽位；注意已有初始道具避免覆盖。实际读取入口GameDataDatabase.PlayerStartConfigData指向StartConfig文件。
 
 ## 事件
 

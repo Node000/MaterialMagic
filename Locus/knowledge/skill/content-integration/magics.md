@@ -16,7 +16,7 @@ skillSurface: command
 
 1. 确认效果、配方、稀有度、目标与需求中的获得途径；核对 `Assets/Scripts/Data/GameDataTypes.cs` 的MagicData及一个相近道具。MagicData有rarity，无element/power等旧通用效果字段；新ID正数且唯一，不复用已发布ID。
 2. 向 `Assets/Resources/Data/MagicData.json` 的items新增numericId/id、script、rarity、nameKey、descriptionKey、iconName、recipe/tagIds、matchRule等。普通recipe为非空MaterialEnum数组；ExactRecipe=0，AnyTwoDifferentElements=1需按特殊规则核对，不能把事件字符串配方抄过来。
-3. 在 `Assets/Scripts/Magics/` 建独立 `XXMagicModel.cs`，直接继承MagicModel。当前构造函数形状为 `(MagicData data, int slotIndex = 0) : base(data, slotIndex)`；效果入口为 `protected override void ResolveCast(PlayerState playerState, BattleManager battleManager, MagicCastResult result)`。最小完整类见模板，不向空ScriptedMagicModels.cs集中追加。
+3. 在 `Assets/Scripts/Magics/` 建独立 `XXMagicModel.cs`，直接继承MagicModel。当前构造函数形状为 `(MagicData data, int slotIndex = 0) : base(data, slotIndex)`；效果入口为 `protected override void ResolveCast(PlayerState playerState, BattleManager battleManager, MagicCastResult result)`。最小完整类见模板。
 4. 在 `Assets/Scripts/Magics/MagicFactory.cs` 的data.script switch加入 `case nameof(XXMagicModel): return new XXMagicModel(data, slotIndex);`。漏case返回空效果MagicModel；必须经工厂检查实际类型。
 5. 复用DamageTarget/DamageAll/AddBuff/GainShield等辅助链，维护来源、强化、逐击、锁定目标与MagicCastResult。EffectType和CastParticleTargetsPlayer/AllEnemies是分类/表现声明，不替代规则；数值在ResolveCast，别直接改血量或再次随机目标。复杂规则再读combat/arrows或对应Skill。
 6. 名称/描述写 `Assets/Resources/Data/Localization/zh-CN.json` 与 `Assets/Resources/Data/Localization/en-US.json` 的items，字段key/text。新关键词再加 `Assets/Resources/Data/TagData.json` 和两种 `_Tag.json`；空Tag无需新增。
@@ -28,7 +28,7 @@ skillSurface: command
 | --- | --- | --- |
 | 奖励 | `Assets/Resources/Data/RewardPoolData.json` 的magicIds/allowedRarities；`Assets/Resources/Data/LevelData.json` 的rewardPoolId选择池 | 解锁/品质过滤；无品质限制的空池可回退全部，出现一次不能证明目标池正确 |
 | 商店 | `Assets/Resources/Data/ShopProductPoolData.json` 的magicIds；`Assets/Resources/Data/EconomyConfig.json` 的shopProductPoolId | 商品池显式列表优先，空时才尝试shopMagicRewardPoolId奖励池，再空回退全库已解锁；价格走稀有度/进阶 |
-| 开局 | `Assets/Resources/Data/StartConfig.json` 的initialMagics，元素为slotIndex/magicId | 保留现有道具与合法槽位；不是PlayerStartConfig.json |
+| 开局 | `Assets/Resources/Data/StartConfig.json` 的initialMagics，元素为slotIndex/magicId | 保留现有道具与合法槽位 |
 | 事件指定赠送 | `Assets/Resources/Data/EventData.json` 的选项effects：rewardType25（GainMagicById）+magicIds | 直接发指定ID，当前回收前执行，满栏不发/容量不足只发一部分，不自动按奖励池解锁过滤 |
 | 事件随机奖励 | 同文件effects：rewardType4（GainMagic），不配置magicIds | 打开通用奖励选择，回收后执行，候选由当前奖励池/解锁决定；不是指定赠送 |
 | 可选解锁 | `Assets/Resources/Data/UnlockData.json` 的targetType="Magic"、targetId及conditions | 字符串id规则优先；无规则通常开放，直接授予来源另查是否使用过滤 |

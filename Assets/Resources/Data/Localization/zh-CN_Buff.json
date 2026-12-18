@@ -14,7 +14,7 @@
     },
     {
       "key": "buff.burning.desc",
-      "text": "敌方回合开始、任何敌人行动前结算敌人的燃烧；玩家的燃烧在玩家回合开始时结算。造成等同层数的伤害，然后层数减半。无视护盾，不受易损影响。"
+      "text": "回合开始时，受到等同层数的伤害，然后层数减半。无视护盾"
     },
     {
       "key": "buff.weak.name",
@@ -46,7 +46,7 @@
     },
     {
       "key": "buff.arc.desc",
-      "text": "每次触发道具时，该目标受到层数点额外伤害，该伤害不受易损影响，回合结束时清除。"
+      "text": "本回合每次触发道具时，该目标受到等同层数的额外伤害"
     },
     {
       "key": "buff.spell_power.name",
@@ -62,7 +62,7 @@
     },
     {
       "key": "buff.charge_next_draw.desc",
-      "text": "下回合抽到的前{0}张素材获得【电荷】，每生效1张消耗1层，抽牌结束后清除剩余层数。"
+      "text": "下回合抽到的前{0}张素材获得【电荷】"
     },
     {
       "key": "buff.burning_next_turn.name",
@@ -70,7 +70,7 @@
     },
     {
       "key": "buff.burning_next_turn.desc",
-      "text": "下回合开始时获得等同层数的燃烧并清除。"
+      "text": "下回合开始时获得等同层数的燃烧"
     },
     {
       "key": "buff.shield_reflect.name",
@@ -94,7 +94,7 @@
     },
     {
       "key": "buff.extra_draw.desc",
-      "text": "额外抽等同层数的牌，抽牌后清除。"
+      "text": "额外抽等同层数的牌"
     },
     {
       "key": "buff.extra_refresh.name",
@@ -102,7 +102,7 @@
     },
     {
       "key": "buff.extra_refresh.desc",
-      "text": "下回合开始后额外获得等同层数的换牌机会，生效后清除。"
+      "text": "下回合额外获得等同层数的换牌机会"
     },
     {
       "key": "buff.sturdy.name",
@@ -110,15 +110,7 @@
     },
     {
       "key": "buff.sturdy.desc",
-      "text": "下回合抽到的前{0}张素材牌获得【坚固】，每生效1张消耗1层，抽牌结束后清除剩余层数。"
-    },
-    {
-      "key": "modifier.sturdy.name",
-      "text": "坚固"
-    },
-    {
-      "key": "modifier.sturdy.desc",
-      "text": "以此素材牌触发道具时，获得1点护盾。"
+      "text": "下回合抽到的前{0}张素材牌获得【坚固】"
     },
     {
       "key": "buff.stable.name",
@@ -174,7 +166,7 @@
     },
     {
       "key": "buff.vortex_next_draw.desc",
-      "text": "下回合抽到的前{0}张素材牌获得【漩涡】，每生效1张消耗1层，抽牌结束后清除剩余层数。"
+      "text": "下回合抽到的前{0}张素材牌获得【漩涡】"
     },
     {
       "key": "buff.eggdeathexplosion.name",
@@ -206,7 +198,7 @@
     },
     {
       "key": "buff.attributedisabled.desc",
-      "text": "本回合你抽到或进入手牌的对应方向箭头获得【禁用】，无法打出。"
+      "text": "本回合加入手牌的对应方向箭头获得【禁用】"
     },
     {
       "key": "buff.curse.name",
@@ -226,7 +218,7 @@
     },
     {
       "key": "buff.directionweakbonus.name",
-      "text": "下：额外虚弱"
+      "text": "下：额外负面层数"
     },
     {
       "key": "buff.directionweakbonus.desc",
@@ -262,7 +254,7 @@
     },
     {
       "key": "buff.kindling_next_draw.desc",
-      "text": "下回合抽到的前{0}张素材牌获得【燃薪】，每生效1张消耗1层，抽牌结束后清除剩余层数。"
+      "text": "下回合抽到的前{0}张素材牌获得【燃薪】"
     },
     {
       "key": "buff.draw_on_enemy_attack.name",
@@ -310,7 +302,7 @@
     },
     {
       "key": "buff.next_magic_repeat.desc",
-      "text": "下一个道具额外触发{0}次，生效后清除。"
+      "text": "下一个道具额外触发{0}次"
     },
     {
       "key": "buff.keep_hand.name",
@@ -318,7 +310,7 @@
     },
     {
       "key": "buff.keep_hand.desc",
-      "text": "下次玩家回合结束时不弃手牌，生效后清除。"
+      "text": "下次回合结束时不弃手牌"
     },
     {
       "key": "buff.lazy_next_draw.name",
@@ -326,7 +318,7 @@
     },
     {
       "key": "buff.lazy_next_draw.desc",
-      "text": "下回合抽牌减少{0}张，抽牌后清除。"
+      "text": "下回合少抽{0}张牌"
     },
     {
       "key": "buff.claw.name",
@@ -358,7 +350,7 @@
     },
     {
       "key": "buff.retained_next_draw.desc",
-      "text": "下回合抽到的前{0}张素材牌获得【保留】，每生效1张消耗1层，抽牌结束后清除剩余层数。"
+      "text": "下回合抽到的前{0}张素材牌获得【保留】"
     },
     {
       "key": "buff.double_enemy_burning_on_turn_end.name",
@@ -366,7 +358,7 @@
     },
     {
       "key": "buff.double_enemy_burning_on_turn_end.desc",
-      "text": "玩家回合结束时，翻倍该目标燃烧层数，生效后清除。"
+      "text": "玩家回合结束时，翻倍该目标的燃烧层数"
     },
     {
       "key": "buff.preparedshield.name",
@@ -374,11 +366,11 @@
     },
     {
       "key": "buff.preparedshield.desc",
-      "text": "下回合开始时获得等同层数的护盾，生效后清除。"
+      "text": "下回合开始时获得等同层数的护盾"
     },
     {
       "key": "buff.attributedisabled.desc_with_material",
-      "text": "本回合你抽到或进入手牌的{0}箭头获得【禁用】，无法打出。"
+      "text": "本回合加入手牌的{0}箭头获得【禁用】"
     },
     {
       "key": "buff.extra_enemy_debuff.name",
@@ -402,7 +394,7 @@
     },
     {
       "key": "buff.keep_shield_next_turn.desc",
-      "text": "下回合开始时不清除护盾，生效后清除。"
+      "text": "下回合开始时保留护盾"
     },
     {
       "key": "buff.burning_damage_shield_next_turn.name",
@@ -442,7 +434,7 @@
     },
     {
       "key": "buff.weak_next_turn.desc",
-      "text": "下回合开始时获得等同层数的【虚弱】，生效后清除。"
+      "text": "下回合开始时获得等同层数的【虚弱】"
     },
     {
       "key": "buff.foam_shield.name",
@@ -458,7 +450,7 @@
     },
     {
       "key": "buff.shield_on_next_draw.desc",
-      "text": "下回合开始时，每抽1张牌获得{0}点护盾，然后清除。"
+      "text": "下回合开始时，每抽1张牌获得{0}点护盾"
     },
     {
       "key": "buff.refresh_limit_next_turn.name",
@@ -474,7 +466,7 @@
     },
     {
       "key": "buff.random_next_draw.desc",
-      "text": "下回合抽到的前{0}张素材牌获得【随机】，每生效1张消耗1层，抽牌结束后清除剩余层数。"
+      "text": "下回合抽到的前{0}张素材牌获得【随机】"
     },
     {
       "key": "buff.temporary_proliferating_next_draw.name",
@@ -482,7 +474,7 @@
     },
     {
       "key": "buff.temporary_proliferating_next_draw.desc",
-      "text": "下回合抽到的前{0}张素材牌获得【临时】和【增殖】，每生效1张消耗1层，抽牌结束后清除剩余层数。"
+      "text": "下回合抽到的前{0}张素材牌获得【临时】和【增殖】"
     },
     {
       "key": "buff.hand_limit_next_turn.name",
@@ -498,7 +490,7 @@
     },
     {
       "key": "buff.rain_banner.desc",
-      "text": "下回合抽牌后，将{0}张【临时】下箭头加入手牌，受手牌上限限制。"
+      "text": "下回合将{0}张【临时】下加入手牌"
     }
   ]
 }

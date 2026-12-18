@@ -22,24 +22,27 @@
 | 平台/埋点 | GameInitializer、Platform/、Analytics/ | [平台](../../../Locus/knowledge/memory/unity-project-understanding/platform.md) |
 | 音频/渲染 | AudioManager、VFX/、UI/CrayonUI/、Shaders/ | [视听](../../../Locus/knowledge/memory/unity-project-understanding/presentation.md) |
 
-未加完整路径的脚本在 `Assets/Scripts/` 或其 Data 子目录。各知识页提供精确入口。`Assets/Editor/` 是编辑工具；根 `Editor/ChangeFontWindow.cs` 在 Assets 之外，不当作有效编译入口。`Assets/Scripts/Data/ScriptedMagicModels.cs` 为空，不是新增道具位置。
+未加完整路径的脚本在 `Assets/Scripts/` 或其 Data 子目录。各知识页提供精确入口。`Assets/Editor/` 是编辑工具；`Assets/Editor/ChangeFontWindow.cs` 提供当前场景的 TMP 字体替换。道具实现放在 `Assets/Scripts/Magics/`。
 
 ## HandSystemUI 定位
 
-该类仍集中承担战斗、节点、地图、奖励、保存调用和表现，不是薄手牌控件。按符号查找，避免持久记录容易失效的行号。
+同一组件跨多个 partial 文件，共享状态。主文件保留字段、输入与其他流程。下表中的后缀对应 `Assets/Scripts/HandSystemUI.<后缀>.cs`。查找全部调用时用 `HandSystemUI*.cs`。
 
 | 任务 | 方法 |
 | --- | --- |
-| 节点开始/读档 | StartLevel、StartSavedLevel、StartBattleLevelRoutine、StartEventLevel、StartShopLevel |
-| 地图/二层 | BuildChapterMapGrid、ChapterMapMoveRoutine、BuildSecondFloorMap、EnterSecondFloor |
+| 节点开始/读档 · Levels | StartLevel、StartSavedLevel、StartBattleLevelRoutine、StartEventLevel、StartShopLevel |
+| 地图/二层 · Map | BuildChapterMapGrid、ChapterMapMoveRoutine、BuildSecondFloorMap、EnterSecondFloor |
 | 输入/卡牌 | Update、CanUseBattleCardInput、OnCardDragBegin、ApplyCardDragDrop、TryMoveHandCardToPlayZone |
 | 回合/事件 | EndTurn、ResolveEndTurnRoutine、ResolveEventEndTurnRoutine、ResolveEventEffectRoutine |
 | 匹配/施法 | ResolveCommittedBattleTurn → BattleTurnDriver 一次提交；PlayBattleRuleResolution 播放冻结 trace；MagicReadingOrder 持久槽位 ranks |
-| 显示 | RebuildCards、LayoutArea、CreateMagicViews、CreateEnemyView、RefreshEnemyUI |
-| 结算 | FinishBattleRoutine、ShowRewardPanelRoutine、FinishReward、StartBattleRewardShop |
-| 持久化 | SaveRunProgress、SaveRunProgressForce、SaveCurrentRunAndReturnToStart |
+| 手牌布局 · Layout | UpdateLayout、LayoutArea、FindView |
+| 道具栏 · MagicViews | CreateMagicViews、BeginMagicBookDrag、EndMagicBookDrag |
+| 敌人视图 · EnemyViews | CreateEnemyView、LayoutEnemyViews、ReleaseEnemyView |
+| 施法表现 · CastEffects | PlayPlayerCastAnimation、PlayMagicCastParticle |
+| 结算 · BattleResults | FinishBattleRoutine、ShowRewardPanelRoutine；FinishReward、StartBattleRewardShop 仍在主文件 |
+| 持久化 · Save | SaveRunProgress、SaveRunProgressForce、SaveCurrentRunAndReturnToStart |
 | 演出 | ResolveEnemyIntentsRoutine、RunEnemyDeathPipeline、PlayCommittedDeathCheckpoint；亡语由 BattleDeathResolution 提交 |
-| 统计 | EmitNodeEnter、EmitNodeExit、EmitBattleStart、EmitBattleEnd、EmitMagicAcquire |
+| 统计 · Analytics | EmitNodeEnter、EmitNodeExit、EmitBattleStart、EmitBattleEnd、EmitMagicAcquire |
 
 ## 扩展点差异
 

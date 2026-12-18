@@ -17,6 +17,8 @@ skillSurface: command
 
 ## 实施步骤
 
+规则调整涉及玩家可见效果时，按[效果文案](../effect-copy/SKILL.md)核对原文。修复实现后原文仍准确就保留，不把边界测试写进描述。
+
 1. 沿真实触发定位：输入/回合入口→模型规则→Buff/强化链→结果→表现。读受影响函数与相近实现，确认目标是主动攻击、直接伤害、Buff还是纯表现；先说明当前与目标差异。
 2. 改最小规则入口，保持source/目标、逐击次数、护盾与生命结果、死亡入队、随机seed/step和预览无副作用。出牌区调度先看BattlePlayZoneResolutionSession，死亡屏障看BattleDeathResolution，UI不能再次Cast / ResolveEnemyDeath / ApplyArrowReadAfterAction；完整BattleTurnDriver在UI播放前提交，表现必须读冻结trace而非最终live模型。复用现有伤害/施法辅助，不直接改血量绕过钩子。
 3. Buff变更核对Create/GetKind、枚举、双语与图标。箭头规则区分原牌/Step/Token、消费/返回和容器，不能用显示数量代替模型状态。

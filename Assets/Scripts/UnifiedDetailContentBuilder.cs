@@ -877,7 +877,7 @@ public static class EventDetailTextUtility
             case EventRewardType.ApplyMaterialModifierToDeck:
                 return GetDeckModifierEffectText(effect);
             case EventRewardType.RandomizeRandomMaterials:
-                return FormatText("ui.event.effect.randomize_random_materials", "选择并变化{0}张箭头", GetEffectCountText(effect, 1));
+                return FormatText("ui.event.effect.randomize_random_materials", "随机选择并变化{0}张箭头", GetEffectCountText(effect, 1));
             case EventRewardType.GainMagicById:
                 return FormatText("ui.event.effect.gain_magic_by_id", "获得道具：{0}", GetMagicNamesText(effect));
             default:

@@ -35,9 +35,13 @@ test('第一版只填商店和奖励保底；配方和整图快照不丢空侧�
   assert.ok(!('cellRanges' in slots[0]));
   assert.ok(!('cellRanges' in recipeToSlot({...recipe,cellRanges:{reward:{min:null}}},slots[1])));
 });
-test('拒绝非法数量和互相矛盾的战斗/精英上下限', () => {
-  for(const cellRanges of [{elite:{min:2},battle:{max:1}},{event:{min:3,max:2}},{reward:{max:-1}},{battle:{min:1.5}}]) assert.throws(()=>normalizeRegionRecipe({...recipe,cellRanges}));
-});
+for (const { valid, ranges } of JSON.parse(read('./fixtures/region-bounds.json'))) {
+  test(`Unity 共享区域约束 ${JSON.stringify(ranges)}`, () => {
+    const normalize = () => normalizeRegionRecipe({ ...recipe, cellRanges: ranges });
+    if (valid) assert.doesNotThrow(normalize);
+    else assert.throws(normalize);
+  });
+}
 test('实际郊区库：普通区与出生区均满足首测保底', () => {
   const lib = JSON.parse(read('../../../Assets/Resources/Data/Maps/Patterns/Main.patterns.json'));
   for(const isStartRegion of [false,true]) {

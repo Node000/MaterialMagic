@@ -1,6 +1,34 @@
 {
   "items": [
     {
+      "key": "ui.run_history.chapter",
+      "text": "Chapter {0}"
+    },
+    {
+      "key": "ui.run_history.unknown_chapter",
+      "text": "Unknown chapter"
+    },
+    {
+      "key": "ui.run_history.unknown_progress",
+      "text": "Unknown progress"
+    },
+    {
+      "key": "ui.run_history.build.summary",
+      "text": "Items: {0} / Arrows: {1}"
+    },
+    {
+      "key": "unlock.feature.ascension",
+      "text": "Unlocked Ascension"
+    },
+    {
+      "key": "unlock.start_config.blank",
+      "text": "Unlocked Better Everything"
+    },
+    {
+      "key": "ui.item.sell_price",
+      "text": "Sell {0}$"
+    },
+    {
       "key": "ui.common.none",
       "text": "None"
     },
@@ -66,7 +94,7 @@
     },
     {
       "key": "ui.developer_unlock.button",
-      "text": "Developer Mode"
+      "text": "Unlock All"
     },
     {
       "key": "ui.developer_unlock.prompt",
@@ -274,7 +302,7 @@
     },
     {
       "key": "ui.run_history.detail.version",
-      "text": "Version: {0} / Record v{1}"
+      "text": "Game {0} / Record v{1}"
     },
     {
       "key": "ui.run_history.detail.character",
@@ -310,7 +338,7 @@
     },
     {
       "key": "ui.unified_detail.section.modifier",
-      "text": "Enhancement"
+      "text": "Upgrade"
     },
     {
       "key": "ui.unified_detail.section.arrow_effect",
@@ -450,7 +478,7 @@
     },
     {
       "key": "ui.unlock_popup.type.start_config",
-      "text": "Start Config"
+      "text": "Starting Deck"
     },
     {
       "key": "ui.unlock_popup.type.magic",
@@ -579,6 +607,30 @@
     {
       "key": "ui.battle.turn_banner.enemy",
       "text": "Enemy Turn"
+    },
+    {
+      "key": "ui.demo.on",
+      "text": "Demo map (new game)  ON"
+    },
+    {
+      "key": "ui.demo.off",
+      "text": "Demo map (new game)  OFF"
+    },
+    {
+      "key": "ui.demo.area",
+      "text": "Residential District"
+    },
+    {
+      "key": "ui.demo.win",
+      "text": "Demo complete"
+    },
+    {
+      "key": "ui.demo.body",
+      "text": "You defeated the district boss!\nTime: {0}\nThanks for playing Oxy Dungeon!"
+    },
+    {
+      "key": "ui.demo.return",
+      "text": "Back to title"
     },
     {
       "key": "ui.run_result.victory.title",
@@ -894,7 +946,7 @@
     },
     {
       "key": "ui.event.effect.remove_material_choice",
-      "text": "Remove {0} arrow(s)"
+      "text": "Choose {0} arrow(s) to remove"
     },
     {
       "key": "ui.event.effect.gain_material_count",
@@ -930,11 +982,11 @@
     },
     {
       "key": "ui.event.effect.gain_magic",
-      "text": "Gain an item reward"
+      "text": "Choose an item to receive"
     },
     {
       "key": "ui.event.effect.gain_magic_modifier",
-      "text": "Gain an item upgrade"
+      "text": "Choose an item upgrade to receive"
     },
     {
       "key": "ui.event.effect.increase_max_health",
@@ -978,11 +1030,11 @@
     },
     {
       "key": "ui.event.effect.gain_material_with_modifier",
-      "text": "Gain {0} arrow(s) with {1}"
+      "text": "Gain {0} {1} with {2}"
     },
     {
       "key": "ui.event.effect.gain_magic_modifier_specified",
-      "text": "Give one item {0}"
+      "text": "Choose an item to receive the {0} upgrade"
     },
     {
       "key": "ui.event.effect.increase_play_limit",
@@ -1010,7 +1062,7 @@
     },
     {
       "key": "ui.event.effect.randomize_random_materials",
-      "text": "Randomize {0} arrow(s)"
+      "text": "Randomly select and transform {0} arrows"
     },
     {
       "key": "ui.event.effect.gain_magic_by_id",
@@ -1043,14 +1095,6 @@
     {
       "key": "ui.arrow_modifier.select_target_title",
       "text": "Choose an Arrow to Enchant"
-    },
-    {
-      "key": "ui.magic_modifier.empty_slot",
-      "text": "This item slot is empty!"
-    },
-    {
-      "key": "ui.magic_modifier.not_applicable",
-      "text": "This upgrade cannot be applied to that item!"
     },
     {
       "key": "ui.ascension.locked_hint",
@@ -1154,7 +1198,7 @@
     },
     {
       "key": "ascension.7.name",
-      "text": "A7 Fewer Item Slots I"
+      "text": "A7 Starting Item Slots -1"
     },
     {
       "key": "ascension.7.desc",
@@ -1162,7 +1206,7 @@
     },
     {
       "key": "ascension.8.name",
-      "text": "A8 Blocked Map I"
+      "text": "A8 Blocked Map Tiles +1"
     },
     {
       "key": "ascension.8.desc",
@@ -1186,7 +1230,7 @@
     },
     {
       "key": "ascension.11.name",
-      "text": "A11 Rarer Rares"
+      "text": "A11 Fewer Epic and Legendary Items"
     },
     {
       "key": "ascension.11.desc",
@@ -1202,15 +1246,15 @@
     },
     {
       "key": "ascension.13.name",
-      "text": "A13 Fewer Item Slots II"
+      "text": "A13 Starting Item Slots -1"
     },
     {
       "key": "ascension.13.desc",
-      "text": "Initial available item slots are reduced again."
+      "text": "Start with 1 fewer item slot."
     },
     {
       "key": "ascension.14.name",
-      "text": "A14 Tougher Enemies"
+      "text": "A14 Enemy HP +20%"
     },
     {
       "key": "ascension.14.desc",
@@ -1218,7 +1262,7 @@
     },
     {
       "key": "ascension.15.name",
-      "text": "A15 Shorter Progress I"
+      "text": "A15 Chapter Level Limit -1"
     },
     {
       "key": "ascension.15.desc",
@@ -1226,7 +1270,7 @@
     },
     {
       "key": "ascension.16.name",
-      "text": "A16 Blocked Map II"
+      "text": "A16 Blocked Map Tiles +1"
     },
     {
       "key": "ascension.16.desc",
@@ -1234,7 +1278,7 @@
     },
     {
       "key": "ascension.17.name",
-      "text": "A17 Stronger Attacks"
+      "text": "A17 Enemy Damage +20%"
     },
     {
       "key": "ascension.17.desc",
@@ -1250,7 +1294,7 @@
     },
     {
       "key": "ascension.19.name",
-      "text": "A19 Shorter Progress II"
+      "text": "A19 Chapter Level Limit -1"
     },
     {
       "key": "ascension.19.desc",
@@ -1374,7 +1418,7 @@
     },
     {
       "key": "difficulty.map_smaller.desc",
-      "text": "The chapter map is smaller."
+      "text": "The central area of the map shrinks from 5 rows to 4."
     },
     {
       "key": "difficulty.enemy_health_20.name",
@@ -1530,11 +1574,11 @@
     },
     {
       "key": "ascension.minus_9.name",
-      "text": "A-9 Random Doubled Arrows"
+      "text": "A-9 Random Double Arrows"
     },
     {
       "key": "ascension.minus_9.desc",
-      "text": "The starting deck gains 3 random doubled arrows."
+      "text": "The starting deck gains 3 random Double Arrows."
     },
     {
       "key": "ascension.minus_10.name",
@@ -1690,11 +1734,11 @@
     },
     {
       "key": "difficulty.starting_deck_add_three_random_doubled.name",
-      "text": "3 Random Doubled Arrows"
+      "text": "3 Random Double Arrows"
     },
     {
       "key": "difficulty.starting_deck_add_three_random_doubled.desc",
-      "text": "The starting deck gains 3 random doubled arrows."
+      "text": "The starting deck gains 3 random Double Arrows."
     },
     {
       "key": "difficulty.shop_price_50.name",
@@ -1882,7 +1926,7 @@
     },
     {
       "key": "arrow_upgrade.requirement_unmet",
-      "text": "Select items whose combined recipes cover these directions. Extra directions are allowed."
+      "text": "Select items whose combined recipes cover the directions above. Extra directions won’t go to waste."
     },
     {
       "key": "arrow_upgrade.selected_count",
@@ -1970,7 +2014,7 @@
     },
     {
       "key": "arrow_upgrade.right_left.description",
-      "text": "On draw, gain Retain; if unplayed at turn end, gain {0} Shield."
+      "text": "On draw, gain Retained. If unplayed at turn end, gain {0} Shield."
     },
     {
       "key": "arrow_upgrade.right_right.description",

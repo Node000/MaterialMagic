@@ -73,6 +73,8 @@ public sealed class SecondFloorExplorationSession
     {
         RunMapCellModel cell = Grid.GetCell(x, y);
         if (cell == null || !cell.isAvailable) return false;
+        if (Grid.residentialDemo && (x != X || y != Y) && !Grid.HasPassage(Grid.GetCurrentCell(), cell))
+            return false;
         bool changed = !cell.isRevealed;
         cell.isRevealed = true;
         return changed;

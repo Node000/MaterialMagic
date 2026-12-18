@@ -1,6 +1,58 @@
 {
   "items": [
     {
+      "key": "ui.run_history.chapter",
+      "text": "章节 {0}"
+    },
+    {
+      "key": "ui.run_history.unknown_chapter",
+      "text": "未知章节"
+    },
+    {
+      "key": "ui.run_history.unknown_progress",
+      "text": "未知进度"
+    },
+    {
+      "key": "ui.run_history.build.summary",
+      "text": "道具 {0} / 箭头 {1}"
+    },
+    {
+      "key": "unlock.feature.ascension",
+      "text": "已解锁进阶"
+    },
+    {
+      "key": "unlock.start_config.blank",
+      "text": "已解锁更好的一切"
+    },
+    {
+      "key": "ui.item.sell_price",
+      "text": "卖出 {0}$"
+    },
+    {
+      "key": "ui.demo.on",
+      "text": "测试版地图（新游戏）  开"
+    },
+    {
+      "key": "ui.demo.off",
+      "text": "测试版地图（新游戏）  关"
+    },
+    {
+      "key": "ui.demo.area",
+      "text": "住宅区"
+    },
+    {
+      "key": "ui.demo.win",
+      "text": "试玩通关"
+    },
+    {
+      "key": "ui.demo.body",
+      "text": "你击败了住宅区首领！\n探索用时 {0}\n感谢试玩《有氧地下城》"
+    },
+    {
+      "key": "ui.demo.return",
+      "text": "返回标题"
+    },
+    {
       "key": "ui.run_result.victory.title",
       "text": "胜利"
     },
@@ -306,7 +358,7 @@
     },
     {
       "key": "ui.developer_unlock.button",
-      "text": "开发者模式"
+      "text": "一键全解"
     },
     {
       "key": "ui.developer_unlock.prompt",
@@ -1010,7 +1062,7 @@
     },
     {
       "key": "ui.event.effect.randomize_random_materials",
-      "text": "选择并变化{0}张箭头"
+      "text": "随机选择并变化{0}张箭头"
     },
     {
       "key": "ui.event.effect.gain_magic_by_id",
@@ -1043,14 +1095,6 @@
     {
       "key": "ui.arrow_modifier.select_target_title",
       "text": "选择要附魔的箭头"
-    },
-    {
-      "key": "ui.magic_modifier.empty_slot",
-      "text": "这个道具槽是空的！"
-    },
-    {
-      "key": "ui.magic_modifier.not_applicable",
-      "text": "这个强化不能用于该道具！"
     },
     {
       "key": "ui.ascension.locked_hint",

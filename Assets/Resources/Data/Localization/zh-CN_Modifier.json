@@ -6,7 +6,7 @@
     },
     {
       "key": "modifier.temporary.desc",
-      "text": "弃置或打出并结算后消失，不会回到抽牌堆。不受打出数量限制。"
+      "text": "弃置或打出后消失，不受打出数量限制"
     },
     {
       "key": "modifier.charge.name",
@@ -22,7 +22,7 @@
     },
     {
       "key": "modifier.vortex.desc",
-      "text": "以此素材触发道具时，对随机一名敌人随机施加1层虚弱、迟缓或易损，并额外抽1张素材到出牌区。"
+      "text": "以此素材触发道具时，使随机敌方随机获得1层虚弱、迟缓或易损，并抽1张素材到出牌区"
     },
     {
       "key": "modifier.kindling.name",
@@ -78,7 +78,7 @@
     },
     {
       "key": "modifier.omni_arrow.desc",
-      "text": "读取时依次触发上、下、左、右四种基础效果，并可作为任意基础方向参与配方。"
+      "text": "依次触发上、下、左、右的基础效果，可匹配任意方向"
     },
     {
       "key": "modifier.repeat_arrow.name",
@@ -86,7 +86,7 @@
     },
     {
       "key": "modifier.repeat_arrow.desc",
-      "text": "读取此箭头后，额外从此箭头开始完整结算一次后续序列。不会影响事件配方。"
+      "text": "读取后，从此箭头开始再次读取后续序列"
     },
     {
       "key": "modifier.big_arrow_2.name",
@@ -94,7 +94,7 @@
     },
     {
       "key": "modifier.big_arrow_2.desc",
-      "text": "此箭头只触发一次基础效果，但可供给2个连续配方格。"
+      "text": "可匹配2个连续配方格"
     },
     {
       "key": "modifier.big_arrow_3.name",
@@ -102,7 +102,7 @@
     },
     {
       "key": "modifier.big_arrow_3.desc",
-      "text": "此箭头只触发一次基础效果，但可供给3个连续配方格。"
+      "text": "可匹配3个连续配方格"
     },
     {
       "key": "modifier.big_arrow_4.name",
@@ -110,7 +110,7 @@
     },
     {
       "key": "modifier.big_arrow_4.desc",
-      "text": "此箭头只触发一次基础效果，但可供给4个连续配方格。"
+      "text": "可匹配4个连续配方格"
     },
     {
       "key": "modifier.return_arrow.name",
@@ -118,7 +118,7 @@
     },
     {
       "key": "modifier.return_arrow.desc",
-      "text": "读取到此符号时，移除该符号并反转读取方向；此符号不供给配方格。"
+      "text": "读取时移除此符号并反转读取方向"
     },
     {
       "key": "modifier.period_arrow.name",
@@ -126,7 +126,7 @@
     },
     {
       "key": "modifier.period_arrow.desc",
-      "text": "无法读取；箭头读取和配方检索遇到此符号时停止。"
+      "text": "阻断箭头读取和配方匹配"
     },
     {
       "key": "modifier.pack_arrow.name",
@@ -134,7 +134,7 @@
     },
     {
       "key": "modifier.pack_arrow.desc",
-      "text": "读取时收纳当前读取方向后方所有箭头和句法符号，并按黏合顺序结算；战斗结束后恢复。"
+      "text": "将后续所有箭头和符号黏合，战斗结束后恢复"
     },
     {
       "key": "modifier.linked_arrow.name",
@@ -142,7 +142,7 @@
     },
     {
       "key": "modifier.linked_arrow.desc",
-      "text": "包含有序子箭头，读取时按黏合顺序依次结算；黏合箭头可以继续被黏合。"
+      "text": "按黏合顺序依次读取其中的箭头"
     },
     {
       "key": "modifier.random_arrow.name",
@@ -150,7 +150,7 @@
     },
     {
       "key": "modifier.random_arrow.desc",
-      "text": "读取前随机变为一个基础方向箭头，并按该方向触发和匹配。"
+      "text": "读取前随机变为一个基础方向箭头"
     },
     {
       "key": "modifier.proliferating_arrow.name",
@@ -158,7 +158,7 @@
     },
     {
       "key": "modifier.proliferating_arrow.desc",
-      "text": "打出并进入弃牌堆后，在弃牌堆中添加此箭头的临时复制；复制卡战斗结束后移除。"
+      "text": "打出并进入弃牌堆后，向弃牌堆添加1张此箭头的复制，持续至战斗结束"
     },
     {
       "key": "modifier.eternal_arrow.name",
@@ -166,7 +166,7 @@
     },
     {
       "key": "modifier.eternal_arrow.desc",
-      "text": "读取后，此箭头不会进入弃牌堆，而是在下回合回到手牌。"
+      "text": "读取后，下回合回到手牌"
     },
     {
       "key": "modifier.fragile_arrow.name",
@@ -174,7 +174,7 @@
     },
     {
       "key": "modifier.fragile_arrow.desc",
-      "text": "结算基础效果后，此箭头被消耗，并添加两个同方向半箭头进入弃牌堆；半箭头战斗结束后移除。"
+      "text": "触发基础效果后消耗此箭头，将2张同方向的半箭头加入弃牌堆，持续至战斗结束"
     },
     {
       "key": "modifier.retained_arrow.name",
@@ -182,7 +182,7 @@
     },
     {
       "key": "modifier.retained_arrow.desc",
-      "text": "回合结束时，如果此箭头仍在手牌中，则保留它。"
+      "text": "回合结束时保留此箭头"
     },
     {
       "key": "modifier.half_arrow.name",
@@ -190,7 +190,7 @@
     },
     {
       "key": "modifier.half_arrow.desc",
-      "text": "可以作为对应方向参与配方匹配，但读取时不触发该方向的基础效果。"
+      "text": "可匹配对应方向，但不触发基础效果"
     },
     {
       "key": "modifier.disabled_arrow.name",
@@ -198,7 +198,7 @@
     },
     {
       "key": "modifier.disabled_arrow.desc",
-      "text": "本回合此箭头无法打出；回合结束时解除。"
+      "text": "本回合无法打出"
     }
   ]
 }

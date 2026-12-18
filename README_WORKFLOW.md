@@ -1,6 +1,16 @@
 # 项目开发导航
 
-本项目采用 BaseWorkflow 1.0.0 的按需阅读和方法复用原则，已按现有 Unity 工程独立适配；不要求用户审阅日常知识或项目 Skill 维护。
+从 [文档索引](Assets/Docs/INDEX.md) 查找专题。开发工具使用 Node.js 18+，在项目根目录运行，无需安装 npm 依赖。
+
+| 任务 | 命令 |
+| --- | --- |
+| 检查道具、遗物和敌人 | `node Tools/check.mjs content` |
+| 根据 ID 或类名查配置、覆盖来源、工厂和实现 | `node Tools/check.mjs find magic_ignite` |
+| 向标准输出生成 JSON 索引 | `node Tools/check.mjs index` |
+| 运行 PlotWeave 区域数量测试 | `node Tools/check.mjs map` |
+| 合并执行内容与地图检查 | `node Tools/check.mjs` |
+
+检查范围和 Unity 对应测试见 [项目验证说明](Assets/Docs/Workflow/PROJECT.md#验证与任务边界)。地图制作和发布见 [PlotWeave](ExternalTool/PlotWeave/README.md)。
 
 - 协作入口：`AGENTS.md`
 - 项目现状：`Assets/Docs/Workflow/PROJECT.md`
