@@ -1209,11 +1209,16 @@
               "recipe": "2",
               "effects": [
                 {
-                  "rewardType": 9,
-                  "amount": 10
+                  "rewardType": 8,
+                  "modifierId": "searing_burning",
+                  "choiceCount": 1
+                },
+                {
+                  "rewardType": 16,
+                  "modifierId": "sturdy",
+                  "choiceCount": 1
                 }
-              ],
-              "nextNodeId": "left"
+              ]
             },
             {
               "id": "right",
@@ -1224,48 +1229,10 @@
                 {
                   "rewardType": 2,
                   "amount": 5
-                },
-                {
-                  "rewardType": 14,
-                  "choiceCount": 1
                 }
-              ],
-              "nextNodeId": "right"
-            },
-            {
-              "id": "straight",
-              "titleKey": "event.tutorial_signpost.option.straight",
-              "iconName": "为什么要转弯？",
-              "isExitOption": true,
-              "effects": [
-                {
-                  "rewardType": 4
-                }
-              ],
-              "nextNodeId": "straight"
+              ]
             }
           ]
-        },
-        {
-          "id": "left",
-          "textKeys": [
-            "event.tutorial_signpost.left.1"
-          ],
-          "options": []
-        },
-        {
-          "id": "right",
-          "textKeys": [
-            "event.tutorial_signpost.right.1"
-          ],
-          "options": []
-        },
-        {
-          "id": "straight",
-          "textKeys": [
-            "event.tutorial_signpost.straight.1"
-          ],
-          "options": []
         }
       ],
       "numericId": 1001

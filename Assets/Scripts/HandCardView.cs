@@ -26,7 +26,6 @@ public class HandCardView : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
     private bool inPlayZone;
     private bool hovered;
     private bool dragging;
-    private bool suppressClick;
     private bool layoutHovered;
     private float layoutHoverScale = 1f;
     private float baseZRotation;
@@ -146,11 +145,7 @@ public class HandCardView : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
 
     public void OnPointerClick(PointerEventData eventData)
     {
-        if (suppressClick)
-        {
-            suppressClick = false;
-            return;
-        }
+        if (dragging) return;
 
         bool touchPointer = IsTouchPointer(eventData);
 
@@ -180,6 +175,7 @@ public class HandCardView : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
         if (dragging || (owner != null && owner.IsCardDragActive))
             return;
 
+        HoverHitArea.Track(eventData);
         hovered = true;
         owner?.SetCardHover(this, false);
         RefreshSpringHighlight();
@@ -207,13 +203,11 @@ public class HandCardView : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
         if (!CanBeginMouseDrag(eventData))
             return;
 
-        suppressClick = true;
         if (!owner.OnCardDragBegin(this, eventData))
-        {
-            suppressClick = false;
             return;
-        }
 
+        // Suppress only this gesture. A drop outside the card may never emit a click.
+        eventData.eligibleForClick = false;
         dragging = true;
         hovered = false;
         RefreshSpringHighlight();

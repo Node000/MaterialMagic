@@ -58,6 +58,11 @@ public class MaterialListPanelUI : MonoBehaviour
     private TMP_Text titleText;
     private readonly List<BattleMaterialRowUI> activeRows = new List<BattleMaterialRowUI>();
     private readonly List<MaterialModel> selectionCandidates = new List<MaterialModel>();
+    internal void CollectTutorialTargets(List<RectTransform> targets)
+    {
+        if (selectedMaterials.Count > 0) targets.Add(selectionConfirmButton);
+        else selectionRow?.CollectTutorialCards(targets);
+    }
     private readonly List<MaterialModel> selectedMaterials = new List<MaterialModel>();
     private Predicate<MaterialModel> selectionPredicate;
     private Action<IReadOnlyList<MaterialModel>> selectionCompleted;

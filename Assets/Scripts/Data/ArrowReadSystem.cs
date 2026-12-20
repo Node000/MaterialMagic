@@ -39,6 +39,7 @@ public class ArrowReadToken
     public MaterialModel SourceCard { get; }
     public int SourceCardIndex { get; }
     public int SourceStepIndex { get; }
+    internal int SequenceStepIndex { get; set; }
     public MaterialEnum DisplayMaterial => SourceCard != null ? SourceCard.GetArrowDisplayMaterial() : MaterialEnum.None;
 
     public ArrowReadToken(MaterialModel sourceCard, int sourceCardIndex, int sourceStepIndex)
@@ -107,6 +108,7 @@ public class ArrowReadSequence
     private readonly List<ArrowReadToken> tokens = new List<ArrowReadToken>();
     private readonly List<ArrowReadSequence> resolveSequences = new List<ArrowReadSequence>();
 
+    internal bool TailBlocked { get; set; }
     public IReadOnlyList<ArrowReadStep> Steps => steps;
     public IReadOnlyList<ArrowReadToken> Tokens => tokens;
     public IReadOnlyList<ArrowReadSequence> ResolveSequences => resolveSequences;
@@ -124,10 +126,13 @@ public class ArrowReadSequence
         step.FirstTokenIndex = step.Tokens.Count > 0 ? tokens.Count : -1;
         steps.Add(step);
         for (int i = 0; i < step.Tokens.Count; i++)
+        {
+            step.Tokens[i].SequenceStepIndex = steps.Count - 1;
             tokens.Add(step.Tokens[i]);
+        }
     }
 
-    public void AddReplayFromStep(int stepIndex)
+    public void AddReplayFromStep(int stepIndex, ArrowReadSequence destination = null)
     {
         if (stepIndex < 0 || stepIndex >= steps.Count)
             return;
@@ -135,13 +140,13 @@ public class ArrowReadSequence
         ArrowReadSequence replaySequence = new ArrowReadSequence();
         for (int i = stepIndex; i < steps.Count; i++)
             replaySequence.AddStep(steps[i].CreateReplayStep());
-        resolveSequences.Add(replaySequence);
+        (destination ?? this).resolveSequences.Add(replaySequence);
     }
 }
 
 public static class ArrowReadSystem
 {
-    private const int MaxReadSteps = 256;
+    internal const int MaxReadSteps = 256;
     private const int MaxContainerDepth = 8;
 
     private class ArrowReadItem
@@ -191,17 +196,42 @@ public static class ArrowReadSystem
         return sequence;
     }
 
-    private static void AddSequenceReplays(ArrowReadSequence sequence)
+    // Preview traverses the same items without rolling random directions or writing packed cards.
+    public static ArrowReadSequence PreviewMatches(IReadOnlyList<MaterialModel> cards)
+    {
+        var sequence = new ArrowReadSequence();
+        var items = new List<ArrowReadItem>(cards.Count);
+        for (int i = 0; i < cards.Count; i++)
+            items.Add(new ArrowReadItem(cards[i], i));
+        BuildSequenceFromItems(items, sequence, null, 0);
+        return sequence;
+    }
+
+    internal static void AppendTail(ArrowReadSequence root, ArrowReadSequence sequence, PlayerState player, BattleManager battle, int first)
+    {
+        var items = new List<ArrowReadItem>();
+        for (int i = first; i < player.PlayZone.Count; i++)
+        {
+            var card = player.PlayZone[i];
+            card?.ClearPackedCards();
+            items.Add(new ArrowReadItem(card, i));
+        }
+        int start = sequence.Steps.Count;
+        BuildSequenceFromItems(items, sequence, new ArrowReadContext(player, battle), 0);
+        AddSequenceReplays(sequence, start, root);
+    }
+
+    private static void AddSequenceReplays(ArrowReadSequence sequence, int start = 0, ArrowReadSequence root = null)
     {
         if (sequence == null)
             return;
 
-        for (int stepIndex = 0; stepIndex < sequence.Steps.Count; stepIndex++)
+        for (int stepIndex = start; stepIndex < sequence.Steps.Count; stepIndex++)
         {
             ArrowReadStep step = sequence.Steps[stepIndex];
             int replayCount = step?.SourceCard != null ? step.SourceCard.GetArrowSequenceReplayCount() : 0;
             for (int replayIndex = 0; replayIndex < replayCount; replayIndex++)
-                sequence.AddReplayFromStep(stepIndex);
+                sequence.AddReplayFromStep(stepIndex, root);
         }
     }
 
@@ -223,9 +253,12 @@ public static class ArrowReadSystem
             }
 
             MaterialModel card = item.Card;
-            card.TriggerBeforeArrowRead(context);
+            if (context != null) card.TriggerBeforeArrowRead(context);
             if (card.ShouldStopArrowReadSequence())
+            {
+                if (depth == 0) sequence.TailBlocked = true;
                 break;
+            }
 
             if (!card.IsArrowReadable())
             {
@@ -235,7 +268,7 @@ public static class ArrowReadSystem
 
             List<PackedArrowItem> packedItems = null;
             if (card.ShouldPackFollowingArrows())
-                packedItems = PackFollowingItems(items, index, direction, card);
+                packedItems = PackFollowingItems(items, index, direction, card, context != null);
 
             int readCount = 1 + card.GetAdditionalArrowReadCount();
             for (int readIndex = 0; readIndex < readCount; readIndex++)
@@ -247,8 +280,8 @@ public static class ArrowReadSystem
                 if (step.DirectionChange == ArrowReadDirectionChange.Reverse)
                     direction = -direction;
 
-                IReadOnlyList<MaterialModel> linkedCards = card.GetArrowLinkedCards();
-                if (linkedCards.Count > 0)
+                IReadOnlyList<MaterialModel> linkedCards = context == null ? card.linkedCards : card.GetArrowLinkedCards();
+                if (packedItems != null || linkedCards.Count > 0)
                 {
                     if (packedItems != null)
                         BuildSequenceFromPackedItems(packedItems, sequence, context, depth + 1);
@@ -273,7 +306,7 @@ public static class ArrowReadSystem
         BuildSequenceFromItems(items, sequence, context, depth);
     }
 
-    private static List<PackedArrowItem> PackFollowingItems(List<ArrowReadItem> items, int sourceIndex, int direction, MaterialModel packCard)
+    private static List<PackedArrowItem> PackFollowingItems(List<ArrowReadItem> items, int sourceIndex, int direction, MaterialModel packCard, bool commit)
     {
         if (items == null || packCard == null)
             return null;
@@ -307,7 +340,7 @@ public static class ArrowReadSystem
             }
         }
 
-        packCard.SetPackedCards(packedCards);
+        if (commit) packCard.SetPackedCards(packedCards);
         return packedItems;
     }
 

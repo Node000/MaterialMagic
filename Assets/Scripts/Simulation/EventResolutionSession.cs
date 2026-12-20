@@ -41,6 +41,7 @@ public sealed class EventResolutionSession : IChoiceSession
         legacyTargets = legacyChoice ? new List<MaterialModel>(owner.Hand) : null;
     }
 
+    private bool TutorialSignpost => Event.Data?.numericId == 1001;
     private bool HasEffects => Option?.effects != null && Option.effects.Length > 0;
     public static bool IsDeferred(EventRewardType type) => type == EventRewardType.GainMagic || type == EventRewardType.GainMagicModifier || type == EventRewardType.GainMaterialModifier;
 
@@ -313,16 +314,16 @@ public sealed class EventResolutionSession : IChoiceSession
                 candidates.Add(new ChoiceCandidate("magic_modifier:" + i + ":" + data.id, magicModifier: data));
         }
         if (candidates.Count == 0) return LastStep = new EventResolutionStep { Kind = EventResolutionStepKind.Effect, Result = After(Before()) };
-        PendingChoice choices = MakeChoice(ChoiceKind.MagicModifier, candidates, 1, true);
+        PendingChoice choices = MakeChoice(ChoiceKind.MagicModifier, candidates, 1, !TutorialSignpost);
         Func<List<ChoiceCandidate>, bool, ChoiceResult> chooseModifier = null;
         chooseModifier = (selected, cancel) =>
         {
             if (cancel) { ChoiceResult cancelled = Before(); cancelled.Cancelled = true; return FinishChoice(cancelled); }
             MagicModifierData data = selected[0].MagicModifier; MagicModifierModel sample = MagicModifierFactory.Create(data);
             var targets = new List<ChoiceCandidate>();
-            foreach (MagicModel magic in Owner.MagicBook) if (magic != null && magic.CanAddModifier(sample)) targets.Add(new ChoiceCandidate("magic_slot:" + magic.SlotIndex + ":" + magic.Id, magic: magic, magicModifier: data));
+            foreach (MagicModel magic in Owner.MagicBook) if (magic != null && (!TutorialSignpost || magic.NumericId == 2) && magic.CanAddModifier(sample)) targets.Add(new ChoiceCandidate("magic_slot:" + magic.SlotIndex + ":" + magic.Id, magic: magic, magicModifier: data));
             if (targets.Count == 0) return new ChoiceResult(ChoiceFailure.TargetUnavailable);
-            PendingChoice = MakeChoice(ChoiceKind.MagicTarget, targets, 1, true);
+            PendingChoice = MakeChoice(ChoiceKind.MagicTarget, targets, 1, !TutorialSignpost);
             answer = (selection, back) =>
             {
                 if (back) { PendingChoice = choices; answer = chooseModifier; ChoiceResult cancelled = Before(); cancelled.Cancelled = true; return After(cancelled); }
@@ -349,7 +350,7 @@ public sealed class EventResolutionSession : IChoiceSession
                 candidates.Add(new ChoiceCandidate("material_modifier:" + i + ":" + pool[i].id, materialModifier: pool[i]));
         }
         if (candidates.Count == 0) return LastStep = new EventResolutionStep { Kind = EventResolutionStepKind.Effect, Result = After(Before()) };
-        PendingChoice choices = MakeChoice(ChoiceKind.MaterialModifier, candidates, 1, true);
+        PendingChoice choices = MakeChoice(ChoiceKind.MaterialModifier, candidates, 1, !TutorialSignpost);
         Func<List<ChoiceCandidate>, bool, ChoiceResult> chooseModifier = null;
         chooseModifier = (selected, cancel) =>
         {
@@ -358,9 +359,9 @@ public sealed class EventResolutionSession : IChoiceSession
             MaterialModifierModel sample = MaterialModifierFactory.Create(data);
             var targets = new List<ChoiceCandidate>();
             foreach (MaterialModel card in Owner.Deck)
-                if (ModifierTarget(card) && card.CanAddModifier(sample)) targets.Add(new ChoiceCandidate("material:" + card.instanceId, material: card));
+                if (ModifierTarget(card) && (!TutorialSignpost || card.material == MaterialEnum.Fire && card.modifiers.Count == 0) && card.CanAddModifier(sample)) targets.Add(new ChoiceCandidate("material:" + card.instanceId, material: card));
             if (targets.Count == 0) return new ChoiceResult(ChoiceFailure.TargetUnavailable);
-            PendingChoice = MakeChoice(ChoiceKind.MaterialTarget, targets, Math.Max(1, targetCount), true);
+            PendingChoice = MakeChoice(ChoiceKind.MaterialTarget, targets, Math.Max(1, targetCount), !TutorialSignpost);
             answer = (selection, back) =>
             {
                 if (back) { PendingChoice = choices; answer = chooseModifier; ChoiceResult cancelled = Before(); cancelled.Cancelled = true; return After(cancelled); }

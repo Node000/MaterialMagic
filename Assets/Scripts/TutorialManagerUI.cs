@@ -7,12 +7,14 @@ using UnityEngine.UI;
 #if !MATERIALMAGIC_STANDALONE
 [UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "", sourceAssembly: "Assembly-CSharp", sourceClassName: "TutorialManagerUI")]
 #endif
-public class TutorialManagerUI : MonoBehaviour
+public class TutorialManagerUI : MonoBehaviour, IPointerClickHandler
 {
     public const int TutorialChapterNumericId = TutorialPolicy.TutorialChapterNumericId;
     public const int TutorialBattleLevelId = 1001;
     public const int TutorialEventLevelId = 1002;
     public const int TutorialRestLevelId = 201;
+    public const int TutorialFocusLevelId = 1004;
+    public const int TutorialGridLevelId = 301;
     public const int TutorialBossLevelId = 1005;
     public const int TutorialEventNumericId = 1001;
 
@@ -30,70 +32,27 @@ public class TutorialManagerUI : MonoBehaviour
     private bool mainTutorialRunning => RulePolicy.State.MainTutorialRunning;
     private bool tutorialBattleRunning => RulePolicy.State.TutorialBattleRunning;
     private bool waitingForStepClick => RulePolicy.State.WaitingForContinue;
-    private int battleTurnIndex => RulePolicy.State.BattleTurnIndex;
-    private bool tutorialBattleInputUnlocked => RulePolicy.State.BattleInputUnlocked;
     private readonly List<RectTransform> cutoutTargets = new List<RectTransform>();
-
-    /// <summary>页码的完整本地化正文（按步骤缓存，供段落拆分使用）。</summary>
-    private readonly Dictionary<TutorialStep, string> stepBodies = new Dictionary<TutorialStep, string>();
-
-    /// <summary>当前步骤的段落列表（不拆分的步骤只有 1 段）。</summary>
-    private readonly List<string> stepParagraphs = new List<string>();
-
-    /// <summary>正文段落分隔符（文案表里用空行分段）。</summary>
-    private const string ParagraphSeparator = "\n\n";
-
-    private int stepParagraphIndex => RulePolicy.State.ParagraphIndex;
-
-    /// <summary>
-    /// 当前步骤在看完最后一段后是否还需“点击推进”（阅读页 true，行为页 false）。
-    /// 拆分步骤的中间段落总是靠点击推进。
-    /// </summary>
-    private bool stepAdvanceByClick => RulePolicy.State.ContinueAfterLastParagraph;
-
-    /// <summary>
-    /// 每步只使用一个高亮框：页面下名为 Cutout 的子对象。
-    /// 历史上 Battle_Play/Battle_Refresh/Event_Refresh 曾附带 Cutout2/Cutout3 作为第二/第三洞，
-    /// 现在统一收敛为单框（多余子对象已在场景内停用）。需要换高亮区域时改 Cutout 的矩形即可。
-    /// </summary>
-    private const string CutoutChildName = "Cutout";
-
-    /// <summary>移动端战斗场景名（与 SceneTransitionManager.peGameSceneName 保持一致）。</summary>
-    private const string MobileSceneName = "SampleScene_PE";
-    private bool tutorialCompleted => RulePolicy.State.IsCompleted;
-    private bool consumedStepClickThisFrame;
-
+    private int clickFrame = -1;
+    private Vector2 authoredPosition;
+    private RectTransform rewardWindow;
+    private Vector2 rewardWindowSize;
+    private RectTransform windowRect;
+    private const float FrameGap = 32f;
+    private readonly List<Graphic> ignoredDecorations = new List<Graphic>();
+    private readonly List<RaycastResult> buttonHits = new List<RaycastResult>();
+    private bool redrawReady;
     public TutorialStep CurrentStep => currentStep;
     public bool MainTutorialRunning => mainTutorialRunning;
     public bool TutorialBattleRunning => tutorialBattleRunning;
-    public bool ShouldKillTutorialEnemyAfterPlayerTurn => tutorialBattleRunning && battleTurnIndex >= 2;
-    public bool IsCompleted => tutorialCompleted;
+    public bool IsCompleted => RulePolicy.State.IsCompleted;
     public bool IsTutorialRun => RulePolicy.State.IsTutorialRun;
-    public bool IsMapTutorialBlockingInput => currentStep == TutorialStep.MapPanel || currentStep == TutorialStep.MapMovement || currentStep == TutorialStep.MapStepLimit;
-
-    /// <summary>当前步骤是否允许“换牌”快捷键（R）。</summary>
-    public bool AllowsRefreshShortcut => StepAllowsShortcut(TutorialStep.BattleRefresh);
-
-    /// <summary>当前步骤是否允许“换牌”按钮：换牌页或教学战斗已解锁时为 true。
-    /// 出牌页（`Battle_Play`）会临时禁用换牌按钮。</summary>
-    public bool AllowsRefreshButton => StepAllowsShortcut(TutorialStep.BattleRefresh);
-
-    /// <summary>当前步骤是否允许“出手”按钮：出牌页或教学战斗已解锁时为 true。
-    /// 换牌页（`Battle_Refresh`）会临时禁用出手按钮，直到点过换牌按钮。</summary>
-    public bool AllowsEndTurnButton => StepAllowsShortcut(TutorialStep.BattlePlay);
-
-    /// <summary>当前步骤是否允许“撤回”快捷键（R / Backspace）。
-    /// 教程已不再专门教学撤回，所以只要求“当前没有正在显示的教程页”（阅读页仍会整屏拦截）。</summary>
-    public bool AllowsUndoShortcut => StepAllowsShortcut(TutorialStep.None);
-
-    /// <summary>步骤切换通知（显示新页 / 收起所有页），供业务 UI 同步按钮可用性等派生状态。</summary>
+    public bool IsMapTutorialBlockingInput => RulePolicy.State.IsMapTutorialBlockingInput;
+    public bool AllowsRefreshShortcut => RulePolicy.AllowsRefresh;
+    public bool AllowsRefreshButton => RulePolicy.AllowsRefresh;
+    public bool AllowsEndTurnButton => RulePolicy.AllowsEndTurn;
+    public bool AllowsUndoShortcut => RulePolicy.AllowsUndo;
     public event System.Action StepChanged;
-
-    /// <summary>无活动步骤、教学已解锁输入、或正处于允许该操作的页面时为 true。</summary>
-    private bool StepAllowsShortcut(TutorialStep step)
-    {
-        return RulePolicy.StepAllowsAction(step);
-    }
 
     public void Initialize(HandSystemUI owner)
     {
@@ -101,18 +60,11 @@ public class TutorialManagerUI : MonoBehaviour
         CacheSteps();
         CacheCutoutMask();
         CacheInputBlocker();
-        LocalizeSteps();
+
         RulePolicy.Changed -= OnRulePolicyChanged;
         RulePolicy.Changed += OnRulePolicyChanged;
         RulePolicy.Initialize(owner != null && owner.ActiveChapterNumericId == TutorialChapterNumericId);
         SetMapTutorialInputLocked(false);
-    }
-
-    private void Update()
-    {
-        consumedStepClickThisFrame = false;
-        if (Input.GetMouseButtonDown(0))
-            AdvanceStepByClick();
     }
 
     public void OnLevelSelectShown(int nodeIndex)
@@ -122,7 +74,7 @@ public class TutorialManagerUI : MonoBehaviour
 
     public bool ShouldUseTutorialBattle(LevelData level)
     {
-        return IsTutorialRun && level != null && level.numericId == TutorialBattleLevelId;
+        return IsTutorialRun && level != null && (level.numericId == TutorialBattleLevelId || level.numericId == TutorialFocusLevelId);
     }
 
     public void BeginTutorialBattle()
@@ -242,29 +194,232 @@ public class TutorialManagerUI : MonoBehaviour
         RulePolicy.OnShopPanelShown();
     }
 
+    public void OnPointerClick(PointerEventData eventData) => ConsumeBlockingTutorialClick(eventData);
+
     public bool ConsumeBlockingTutorialClick(PointerEventData eventData)
     {
-        if (!waitingForStepClick)
-            return false;
-        if (eventData != null && eventData.button != PointerEventData.InputButton.Left)
-            return false;
+        if (WasTutorialClickConsumedThisFrame()) return true;
+        if (!waitingForStepClick) return false;
+        if (eventData == null || eventData.button != PointerEventData.InputButton.Left || eventData.dragging)
+            return true;
 
-        AdvanceStepByClick();
-        consumedStepClickThisFrame = true;
+        clickFrame = Time.frameCount;
+        owner.GetUIManager().UnpinUnifiedDetailPopup();
+        owner.GetUIManager().HideUnifiedDetailPopup(null);
+        ContinueTutorial();
+        return true;
+    }
+    public bool WasTutorialClickConsumedThisFrame() => clickFrame == Time.frameCount;
+
+    public bool ContinueTutorial()
+    {
+        bool finishReward = currentStep == TutorialStep.SortReward;
+        if (!RulePolicy.Continue()) return false;
+        if (finishReward) owner.FinishReward();
         return true;
     }
 
-    public bool WasTutorialClickConsumedThisFrame()
+    private void LateUpdate()
     {
-        return consumedStepClickThisFrame;
+        if (currentStep != TutorialStep.None) TrackTargets();
     }
 
-    private void AdvanceStepByClick()
+    private void TrackTargets()
     {
-        RulePolicy.Continue();
+        cutoutTargets.Clear();
+        owner.GetTutorialTargets(currentStep, cutoutTargets);
+        // Choice panels can raise themselves again on refresh. Stay above that
+        // panel without moving ahead of unrelated overlays such as settings.
+        var panel = owner.TutorialChoicePanel(currentStep);
+        if (panel != null && panel.gameObject.activeInHierarchy && panel.parent == transform.parent &&
+            panel.GetSiblingIndex() > transform.GetSiblingIndex())
+            transform.SetSiblingIndex(panel.GetSiblingIndex());
+        bool passive = currentStep == TutorialStep.Grid || currentStep == TutorialStep.ShopBuyHint;
+        bool inspect = currentStep == TutorialStep.BattleMagicBook || currentStep == TutorialStep.EventOptions;
+        // Keep the frame on the requested action while allowing edits to the pending arrows.
+        int highlighted = cutoutTargets.Count;
+        if (!RulePolicy.Free && RulePolicy.CanReorderCards) owner.AppendEditableArrows(cutoutTargets);
+        inputBlocker.BlockWholeScreen = cutoutTargets.Count == 0 || (waitingForStepClick && !inspect);
+        inputBlocker.SetTargetList(cutoutTargets);
+        cutoutTargets.RemoveRange(highlighted, cutoutTargets.Count - highlighted);
+        if (cutoutMask != null)
+        {
+            owner.SetTutorialSlots(cutoutMask, currentStep);
+            cutoutMask.MobileLayout = IsMobileTutorialContext();
+            // The free grid and the frames between discarding and drawing have no input target.
+            bool layoutOnly = cutoutMask.MobileLayout && (currentStep == TutorialStep.Grid ||
+                currentStep == TutorialStep.FinishCards || currentStep == TutorialStep.EventLeft ||
+                currentStep == TutorialStep.BattleRefresh || currentStep == TutorialStep.EventRefresh);
+            cutoutMask.RewardBoard = currentStep == TutorialStep.Grid ? owner.GetUIManager().RewardGridPanel?.transform as RectTransform : null;
+            cutoutMask.BorderOnly = passive || cutoutTargets.Count == 0;
+            cutoutMask.gameObject.SetActive(cutoutTargets.Count > 0 || layoutOnly);
+            cutoutMask.SingleFrame = true;
+            cutoutMask.ActionButton = currentStep == TutorialStep.BattleRefresh || currentStep == TutorialStep.EventRefresh ||
+                                      currentStep == TutorialStep.Strike || currentStep == TutorialStep.EventSubmit;
+            cutoutMask.MobileOptionCount = cutoutMask.MobileLayout && currentStep == TutorialStep.EventOptions
+                ? cutoutTargets.Count : 0;
+            cutoutMask.OffsetStrike = currentStep == TutorialStep.Strike || currentStep == TutorialStep.EventSubmit;
+            if (currentStep == TutorialStep.EventOptions)
+                owner.GetUIManager().UnifiedDetailPopup?.AppendTutorialDetails(cutoutTargets);
+            cutoutMask.SetTargetList(cutoutTargets);
+            if ((cutoutTargets.Count > 0 || layoutOnly) && windowRect != null)
+                cutoutMask.PlaceWindow(windowRect, authoredPosition, FrameGap, currentStep, panel);
+        }
+        if (!redrawReady && (currentStep == TutorialStep.BattleRefresh || currentStep == TutorialStep.EventRefresh) && cutoutTargets.Count > 0)
+            ClearButtonObstruction(cutoutTargets[0]);
     }
 
-    public bool ContinueTutorial() => RulePolicy.Continue();
+    // A foreground decorative panel can cover the redraw button on narrow layouts.
+    // Only ignore passive images above the actual button and restore them on step exit.
+    private void ClearButtonObstruction(RectTransform button)
+    {
+        if (EventSystem.current == null) return;
+        var canvas = button.GetComponentInParent<Canvas>()?.rootCanvas;
+        if (canvas == null) return;
+        var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        var e = new PointerEventData(EventSystem.current) {
+            position = RectTransformUtility.WorldToScreenPoint(camera, button.TransformPoint(button.rect.center))
+        };
+        EventSystem.current.RaycastAll(e, buttonHits);
+        int hit = buttonHits.FindIndex(r => r.gameObject.transform.IsChildOf(button));
+        redrawReady = hit == 0;
+        for (int i = 0; i < hit; i++)
+        {
+            var obj = buttonHits[i].gameObject;
+            if (!obj.TryGetComponent<Image>(out var image) || obj.GetComponent<Selectable>() != null ||
+                ExecuteEvents.GetEventHandler<IPointerClickHandler>(obj) != null) continue;
+            ignoredDecorations.Add(image);
+            image.raycastTarget = false;
+        }
+    }
+
+    private void RestoreDecorations()
+    {
+        foreach (var image in ignoredDecorations) if (image != null) image.raycastTarget = true;
+        ignoredDecorations.Clear();
+        redrawReady = false;
+    }
+
+    private int Page()
+    {
+        switch (currentStep)
+        {
+            case TutorialStep.MapPanel: return 1;
+            case TutorialStep.MapMovement: return 2;
+            case TutorialStep.BattleInfo: return 3;
+            case TutorialStep.BattleEnemyInfo: return 4;
+            case TutorialStep.BattleArrowBase: return 5;
+            case TutorialStep.BattleMagicBook: return 6;
+            case TutorialStep.BattlePlay: return 7;
+            case TutorialStep.Strike: return RulePolicy.FocusBattle ? (RulePolicy.State.BattleTurnIndex == 1 ? 14 : 16) : 8;
+            case TutorialStep.RewardClaim: return 9;
+            case TutorialStep.SortReward: return 10;
+            case TutorialStep.ShopBuyHint: return 11;
+            case TutorialStep.Focus: return 13;
+            case TutorialStep.FocusPlay: return 14;
+            case TutorialStep.RefreshCards:
+            case TutorialStep.BattleRefresh: return 15;
+            case TutorialStep.FinishCards: return 16;
+            case TutorialStep.Grid: return 17;
+            case TutorialStep.EventOptions: return 20;
+            case TutorialStep.EventCards:
+            case TutorialStep.EventRefresh: return 22;
+            case TutorialStep.EventLeft:
+            case TutorialStep.EventSubmit: return 23;
+            case TutorialStep.Upgrade:
+            case TutorialStep.UpgradeTarget: return 24;
+            default: return 25;
+        }
+    }
+
+    // Each page reuses an authored window, including the separate mobile layout.
+    private TutorialStep Layout(int page)
+    {
+        switch (page)
+        {
+            case 1: return TutorialStep.MapPanel;
+            case 2: return TutorialStep.MapMovement;
+            case 11: return TutorialStep.ShopBuyHint;
+            case 20: return TutorialStep.EventOptions;
+            // Battle_Play and Battle_Refresh have offset child panels. Use the
+            // centered window so its RectTransform matches the visible frame.
+            default: return TutorialStep.BattleInfo;
+        }
+    }
+
+    private void OnRulePolicyChanged()
+    {
+        if (windowRect != null) windowRect.anchoredPosition = authoredPosition;
+        if (rewardWindow != null)
+        {
+            rewardWindow.sizeDelta = rewardWindowSize;
+            rewardWindow = null;
+        }
+        windowRect = null;
+        RestoreDecorations();
+        foreach (var obj in stepObjects.Values) obj.SetActive(false);
+        if (cutoutMask != null) cutoutMask.gameObject.SetActive(false);
+        SetInputBlockerActive(false);
+        if (currentStep == TutorialStep.None)
+        {
+            if (owner != null && IsTutorialRun) SetMapTutorialInputLocked(false);
+            StepChanged?.Invoke();
+            return;
+        }
+
+        gameObject.SetActive(true);
+        transform.SetAsLastSibling();
+        if (currentStep == TutorialStep.MapAdvance)
+        {
+            SetMapTutorialInputLocked(false);
+            SetInputBlockerActive(true);
+            TrackTargets();
+            StepChanged?.Invoke();
+            return;
+        }
+        int page = Page();
+        var window = stepObjects[Layout(page)];
+        window.SetActive(true);
+        windowRect = (RectTransform)window.transform;
+        authoredPosition = windowRect.anchoredPosition;
+        var title = FindStepText(window.transform, "Title");
+        var body = FindStepText(window.transform, "Body");
+        if (currentStep == TutorialStep.Grid && IsMobileTutorialContext() && body != null)
+        {
+            // The visible frame inside Battle_Info has fixed anchors. Resize only this instance.
+            rewardWindow = (RectTransform)body.transform.parent;
+            rewardWindowSize = rewardWindow.sizeDelta;
+            rewardWindow.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, windowRect.rect.height * 2f);
+            windowRect = rewardWindow;
+            authoredPosition = windowRect.anchoredPosition;
+        }
+        string key = "tutorial.v2." + page + (currentStep == TutorialStep.UpgradeTarget ? ".target" : "");
+        bool mobileText = (page == 6 || page == 20 || currentStep == TutorialStep.Upgrade) && IsMobileTutorialContext();
+        if (title != null)
+        {
+            title.alignment = TextAlignmentOptions.Center;
+            title.text = LocalizationSystem.GetText(key + ".title", "");
+        }
+        if (body != null)
+        {
+            body.enableAutoSizing = true;
+            body.fontSizeMin = 14f;
+            string shared = LocalizationSystem.GetText(key, "");
+            body.text = mobileText ? LocalizationSystem.GetText(key + ".mobile", shared) : shared;
+        }
+        foreach (var graphic in window.GetComponentsInChildren<Graphic>(true))
+            graphic.raycastTarget = false;
+        if (currentStep == TutorialStep.MapPanel || currentStep == TutorialStep.MapMovement)
+            SetMapTutorialInputLocked(IsMapTutorialBlockingInput);
+        if (cutoutMask != null) cutoutMask.transform.SetAsFirstSibling();
+        SetInputBlockerActive(!RulePolicy.Free);
+        TrackTargets();
+        StepChanged?.Invoke();
+    }
+
+    private void OnDisable() => RestoreDecorations();
+    private void OnDestroy() => RulePolicy.Changed -= OnRulePolicyChanged;
+    private const string MobileSceneName = "SampleScene_PE";
 
     private void CacheSteps()
     {
@@ -298,129 +453,9 @@ public class TutorialManagerUI : MonoBehaviour
             stepObjects[step] = child.gameObject;
     }
 
-    private void LocalizeSteps()
-    {
-        foreach (KeyValuePair<TutorialStep, GameObject> pair in stepObjects)
-        {
-            SetStepText(pair.Value, "Title", GetStepTitleKey(pair.Key));
-            SetStepText(pair.Value, "Body", GetStepBodyKey(pair.Key));
-
-            // 缓存完整正文：段落拆分时反复覆写 Body，需要保留原文。
-            TMP_Text body = FindStepText(pair.Value.transform, "Body");
-            if (body != null)
-                stepBodies[pair.Key] = body.text;
-        }
-    }
-
-    /// <summary>
-    /// 评审要求：除前 5 步（地图 3 页 + 玩家信息 + 敌人信息）外，每个 > 段落 = 一次点击推进。
-    /// 这里声明的步骤会按空行拆段、逐段展示（高亮框不动）。
-    /// </summary>
-    private static bool StepSplitsParagraphs(TutorialStep step)
-    {
-        switch (step)
-        {
-            case TutorialStep.BattleArrowBase:
-            case TutorialStep.BattleMagicBook:
-            case TutorialStep.BattlePlayLimit:
-            case TutorialStep.BattleRefresh:
-            case TutorialStep.EventOptions:
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    /// <summary>准备当前步骤的段落列表（每次展示页面时重新按完整正文拆分）。</summary>
-    private void PrepareParagraphs(TutorialStep step)
-    {
-        stepParagraphs.Clear();
-
-        GameObject stepObject;
-        if (!stepObjects.TryGetValue(step, out stepObject) || stepObject == null)
-            return;
-
-        string fullBody;
-        if (!stepBodies.TryGetValue(step, out fullBody) || string.IsNullOrEmpty(fullBody))
-        {
-            TMP_Text body = FindStepText(stepObject.transform, "Body");
-            fullBody = body != null ? body.text : string.Empty;
-        }
-
-        if (!StepSplitsParagraphs(step))
-        {
-            stepParagraphs.Add(fullBody);
-            return;
-        }
-
-        string[] parts = fullBody.Split(new[] { ParagraphSeparator }, System.StringSplitOptions.None);
-        for (int i = 0; i < parts.Length; i++)
-        {
-            string paragraph = parts[i].Trim();
-            if (paragraph.Length > 0)
-                stepParagraphs.Add(paragraph);
-        }
-
-        if (stepParagraphs.Count == 0)
-            stepParagraphs.Add(fullBody);
-    }
-
-    /// <summary>
-    /// 把当前段落写进文本框，并根据“是否还有下一段”重算点击推进与输入拦截。
-    /// 拆分步骤的中间段落：点击推进；最后一段：阅读页继续点击推进，行为页则等玩家完成操作。
-    /// </summary>
-    private void ApplyParagraph()
-    {
-        string text = stepParagraphs.Count > 0 ? stepParagraphs[Mathf.Clamp(stepParagraphIndex, 0, stepParagraphs.Count - 1)] : string.Empty;
-        SetStepBodyText(currentStep, text);
-
-        UpdateCutoutTarget(currentStep, stepParagraphIndex);
-        UpdateInputBlocker(waitingForStepClick);
-        SetMapTutorialInputLocked(IsMapTutorialBlockingInput);
-        StepChanged?.Invoke();
-    }
-
-    private void SetStepBodyText(TutorialStep step, string text)
-    {
-        GameObject stepObject;
-        if (!stepObjects.TryGetValue(step, out stepObject) || stepObject == null)
-            return;
-
-        TMP_Text body = FindStepText(stepObject.transform, "Body");
-        if (body != null)
-            body.text = text;
-    }
-
-    private void SetStepText(GameObject stepObject, string childName, string key)
-    {
-        if (stepObject == null || string.IsNullOrEmpty(key))
-            return;
-
-        TMP_Text text = FindStepText(stepObject.transform, childName);
-        if (text != null)
-            text.text = LocalizationSystem.GetText(ResolveStepKey(key), LocalizationSystem.GetText(key, text.text));
-    }
-
-    /// <summary>
-    /// 步骤文案的本地化 key：移动端（PE）优先用 <c>&lt;key&gt;_pe</c>，缺失时回退到两端共用的文案。
-    /// 背景：教程文案里的方位词描述的是 PC 排布（例如换牌的“更换”按钮 PC 在左下、PE 在右下），
-    /// 而本地化表两端共用，因此 PE 的差异文案单独挂一条 `_pe` key。
-    /// </summary>
-    private string ResolveStepKey(string key)
-    {
-        return IsMobileTutorialContext() ? key + "_pe" : key;
-    }
-
-    /// <summary>
-    /// 当前教程是否跑在移动端（PE）排布下：有常驻 SceneTransitionManager 时问它；
-    /// 编辑器里单独 Play PE 场景时没有管理器，退回按场景名/平台判断。
-    /// </summary>
     private bool IsMobileTutorialContext()
     {
-        if (SceneTransitionManager.Instance != null)
-            return SceneTransitionManager.Instance.ShouldUseMobileScene();
-
-        return Application.isMobilePlatform || gameObject.scene.name == MobileSceneName;
+        return gameObject.scene.name == MobileSceneName || Application.isMobilePlatform;
     }
 
     private TMP_Text FindStepText(Transform root, string name)
@@ -436,125 +471,6 @@ public class TutorialManagerUI : MonoBehaviour
                 return text;
         }
         return null;
-    }
-
-    private string GetStepTitleKey(TutorialStep step)
-    {
-        switch (step)
-        {
-            case TutorialStep.BattleInfo: return "tutorial.battle.info.title";
-            case TutorialStep.BattleArrowBase: return "tutorial.battle.arrow_base.title";
-            case TutorialStep.BattleMagicBook: return "tutorial.battle.magic_book.title";
-            case TutorialStep.BattlePlayLimit: return "tutorial.battle.play_limit.title";
-            case TutorialStep.BattleEnemyInfo: return "tutorial.battle.enemy_info.title";
-            case TutorialStep.BattlePlay: return "tutorial.battle.play.title";
-            case TutorialStep.BattleRefresh: return "tutorial.battle.refresh.title";
-            case TutorialStep.MapPanel: return "tutorial.map.panel.title";
-            case TutorialStep.MapMovement: return "tutorial.map.movement.title";
-            case TutorialStep.MapStepLimit: return "tutorial.map.step_limit.title";
-            case TutorialStep.RewardClaim: return "tutorial.reward.claim.title";
-            case TutorialStep.ShopBuyHint: return "tutorial.shop.buy_hint.title";
-            case TutorialStep.EventOptions: return "tutorial.event.options.title";
-            default: return string.Empty;
-        }
-    }
-
-    private string GetStepBodyKey(TutorialStep step)
-    {
-        switch (step)
-        {
-            case TutorialStep.BattleInfo: return "tutorial.battle.info.body";
-            case TutorialStep.BattleArrowBase: return "tutorial.battle.arrow_base.body";
-            case TutorialStep.BattleMagicBook: return "tutorial.battle.magic_book.body";
-            case TutorialStep.BattlePlayLimit: return "tutorial.battle.play_limit.body";
-            case TutorialStep.BattleEnemyInfo: return "tutorial.battle.enemy_info.body";
-            case TutorialStep.BattlePlay: return "tutorial.battle.play.body";
-            case TutorialStep.BattleRefresh: return "tutorial.battle.refresh.body";
-            case TutorialStep.MapPanel: return "tutorial.map.panel.body";
-            case TutorialStep.MapMovement: return "tutorial.map.movement.body";
-            case TutorialStep.MapStepLimit: return "tutorial.map.step_limit.body";
-            case TutorialStep.RewardClaim: return "tutorial.reward.claim.body";
-            case TutorialStep.ShopBuyHint: return "tutorial.shop.buy_hint.body";
-            case TutorialStep.EventOptions: return "tutorial.event.options.body";
-            default: return string.Empty;
-        }
-    }
-
-    private int renderedStepRevision = -1;
-    private bool renderedMapLocked;
-
-    private void OnRulePolicyChanged()
-    {
-        TutorialStep step = currentStep;
-        if (step == TutorialStep.None)
-        {
-            RenderHiddenSteps();
-            renderedStepRevision = RulePolicy.State.StepRevision;
-            return;
-        }
-        if (!gameObject.activeSelf)
-            gameObject.SetActive(true);
-        if (renderedStepRevision != RulePolicy.State.StepRevision)
-        {
-            PrepareParagraphs(step);
-            RulePolicy.ConfigureParagraphCount(stepParagraphs.Count);
-            foreach (KeyValuePair<TutorialStep, GameObject> pair in stepObjects)
-            {
-                bool active = pair.Key == step;
-                pair.Value.SetActive(active);
-                SetStepRaycastTarget(pair.Value, active && stepAdvanceByClick);
-            }
-            renderedStepRevision = RulePolicy.State.StepRevision;
-        }
-        renderedMapLocked = IsMapTutorialBlockingInput;
-        ApplyParagraph();
-    }
-
-    private void OnDestroy()
-    {
-        RulePolicy.Changed -= OnRulePolicyChanged;
-    }
-
-    /// <summary>
-    /// 输入拦截只在「点击推进」的阅读页生效（整屏挡，点哪里都只推进教程）。
-    /// 行为页（出牌/换牌/事件换牌）不拦截：这些页面玩家必须同时操作多个区域
-    /// （手牌 + 出牌区 + 出手按钮），单框遮挡会挡住必要操作；
-    /// 行为页的限制由教程白名单负责（CanMoveCardToPlay / CanMovePlayCardToHand / CanEndTurn /
-    /// CanReplacePlayZone / AllowsRefreshShortcut / AllowsUndoShortcut）。
-    /// </summary>
-    private void UpdateInputBlocker(bool waitForClick)
-    {
-        if (inputBlocker == null)
-            return;
-
-        inputBlocker.BlockWholeScreen = true;
-        inputBlocker.SetTargetList(cutoutTargets);
-        inputBlocker.RefreshFromConfig();
-        SetInputBlockerActive(!tutorialBattleInputUnlocked && waitForClick);
-    }
-
-    private void SetStepRaycastTarget(GameObject stepObject, bool raycastTarget)
-    {
-        if (stepObject == null)
-            return;
-
-        Graphic[] graphics = stepObject.GetComponentsInChildren<Graphic>(true);
-        for (int i = 0; i < graphics.Length; i++)
-            graphics[i].raycastTarget = raycastTarget;
-    }
-
-    private void RenderHiddenSteps()
-    {
-        stepParagraphs.Clear();
-        foreach (KeyValuePair<TutorialStep, GameObject> pair in stepObjects)
-            pair.Value.SetActive(false);
-        if (cutoutMask != null)
-            cutoutMask.gameObject.SetActive(false);
-        SetInputBlockerActive(false);
-        if (renderedMapLocked)
-            SetMapTutorialInputLocked(false);
-        renderedMapLocked = false;
-        StepChanged?.Invoke();
     }
 
     private void SetMapTutorialInputLocked(bool locked)
@@ -608,47 +524,4 @@ public class TutorialManagerUI : MonoBehaviour
             inputBlocker.transform.SetAsFirstSibling();
     }
 
-    /// <summary>
-    /// 每段一个高亮框：第 1 段用子对象 `Cutout`，第 2 段 `Cutout2`，第 3 段 `Cutout3`…
-    /// 对应名字的子对象不存在或未启用时回退到 `Cutout`，所以单框页面不用改场景。
-    /// 切段时只换洞目标，高亮框沿用该段自己的矩形。
-    /// </summary>
-    private void UpdateCutoutTarget(TutorialStep step, int paragraphIndex)
-    {
-        cutoutTargets.Clear();
-        RectTransform cutout = GetStepParagraphCutoutTarget(step, paragraphIndex);
-        if (cutout != null)
-            cutoutTargets.Add(cutout);
-
-        if (cutoutMask == null)
-            return;
-
-        cutoutMask.gameObject.SetActive(true);
-        cutoutMask.SetTargetList(cutoutTargets);
-        cutoutMask.transform.SetAsFirstSibling();
-    }
-
-    /// <summary>取某一段的高亮目标：优先 Cutout(N)（N = 段落序号 + 1），否则回退 Cutout。</summary>
-    private RectTransform GetStepParagraphCutoutTarget(TutorialStep step, int paragraphIndex)
-    {
-        if (paragraphIndex > 0)
-        {
-            RectTransform named = GetStepCutoutTarget(step, CutoutChildName + (paragraphIndex + 1));
-            if (named != null && named.gameObject.activeSelf)
-                return named;
-        }
-
-        return GetStepCutoutTarget(step, CutoutChildName);
-    }
-
-    private RectTransform GetStepCutoutTarget(TutorialStep step, string childName)
-    {
-        GameObject stepObject;
-        if (!stepObjects.TryGetValue(step, out stepObject) || stepObject == null)
-            return null;
-
-        Transform child = stepObject.transform.Find(childName);
-        return child != null ? child.GetComponent<RectTransform>() : null;
-    }
 }
-

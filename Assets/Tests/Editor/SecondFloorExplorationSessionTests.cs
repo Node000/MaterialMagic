@@ -11,6 +11,74 @@ public class SecondFloorExplorationSessionTests
     }
 
     [Test]
+    public void DistrictBossRequiresOnlyAnOpenPassage()
+    {
+        var grid = Grid();
+        grid.residentialDemo = true;
+        var start = grid.GetCurrentCell();
+        var boss = grid.GetCell(1, 2);
+        boss.isBoss = boss.isEnd = true;
+        var session = new SecondFloorExplorationSession(grid);
+        Assert.That(grid.IsCellReachable(1, 2), Is.False);
+        Assert.That(session.Move(0, 1), Is.Null);
+        start.demoExits = 1;
+        boss.demoExits = 4;
+        Assert.That(grid.IsCellReachable(1, 2), Is.True);
+        Assert.That(session.Move(0, 1), Is.SameAs(boss));
+    }
+
+    [Test]
+    public void DistrictFogStopsAtDoorsAndPreviewsOnlyOneRoom()
+    {
+        var grid = Grid();
+        grid.residentialDemo = true;
+        var start = grid.GetCell(1, 1);
+        var east = grid.GetCell(2, 1);
+        var corner = grid.GetCell(2, 2);
+        var preview = grid.GetCell(1, 2);
+        var boss = grid.GetCell(0, 2);
+        var beyond = grid.GetCell(0, 1);
+        start.demoExits = 2;
+        east.demoExits = 8 | 1;
+        east.demoDoors = 1;
+        corner.level = new LevelData { levelType = LevelType.Battle };
+        corner.demoExits = 4 | 8;
+        corner.demoDoors = 4;
+        preview.demoExits = 2 | 8;
+        preview.demoDoors = 8;
+        boss.demoExits = 2 | 4;
+        boss.demoDoors = 2;
+        boss.isBoss = true;
+        beyond.demoExits = 1;
+        var session = new SecondFloorExplorationSession(grid);
+        session.RevealCurrentNeighbors();
+        Assert.That(east.IsContentVisible, Is.True);
+        Assert.That(grid.IsShapeVisible(preview), Is.True);
+        Assert.That(preview.IsContentVisible, Is.False);
+        Assert.That(grid.IsShapeVisible(boss), Is.True);
+        Assert.That(grid.IsWithinExploredArea(boss), Is.False);
+        Assert.That(grid.IsShapeVisible(beyond), Is.False);
+        Assert.That(session.Move(0, 1), Is.Null);
+        session.Move(1, 0);
+        Assert.That(corner.isRevealed, Is.False);
+        Assert.That(corner.IsContentVisible, Is.True);
+        Assert.That(preview.IsContentVisible, Is.False);
+        Assert.That(grid.IsShapeVisible(beyond), Is.False);
+        session.Move(-1, 0);
+        Assert.That(corner.IsContentVisible, Is.False);
+        Assert.That(preview.IsContentVisible, Is.False);
+        session.Move(1, 0);
+        session.Move(0, 1);
+        Assert.That(corner.isRevealed, Is.True);
+        Assert.That(preview.isRevealed, Is.True);
+        Assert.That(grid.IsShapeVisible(beyond), Is.True);
+        Assert.That(beyond.IsContentVisible, Is.False);
+        Assert.That(boss.isRevealed, Is.False);
+        session.Move(0, -1);
+        Assert.That(preview.isRevealed, Is.True);
+    }
+
+    [Test]
     public void RevealUsesProductionCrossNotPrototypeRayOrStrip()
     {
         var grid = Grid();

@@ -12,6 +12,8 @@ aiEditMode: inherit
 
 `Assets/Scripts/Data/ArrowReadSystem.cs` 把 MaterialModel 列表解析为 ArrowReadSequence。Step 代表一次读取与基础效果，Token 代表配方位置，SourceCard/SourceCardIndex/SourceStepIndex 保留来源；三者不能互相当数量使用。多重箭头可提供多个 Token 而只触发一次基础效果。
 
+PreviewMatches 只展开匹配序列，跳过读取前的掷向和打包写入。随机附魔在掷向前不参与方向匹配，掷向后显示、基础效果和配方都只认锁定方向，包括彩虹临时施加在双向或全向箭头上的情况。
+
 BuildSequence 带 PlayerState/BattleManager 上下文时可走局内随机源；预览不要无意推进随机。MaxReadSteps=256、MaxContainerDepth=8 是当前防护值，不代表产品要求只能一层容器。ResolveSequences 含主序列与重读序列；事件只取首序列 Token。
 
 `Assets/Scripts/Data/MagicMatchOrderUtility.cs` 按起点，再按显式ranks / 玩家MagicReadingOrder / 槽位顺序施法；`Assets/Scripts/MagicBookVisualOrder.cs`仅在表现边界把PC/PE实际布局转ranks。策略随槽位持久保存，重排道具不搬走槽位rank；正式结算与预览共用CaptureMagicReadingOrder。不要恢复按配方长度排序。

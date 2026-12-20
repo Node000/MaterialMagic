@@ -22,7 +22,7 @@ skillSurface: command
 3. Scene直接搭面板/容器/地图/浮层，动态内容项复用Prefab和独立View。优先Inspector绑定，不新增按名递归查找或整套运行时兜底。PC/PE只补目标结构/绑定，不整份复制覆盖美术布局。
 4. 美术颜色、字号、尺寸、速度、按钮样式和“X”文案不擅改；必要视觉变化先按既有授权判断，否则提出具体方案。代码只改行为与必要显示状态；结构化资产用Unity API，保持GUID/引用。
 5. 改RectTransform前区分local字段、world标注、锚点/pivot与拉伸sizeDelta。确认LayoutGroup/脚本是否会在运行中覆盖所改值。
-6. 文案先确定LocalizedTMPText/key/fallback/运行覆盖，JSON写key/text并维护中英；教程PE查key+_pe。改Scene文本或删组件前考虑另一语言；文案审阅文件放Assets/Docs。
+6. 文案先确定LocalizedTMPText/key/fallback/运行覆盖，JSON写key/text并维护中英；教程 PE 查 TutorialManagerUI 中 mobileText 的页码和 .mobile 正文键，核对共用正文回退。改Scene文本或删组件前考虑另一语言；文案审阅文件放Assets/Docs。
 
 ## 一次集中验收
 

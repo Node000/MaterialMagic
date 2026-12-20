@@ -2,6 +2,66 @@ using System.Collections.Generic;
 using DG.Tweening;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+// Keep the original footprint while the graphic lifts, tilts or shrinks.
+// Only the graphic actually hit by the mouse participates. No extra click target.
+[DisallowMultipleComponent]
+internal sealed class HoverHitArea : MonoBehaviour, IPointerExitHandler
+{
+    private Graphic graphic;
+    private Vector4 initial;
+    private readonly Vector3[] corners = new Vector3[4];
+    private PointerEventData pointer;
+
+    internal static void Track(PointerEventData data)
+    {
+        if (data == null || data.pointerId >= 0 || data.dragging || Application.isMobilePlatform) return;
+        var hit = data.pointerCurrentRaycast.gameObject;
+        if (hit == null || !hit.TryGetComponent<Graphic>(out var g) || !g.raycastTarget ||
+            hit.scene.name == "SampleScene_PE") return;
+        if (!hit.TryGetComponent<HoverHitArea>(out var area)) area = hit.AddComponent<HoverHitArea>();
+        if (area.pointer != null) return;
+        area.graphic = g;
+        area.initial = g.raycastPadding;
+        g.rectTransform.GetWorldCorners(area.corners);
+        area.pointer = data;
+        area.enabled = true;
+    }
+
+    private void LateUpdate()
+    {
+        if (pointer == null || pointer.dragging || graphic == null || !graphic.isActiveAndEnabled || !graphic.raycastTarget)
+        {
+            enabled = false;
+            return;
+        }
+
+        var rt = graphic.rectTransform;
+        Rect r = rt.rect;
+        Vector2 min = r.min, max = r.max;
+        foreach (var corner in corners)
+        {
+            Vector2 p = rt.InverseTransformPoint(corner);
+            min = Vector2.Min(min, p);
+            max = Vector2.Max(max, p);
+        }
+        // Limit extension during unrelated panel transitions. Negative padding expands uGUI hits.
+        Vector2 extra = r.size * 0.025f;
+        Vector2 lower = Vector2.Min(r.min - min + extra, r.size * 0.5f);
+        Vector2 upper = Vector2.Min(max - r.max + extra, r.size * 0.5f);
+        graphic.raycastPadding = initial - new Vector4(lower.x, lower.y, upper.x, upper.y);
+    }
+
+    public void OnPointerExit(PointerEventData data) => enabled = false;
+
+    private void OnDisable()
+    {
+        if (graphic != null) graphic.raycastPadding = initial;
+        pointer = null;
+        graphic = null;
+    }
+}
 
 #if !MATERIALMAGIC_STANDALONE
 [UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "", sourceAssembly: "Assembly-CSharp", sourceClassName: "JuicyMotion")]
@@ -66,6 +126,7 @@ public class JuicyMotion : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
         if (!triggerOnHover || hoverEventTarget != null)
             return;
 
+        HoverHitArea.Track(eventData);
         PlayHoverMotion(true);
     }
 
@@ -291,6 +352,7 @@ public class JuicyMotionHoverTargetRelay : MonoBehaviour, IPointerEnterHandler, 
 
     public void OnPointerEnter(PointerEventData eventData)
     {
+        HoverHitArea.Track(eventData);
         SetHovering(true);
     }
 

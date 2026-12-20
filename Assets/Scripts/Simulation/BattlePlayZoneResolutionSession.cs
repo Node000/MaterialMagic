@@ -102,6 +102,10 @@ public sealed class BattlePlayZoneResolutionSession : IDisposable
         var afterReadSteps = new List<ArrowReadStep>();
         var afterReadCards = new HashSet<MaterialModel>();
         var matchedIndices = new List<int>();
+        var pending = new Queue<(int start, int step, int magic)>();
+        int appended = 0;
+        int longestRecipe = 0;
+        foreach (var trigger in triggers) longestRecipe = Math.Max(longestRecipe, trigger.Length);
         bool stop = false;
         try
         {
@@ -135,17 +139,25 @@ public sealed class BattlePlayZoneResolutionSession : IDisposable
                     if (arrow.FirstTokenIndex < 0)
                         continue;
                     int tokenEnd = arrow.FirstTokenIndex + arrow.Tokens.Count;
-                    for (int tokenStart = arrow.FirstTokenIndex; tokenStart < tokenEnd && !stop; tokenStart++)
+                    void QueueMatches(int start, int sourceStep, int previousEnd)
                     {
-                        // One collection per token start, after the base rule and its death barrier.
-                        MagicMatchOrderUtility.CollectMatchedMagicIndices(Magics, sequence.Tokens, tokenStart, matchedIndices, readingRanks, triggers);
-                        for (int matchIndex = 0; matchIndex < matchedIndices.Count; matchIndex++)
+                        MagicMatchOrderUtility.CollectMatchedMagicIndices(Magics, sequence.Tokens, start, matchedIndices, readingRanks, triggers);
+                        foreach (int index in matchedIndices)
+                            if (start + triggers[index].Length > previousEnd)
+                                pending.Enqueue((start, sourceStep, index));
+                    }
+
+                    for (int cursor = arrow.FirstTokenIndex; cursor < tokenEnd && !stop; cursor++)
+                    {
+                        QueueMatches(cursor, stepIndex, cursor);
+                        while (pending.Count > 0)
                         {
-                            int magicIndex = matchedIndices[matchIndex];
+                            var (tokenStart, matchStep, magicIndex) = pending.Dequeue();
+                            ArrowReadStep matchArrow = sequence.Steps[matchStep];
                             MagicModel magic = Magics[magicIndex];
                             MagicTrigger trigger = triggers[magicIndex];
                             int matchLength = trigger.Length;
-                            BattleResolutionStep fill = CreateMagicStep(BattleResolutionStepKind.BeforeMagicFill, sequenceIndex, stepIndex, sequence, arrow, tokenStart, matchLength, magicIndex, magic, trigger.Source);
+                            BattleResolutionStep fill = CreateMagicStep(BattleResolutionStepKind.BeforeMagicFill, sequenceIndex, matchStep, sequence, matchArrow, tokenStart, matchLength, magicIndex, magic, trigger.Source);
                             // Snapshot the matching requirement before token hooks or the cast can change its inputs.
                             IReadOnlyList<MaterialEnum> triggerMaterials = trigger.Rule == MagicMatchRule.ExactRecipe
                                 ? Copy(trigger.Recipe)
@@ -155,9 +167,21 @@ public sealed class BattlePlayZoneResolutionSession : IDisposable
 
                             // Preserve the production timing: token hooks run after fill, before target lock.
                             BattleStateSnapshot before = BattleStateSnapshot.Capture(player, battle);
-                            TriggerMatchedTokens(sequence, arrow, tokenStart, matchLength);
+                            int tailStart = player.PlayZone.Count;
+                            TriggerMatchedTokens(sequence, matchArrow, tokenStart, matchLength);
+                            if (player.PlayZone.Count > tailStart && !sequence.TailBlocked && appended < ArrowReadSystem.MaxReadSteps)
+                            {
+                                int oldEnd = sequence.Tokens.Count;
+                                appended += player.PlayZone.Count - tailStart;
+                                ArrowReadSystem.AppendTail(ReadSequence, sequence, player, battle, tailStart);
+                                // Only revisit completed starts whose recipe crosses the former end.
+                                // Later starts are still handled by the normal forward cursor.
+                                int earliest = Math.Max(0, oldEnd - longestRecipe + 1);
+                                for (int start = earliest; start <= cursor; start++)
+                                    QueueMatches(start, sequence.Tokens[start].SequenceStepIndex, oldEnd);
+                            }
                             EnemyModel target = battle.BeginCastTarget();
-                            BattleResolutionStep impact = CreateMagicStep(BattleResolutionStepKind.BeforeMagicImpact, sequenceIndex, stepIndex, sequence, arrow, tokenStart, matchLength, magicIndex, magic, trigger.Source);
+                            BattleResolutionStep impact = CreateMagicStep(BattleResolutionStepKind.BeforeMagicImpact, sequenceIndex, matchStep, sequence, matchArrow, tokenStart, matchLength, magicIndex, magic, trigger.Source);
                             impact.Target = target;
                             impact.Before = before;
                             impact.After = BattleStateSnapshot.Capture(player, battle);
@@ -173,7 +197,7 @@ public sealed class BattlePlayZoneResolutionSession : IDisposable
                                 battle.RegisterMagicCast(); // Once per match, not once per MagicModel replay.
                                 result = magic.Cast(player, battle, trigger);
                             }
-                            BattleResolutionStep cast = CreateMagicStep(BattleResolutionStepKind.AfterMagic, sequenceIndex, stepIndex, sequence, arrow, tokenStart, matchLength, magicIndex, magic, trigger.Source);
+                            BattleResolutionStep cast = CreateMagicStep(BattleResolutionStepKind.AfterMagic, sequenceIndex, matchStep, sequence, matchArrow, tokenStart, matchLength, magicIndex, magic, trigger.Source);
                             cast.Target = target;
                             cast.CastResult = result;
                             cast.CastPerformed = castPerformed;

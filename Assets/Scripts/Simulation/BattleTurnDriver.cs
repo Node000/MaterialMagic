@@ -126,11 +126,9 @@ public static class BattleTurnDriver
                     FinishDefeat(player, battle);
                     result.Outcome = BattleTurnOutcome.Defeat;
                 }
-                else if (battle.AllEnemiesDead() || tutorial != null && tutorial.ShouldKillTutorialEnemyAfterPlayerTurn)
+                else if (battle.AllEnemiesDead())
                 {
                     battle.EndPlayerResolveRules();
-                    if (!battle.AllEnemiesDead())
-                        foreach (EnemyModel enemy in battle.Enemies) enemy?.Kill(new CombatantModel(player));
                     FinishVictory(player, battle, removed, record);
                     result.Outcome = player.CurrentHealth > 0 ? BattleTurnOutcome.Victory : BattleTurnOutcome.Defeat;
                 }

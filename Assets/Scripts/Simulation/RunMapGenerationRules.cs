@@ -54,6 +54,8 @@ public static class RunMapGenerationRules
     public const int TutorialBattleLevelId = 1001;
     public const int TutorialEventLevelId = 1002;
     public const int TutorialRestLevelId = 201;
+    public const int TutorialFocusLevelId = 1004;
+    public const int TutorialGridLevelId = 301;
     public const int TutorialBossLevelId = 1005;
 
     /// <summary>
@@ -211,9 +213,10 @@ public static class RunMapGenerationRules
             if (tutorial)
             {
                 SetMapGridLevel(levels, width, 0, 1, services.FindLevel(TutorialBattleLevelId));
-                SetMapGridLevel(levels, width, 0, 2, services.FindLevel(TutorialEventLevelId));
-                SetMapGridLevel(levels, width, 0, 3, services.FindLevel(TutorialRestLevelId));
-                SetMapGridLevel(levels, width, 0, 4, services.FindLevel(TutorialBossLevelId));
+                SetMapGridLevel(levels, width, 0, 2, services.FindLevel(TutorialFocusLevelId));
+                SetMapGridLevel(levels, width, 0, 3, services.FindLevel(TutorialGridLevelId));
+                SetMapGridLevel(levels, width, 0, 4, services.FindLevel(TutorialEventLevelId));
+                SetMapGridLevel(levels, width, 0, 5, services.FindLevel(TutorialBossLevelId));
                 run.BuildMapGrid(chapter, levels, width, height);
                 ApplyTutorialChapterMapCellFlags();
                 return;

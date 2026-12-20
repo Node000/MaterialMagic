@@ -96,6 +96,7 @@ public class RewardPanelUI : MonoBehaviour
     private RectTransform optionArea;
     private RectTransform goldChoiceSlot;
     private RectTransform itemChoiceSlot;
+    internal RectTransform TutorialItem => itemChoiceSlot;
     private RectTransform arrowChoiceSlot;
     private TMP_Text goldChoiceLabel;
     private MagicItemView itemChoiceCard;
@@ -396,6 +397,7 @@ public class RewardPanelUI : MonoBehaviour
 
     private void OnLeaveClicked()
     {
+        if (owner.GetUIManager().TutorialManager?.CurrentStep == TutorialStep.RewardClaim) return;
         if (claimInProgress)
             return;
 
@@ -570,6 +572,7 @@ public class RewardPanelUI : MonoBehaviour
 
     private void ClaimGoldChoice()
     {
+        if (owner.GetUIManager().TutorialManager?.CurrentStep == TutorialStep.RewardClaim) return;
         if (claimInProgress || settlementClaimed || currentChoices == null || currentChoices.GoldAmount <= 0)
             return;
 
@@ -619,6 +622,7 @@ public class RewardPanelUI : MonoBehaviour
 
     private void ClaimArrowChoice()
     {
+        if (owner.GetUIManager().TutorialManager?.CurrentStep == TutorialStep.RewardClaim) return;
         if (claimInProgress || settlementClaimed || currentChoices == null || currentChoices.Arrow == null)
             return;
 

@@ -68,6 +68,37 @@ public sealed class BattleCommandTests
         Assert.That(player.PlayedCardCountThisTurn, Is.Zero);
     }
 
+    [Test] public void Refresh_PrefersDifferentDirectionPerSlot()
+    {
+        var commands = Create(out PlayerStatus player);
+        player.DrawPile.Clear();
+        var up = Hand(player, "up", MaterialEnum.Fire);
+        var right = Hand(player, "right", MaterialEnum.Earth);
+        commands.Execute(BattleCommand.Play(up, 0));
+        commands.Execute(BattleCommand.Play(right, 1));
+        var nextUp = new MaterialModel("nextUp", MaterialEnum.Fire);
+        var nextRight = new MaterialModel("nextRight", MaterialEnum.Earth);
+        player.DrawPile.Add(nextUp);
+        player.DrawPile.Add(nextRight);
+        Assert.That(commands.Execute(BattleCommand.Refresh()).Accepted, Is.True);
+        Assert.That(player.Hand, Is.EqualTo(new[] { nextRight, nextUp }));
+    }
+
+    [Test] public void Refresh_SameDirectionDoesNotShuffleEarly()
+    {
+        var commands = Create(out PlayerStatus player);
+        player.DrawPile.Clear();
+        var up = Hand(player, "up", MaterialEnum.Fire);
+        commands.Execute(BattleCommand.Play(up, 0));
+        var nextUp = new MaterialModel("nextUp", MaterialEnum.Fire);
+        var other = new MaterialModel("other", MaterialEnum.Wind);
+        player.DrawPile.Add(nextUp);
+        player.DiscardPile.Add(other);
+        Assert.That(commands.Execute(BattleCommand.Refresh()).Accepted, Is.True);
+        Assert.That(player.Hand, Is.EqualTo(new[] { nextUp }));
+        Assert.That(player.DiscardPile, Does.Contain(other));
+    }
+
     [Test] public void Refresh_PaysBaseThenPermanentThenExtra_AndRetainsResultSnapshots()
     {
         BattleCommandSession commands = Create(out PlayerStatus player);

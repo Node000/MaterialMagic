@@ -30,6 +30,8 @@ public class EventOptionView : MonoBehaviour, IPointerClickHandler
 
     public void OnPointerClick(PointerEventData eventData)
     {
+        if (GetComponentInParent<UIManager>()?.TutorialManager?.ConsumeBlockingTutorialClick(eventData) == true)
+            return;
         if (eventData.button == PointerEventData.InputButton.Left)
             EnsureDetailTrigger().PinDetailNow();
     }

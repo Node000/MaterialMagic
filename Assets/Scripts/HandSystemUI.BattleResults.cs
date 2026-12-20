@@ -74,6 +74,12 @@ public partial class HandSystemUI
             ShowVictoryPanel();
             yield break;
         }
+        if (TutorialManager != null && TutorialManager.IsTutorialRun && currentLevel?.numericId == TutorialManagerUI.TutorialFocusLevelId)
+        {
+            pendingBattleRewardShop = false;
+            FinishReward();
+            yield break;
+        }
 		ShowRewardPanel();
 	}
 

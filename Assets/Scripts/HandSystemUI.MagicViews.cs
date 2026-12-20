@@ -279,8 +279,7 @@ public partial class HandSystemUI
         if (!fixedSlots) SyncMagicViewSiblingOrder();
         CreateMagicViews();
         RefreshStaticUI();
-        if (commit)
-            SaveRunProgressForce();
+        if (commit) SaveRunProgressForce();
     }
 
     private void EnsureMagicDragPlaceholder(RectTransform reference)

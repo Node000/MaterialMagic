@@ -291,7 +291,7 @@ public class PlayerState
         using (Rules.Enter()) return DrawCardToHandCore(triggerAfterDraw, canDraw);
     }
 
-    private MaterialModel DrawCardToHandCore(bool triggerAfterDraw, System.Predicate<MaterialModel> canDraw)
+    private MaterialModel DrawCardToHandCore(bool triggerAfterDraw, System.Predicate<MaterialModel> canDraw, MaterialEnum? replacing = null)
     {
         using (Relics.BeginOperation())
         {
@@ -301,7 +301,7 @@ public class PlayerState
         if (!EnsureDrawPileHasCards(canDraw))
             return null;
 
-        int randomIndex = GetRandomDrawableDrawPileIndex(canDraw);
+        int randomIndex = replacing.HasValue ? GetRefreshIndex(canDraw, replacing.Value) : GetRandomDrawableDrawPileIndex(canDraw);
         if (randomIndex < 0)
             return null;
 
@@ -590,6 +590,15 @@ public class PlayerState
             target--;
         }
         return -1;
+    }
+
+    private int GetRefreshIndex(System.Predicate<MaterialModel> eligible, MaterialEnum original)
+    {
+        // Prefer another direction within the eligible pile after normal refill.
+        // An empty preferred set spends no random step and never forces an early shuffle.
+        int preferred = GetRandomDrawableDrawPileIndex(card => card != null && card.material != original &&
+            (eligible == null || eligible(card)));
+        return preferred >= 0 ? preferred : GetRandomDrawableDrawPileIndex(eligible);
     }
 
     private static bool IsBasicMaterialCard(MaterialModel card)
@@ -942,7 +951,7 @@ public class PlayerState
         {
             for (int i = 0; i < cards.Count; i++)
             {
-                MaterialModel replacement = DrawCombatRefreshReplacement(null, true);
+                MaterialModel replacement = DrawCombatRefreshReplacement(null, cards[i].material);
                 if (replacement == null)
                     break;
 
@@ -1034,7 +1043,7 @@ public class PlayerState
         List<MaterialModel> replacements = new List<MaterialModel>();
         for (int i = 0; i < slots.Count; i++)
         {
-            MaterialModel replacement = DrawCombatRefreshReplacement(canDraw, allowShuffleFromDiscard: true);
+            MaterialModel replacement = DrawCombatRefreshReplacement(canDraw, slots[i].Card.material);
             if (replacement == null)
                 break;
 
@@ -1062,12 +1071,12 @@ public class PlayerState
         return new RefreshHandResult(replacements.Count, returnedCount);
     }
 
-    private MaterialModel DrawCombatRefreshReplacement(System.Predicate<MaterialModel> canDraw, bool allowShuffleFromDiscard)
+    private MaterialModel DrawCombatRefreshReplacement(System.Predicate<MaterialModel> canDraw, MaterialEnum original)
     {
-        if (!EnsureDrawPileHasCards(canDraw, allowShuffleFromDiscard))
+        if (!EnsureDrawPileHasCards(canDraw))
             return null;
 
-        int randomIndex = GetRandomDrawableDrawPileIndex(canDraw);
+        int randomIndex = GetRefreshIndex(canDraw, original);
         if (randomIndex < 0)
             return null;
 
@@ -1172,7 +1181,8 @@ public class PlayerState
         if (cards == null || cards.Count == 0)
             return new RefreshHandResult(0, 0);
 
-        int refreshCount = cards.Count;
+        var originals = new MaterialEnum?[cards.Count];
+        for (int i = 0; i < cards.Count; i++) originals[i] = cards[i]?.material;
         MaterialModifierModel.CurrentContext = new MaterialModifierContext { PlayerState = this, BattleManager = battleManager };
         for (int i = 0; i < cards.Count; i++)
         {
@@ -1183,9 +1193,9 @@ public class PlayerState
 
         int discardedCount = ReturnHandCardsToDiscardPile(cards, removedTemporaryCards);
         int drawnCount = 0;
-        for (int i = 0; i < refreshCount; i++)
+        for (int i = 0; i < originals.Length; i++)
         {
-            if (DrawCardToHand(false, canDraw) == null)
+            if (DrawCardToHandCore(false, canDraw, originals[i]) == null)
                 break;
             drawnCount++;
         }

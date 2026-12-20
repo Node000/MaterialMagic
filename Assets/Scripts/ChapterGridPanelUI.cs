@@ -80,6 +80,7 @@ public class ChapterGridPanelUI : MonoBehaviour
     [SerializeField] private Color fallbackDirectionCardColor = new Color(0.08f, 0.1f, 0.16f, 0.92f);
 
     private readonly List<CellView> cells = new List<CellView>();
+    private readonly List<(GameObject wall, RunMapCellModel a, RunMapCellModel b)> walls = new();
     private readonly Dictionary<MaterialEnum, RectTransform> directionButtons = new Dictionary<MaterialEnum, RectTransform>();
     private HandSystemUI owner;
     private RunMapGridModel currentGrid;
@@ -93,6 +94,7 @@ public class ChapterGridPanelUI : MonoBehaviour
     private Sequence bossSequence;
     private Vector2 shownAnchoredPosition;
     private bool shownPositionCached;
+    internal RectTransform TutorialUp => directionButtons.TryGetValue(MaterialEnum.Fire, out var rect) ? rect : null;
     private bool inputLocked;
     private int ignoreOutsideClickFrame = -1;
     private readonly List<RaycastResult> pointerRaycastResults = new List<RaycastResult>();
@@ -205,6 +207,13 @@ public class ChapterGridPanelUI : MonoBehaviour
     {
         for (int i = 0; i < cells.Count; i++)
             ApplyCellVisual(cells[i]);
+        RefreshWalls();
+    }
+
+    private void RefreshWalls()
+    {
+        foreach (var edge in walls)
+            edge.wall.SetActive(currentGrid.IsWithinExploredArea(edge.a) || currentGrid.IsWithinExploredArea(edge.b));
     }
 
     public Tween MoveMarkerToCurrentCell(bool animated)
@@ -329,7 +338,7 @@ public class ChapterGridPanelUI : MonoBehaviour
 
     private bool IsPointerInsidePanel(Vector2 pointerPosition)
     {
-        CacheReferences();
+        // Hit testing must preserve the scroll axes and layout set by BuildGrid.
         Canvas canvas = GetComponentInParent<Canvas>();
         Camera eventCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
         return rectTransform != null && RectTransformUtility.RectangleContainsScreenPoint(rectTransform, pointerPosition, eventCamera);
@@ -599,9 +608,9 @@ public class ChapterGridPanelUI : MonoBehaviour
         Vector2 viewport = scrollRect != null && scrollRect.viewport != null
             ? scrollRect.viewport.rect.size : rectTransform.rect.size;
         Vector2 prefabSize = GetCellSize();
-        float step = Mathf.Clamp(Mathf.Min(viewport.x, viewport.y) / 7.5f, 62f, 88f);
-        playerMarker.localScale = Vector3.one * Mathf.Min(1f, step * 0.76f / Mathf.Max(1f, playerMarker.rect.width));
-        float scale = step * 0.78f / Mathf.Max(prefabSize.x, prefabSize.y);
+        float step = Mathf.Clamp(Mathf.Min(viewport.x, viewport.y) / 8f, 62f, 86f);
+        playerMarker.localScale = Vector3.one * Mathf.Min(1f, step * 0.66f / Mathf.Max(1f, playerMarker.rect.width));
+        float scale = step / Mathf.Max(prefabSize.x, prefabSize.y);
         Vector2 span = new Vector2(currentGrid.width - 1, currentGrid.height - 1) * step;
         // Leave room to centre the marker even on an outer street.
         Vector2 size = span + viewport;
@@ -611,43 +620,62 @@ public class ChapterGridPanelUI : MonoBehaviour
         gridRoot.pivot = Vector2.one * 0.5f;
         gridRoot.sizeDelta = span + Vector2.one * step;
         gridRoot.anchoredPosition = Vector2.down * (size.y * 0.5f);
-        Color streetColor = GetHandLineColor();
         Vector2 Position(RunMapCellModel c) => new Vector2(c.x, c.y) * step - span * 0.5f;
-        foreach (var model in currentGrid.cells)
-        {
-            Vector2 center = Position(model);
-            if ((model.demoExits & 1) != 0) AddStreet(center, Vector2.up, step, streetColor);
-            if ((model.demoExits & 2) != 0) AddStreet(center, Vector2.right, step, streetColor);
-        }
         foreach (var model in currentGrid.cells)
         {
             var cell = CreateCell(model, Position(model), prefabSize);
             cell.Rect.localScale = Vector3.one * scale;
+            // Reserve the lower wall band for the new continuous floor layout.
+            if (cell.Label != null)
+                cell.Label.rectTransform.anchoredPosition += Vector2.up * (prefabSize.y * 0.065f);
             cells.Add(cell);
         }
+
+        foreach (var cell in cells)
+        {
+            AddBoundary(cell, Vector2Int.up, 1, step);
+            AddBoundary(cell, Vector2Int.right, 2, step);
+            AddBoundary(cell, Vector2Int.down, 4, step);
+            AddBoundary(cell, Vector2Int.left, 8, step);
+        }
+        RefreshWalls();
         playerMarker.SetAsLastSibling();
     }
 
-    private Color GetHandLineColor()
+    private void AddBoundary(CellView cell, Vector2Int normal, int bit, float step)
     {
-        // The foreground filled outline precedes the backing bar in the hand canvas.
-        Transform parent = directionRoot != null ? directionRoot.parent : null;
-        if (parent != null)
-            foreach (Transform child in parent)
-                if (child.TryGetComponent(out SpringLineHighlightUI line) && line.FillEnabled)
-                    return line.color;
-        return labelColor;
-    }
+        var a = cell.Model;
+        var b = currentGrid.GetCell(a.x + normal.x, a.y + normal.y);
+        // Interior edges are owned by the lower or left cell, even when only its neighbour is visible.
+        if (b != null && (bit == 4 || bit == 8)) return;
+        bool door = (a.demoDoors & bit) != 0;
+        bool divider = !door && (a.demoExits & bit) != 0;
 
-    private void AddStreet(Vector2 origin, Vector2 direction, float step, Color streetColor)
-    {
-        var road = new GameObject("Street", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-        road.raycastTarget = false;
-        road.color = streetColor;
-        var rect = road.rectTransform;
-        rect.SetParent(gridRoot, false);
-        rect.anchoredPosition = origin + direction * (step * 0.5f);
-        rect.sizeDelta = (Vector2.one * 0.12f + direction * 0.38f) * step;
+        Vector2 center = cell.Rect.anchoredPosition + (Vector2)normal * (step * 0.5f);
+        Vector2 tangent = new Vector2(Mathf.Abs(normal.y), Mathf.Abs(normal.x));
+        float thickness = step * (divider ? 0.03f : 0.065f);
+        float outer = (divider ? step : step + thickness) * 0.5f;
+        Color tint = cell.SlotView.DistrictWallColor;
+        if (divider) tint.a *= 0.4f;
+        void Segment(float start, float end)
+        {
+            string kind = divider ? "CellDivider" : door ? "DoorJamb" : "Wall";
+            var image = new GameObject(kind, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.raycastTarget = false;
+            image.color = tint;
+            var rect = image.rectTransform;
+            rect.SetParent(gridRoot, false);
+            rect.anchoredPosition = center + tangent * ((start + end) * 0.5f);
+            rect.sizeDelta = tangent * (end - start) + (Vector2.one - tangent) * thickness;
+            walls.Add((image.gameObject, a, b));
+        }
+        if (door)
+        {
+            float halfGap = step * 0.28f;
+            Segment(-outer, -halfGap);
+            Segment(halfGap, outer);
+        }
+        else Segment(-outer, outer);
     }
 
     private Vector2 GetCellSize()
@@ -781,6 +809,13 @@ public class ChapterGridPanelUI : MonoBehaviour
         if (cell == null || cell.Icon == null)
             return;
 
+        if (currentGrid?.residentialDemo == true)
+        {
+            bool visible = currentGrid.IsShapeVisible(cell.Model);
+            cell.Rect.gameObject.SetActive(visible);
+            if (!visible) return;
+        }
+
         Sprite iconSprite = null;
         string labelText = string.Empty;
         if (cell.Model != null && cell.Model.isBoss)
@@ -798,11 +833,13 @@ public class ChapterGridPanelUI : MonoBehaviour
         if (cell.SlotView != null)
         {
             cell.SlotView.Apply(cell.Model, iconSprite, labelText);
+            if (currentGrid?.residentialDemo == true)
+                cell.SlotView.ApplyDistrictFloor(currentGrid.IsWithinExploredArea(cell.Model), cell.Model.isRevealed);
             return;
         }
 
         bool unavailable = cell.Model == null || !cell.Model.isAvailable;
-        bool hiddenByFog = !unavailable && !cell.Model.isRevealed;
+        bool hiddenByFog = !unavailable && !cell.Model.IsContentVisible;
         bool hiddenContent = !unavailable && !hiddenByFog && cell.Model.isHidden && cell.Model.level != null && !cell.Model.isBoss && cell.Model.level.levelType != LevelType.Elite;
         bool hasContent = !unavailable && !hiddenByFog && (hiddenContent || cell.Model.isBoss || cell.Model.level != null);
         if (!hasContent)
@@ -840,6 +877,7 @@ public class ChapterGridPanelUI : MonoBehaviour
 
     private void ClearGrid()
     {
+        walls.Clear();
         cells.Clear();
         if (gridRoot == null)
             return;

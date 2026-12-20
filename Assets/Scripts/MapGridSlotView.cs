@@ -21,6 +21,14 @@ public class MapGridSlotView : MonoBehaviour
     public Image Icon => icon;
     public TMP_Text Label => label;
 
+    public Color DistrictWallColor => Color.Lerp(normalColor, labelColor, 0.52f);
+
+    public void ApplyDistrictFloor(bool visible, bool explored)
+    {
+        background.enabled = visible;
+        background.color = explored ? normalColor : fogColor;
+    }
+
     private void Awake()
     {
         CacheReferences();
@@ -44,7 +52,7 @@ public class MapGridSlotView : MonoBehaviour
             return;
 
         bool unavailable = model == null || !model.isAvailable;
-        bool hiddenByFog = !unavailable && !model.isRevealed;
+        bool hiddenByFog = !unavailable && !model.IsContentVisible;
         bool hiddenContent = !unavailable && !hiddenByFog && model.isHidden && model.level != null && !model.isBoss && model.level.levelType != LevelType.Elite;
         bool hasContent = !unavailable && !hiddenByFog && (hiddenContent || model.isBoss || model.level != null);
         if (background != null)

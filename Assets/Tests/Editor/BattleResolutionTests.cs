@@ -612,6 +612,28 @@ public class BattleResolutionTests
         }
     }
 
+    [Test]
+    public void Vortex_AppendsTailAndCompletesBoundaryRecipeWithoutRepeatingOriginalCast()
+    {
+        var player = CreatePlayer();
+        AddEnemy(100);
+        AddCard(player, MaterialEnum.Fire, new VortexModifier());
+        player.DrawPile.Add(new MaterialModel("tail", MaterialEnum.Water));
+        var first = new ProbeMagic("first", MaterialEnum.Fire);
+        var tail = new ProbeMagic("tail", MaterialEnum.Water);
+        var pair = new DamageProbeMagic(new[] { MaterialEnum.Fire, MaterialEnum.Water }, 1);
+        using (var session = new BattlePlayZoneResolutionSession(player, battle, player.PlayZone,
+            new MagicModel[] { first, tail, pair }))
+        {
+            session.RunToCompletion();
+            Assert.That(session.ReadSequence.Steps.Count, Is.EqualTo(2));
+            Assert.That(session.ReadSequence.Tokens[1].SourceCardIndex, Is.EqualTo(1));
+        }
+        Assert.That(first.CastCount, Is.EqualTo(1));
+        Assert.That(pair.CastCount, Is.EqualTo(1));
+        Assert.That(tail.CastCount, Is.EqualTo(1));
+    }
+
     private PlayerState CreatePlayer(int maxHealth = 50)
     {
         var player = new PlayerStatus(maxHealth, 0, PlayerStateServices.Simulation, new RunDifficultySaveData());

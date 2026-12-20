@@ -86,6 +86,8 @@ public sealed class BattleCommandSession
                 return Tutorial != null && !Tutorial.CanToggleFocus(command.TargetEnemy)
                     ? BattleCommandRejection.TutorialBlocked : BattleCommandRejection.None;
             case BattleCommandKind.ReorderMagic:
+                if (Tutorial != null && !Tutorial.Free)
+                    return BattleCommandRejection.TutorialBlocked;
                 int occupiedSpan = 0;
                 for (int i = 0; i < Player.MagicBook.Count; i++)
                     if (Player.MagicBook[i] != null) occupiedSpan = Math.Max(occupiedSpan, Player.MagicBook[i].SlotIndex + 1);
@@ -122,9 +124,11 @@ public sealed class BattleCommandSession
                 case BattleCommandKind.Play:
                     changed = Player.TryMoveHandCardToPlay(command.Card, command.TargetIndex,
                         command.AllowDisabled && Battle == null, Battle != null);
+                    if (changed) Tutorial?.Played(Player.PlayZone.Count);
                     break;
                 case BattleCommandKind.Withdraw:
                     changed = Player.TryMovePlayCardToHand(command.Card, command.TargetIndex);
+                    if (changed) Tutorial?.Withdrawn();
                     break;
                 case BattleCommandKind.ReorderHand: changed = Player.ReorderHandCard(command.Card, command.TargetIndex); break;
                 case BattleCommandKind.ReorderPlay: changed = Player.ReorderPlayCard(command.Card, command.TargetIndex); break;
@@ -148,6 +152,7 @@ public sealed class BattleCommandSession
                 case BattleCommandKind.ToggleFocus:
                     if (ReferenceEquals(Battle.FocusTarget, command.TargetEnemy)) Battle.ClearFocusTarget();
                     else Battle.SetFocusTarget(command.TargetEnemy);
+                    Tutorial?.FocusChanged(Battle.FocusTarget);
                     break;
                 case BattleCommandKind.ReorderMagic:
                     Player.RearrangeMagicSlotsByVisualOrder(command.SourceIndex, command.TargetIndex, command.SlotCount, command.PreserveEmptySlots);

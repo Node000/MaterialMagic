@@ -1756,6 +1756,30 @@ public partial class HandSystemUI : MonoBehaviour
 		GetUIManager().ToggleSettingsPanel();
 	}
 
+    private bool pileLayoutPending = true;
+
+    private void OnRectTransformDimensionsChange()
+    {
+        pileLayoutPending = true;
+    }
+
+    private void LateUpdate()
+    {
+        if (!pileLayoutPending) return;
+        pileLayoutPending = false;
+        if (gameObject.scene.name != "SampleScene_PC" || !playArea || !deckPileArea || !discardPileArea)
+            return;
+
+        // The action bar follows the right edge. Keep the authored span and vertical offsets.
+        Transform bar = deckPileArea.parent;
+        if (!bar || discardPileArea.parent != bar) return;
+        float CenterX(RectTransform rect) => bar.InverseTransformPoint(rect.TransformPoint(rect.rect.center)).x;
+        float shift = CenterX(playArea) - (CenterX(deckPileArea) + CenterX(discardPileArea)) * 0.5f;
+        if (Mathf.Abs(shift) < 0.01f) return;
+        deckPileArea.anchoredPosition += Vector2.right * shift;
+        discardPileArea.anchoredPosition += Vector2.right * shift;
+    }
+
 	private void Awake()
 	{
 		//IL_002e: Unknown result type (might be due to invalid IL or missing references)
@@ -1808,7 +1832,11 @@ public partial class HandSystemUI : MonoBehaviour
             }
             // 教程开局固定 10 金币（覆盖“均衡”配置的初始值，不走进阶金币倍率，也不影响普通新局）。
             if (saveData == null && startingTutorialRun)
+            {
                 playerStatus.SetStartingGold(TutorialManagerUI.TutorialStartGold);
+                playerStatus.MagicBook.Clear();
+                playerStatus.SetMagicAtSlot(PlayerState.CreateMagicFromData(2, 0), 0);
+            }
         }
 			playerState = playerStatus;
         runManager = RunManager.Create(playerStatus);
@@ -1842,9 +1870,12 @@ public partial class HandSystemUI : MonoBehaviour
             runManager.SetActiveChapter(activeChapter);
             runManager.RestorePoolState(saveData.runPools);
             RunSaveSystem.RestoreMapNodes(saveData, mapNodes);
-            if (!runManager.RestoreMapGrid(RunSaveSystem.RestoreMapGrid(saveData)))
+            var restoredGrid = RunSaveSystem.RestoreMapGrid(saveData);
+            ResidentialDemoMap.RestoreRooms(restoredGrid);
+            if (!runManager.RestoreMapGrid(restoredGrid))
                 BuildChapterMapGrid(activeChapter ?? GetActiveChapter(), DifficultyUpgradeSystem.GetAdditionalTopBossCellCount());
-            currentMapNodeIndex = Mathf.Clamp(saveData.currentMapNodeIndex, 0, Mathf.Max(0, mapNodes.Count - 1));
+            int lastIndex = ChapterMapGrid.residentialDemo ? ChapterMapGrid.CellCount - 1 : mapNodes.Count - 1;
+            currentMapNodeIndex = Mathf.Clamp(saveData.currentMapNodeIndex, 0, Mathf.Max(0, lastIndex));
             runManager.SetCurrentMapNodeIndex(currentMapNodeIndex);
             RefreshChapterProgressUI();
             GetUIManager().MapPanel?.SetPlayerMarkerNodeIndex(currentMapNodeIndex);
@@ -2738,16 +2769,6 @@ public bool IsCardDragActive => cardDragActive;
 			yield return null;
 		}
 		bool enemyTurnBannerShown = false;
-        if (TutorialManager != null && TutorialManager.ShouldKillTutorialEnemyAfterPlayerTurn)
-        {
-            battleManager?.EndPlayerResolveRules();
-            for (int i = 0; i < enemyModels.Count; i++)
-                enemyModels[i]?.Kill(new CombatantModel(playerState));
-            RefreshEnemyUI((RectTransform)null, false);
-            yield return PlayPendingEnemyDeaths();
-            yield return FinishBattleRoutine();
-            yield break;
-        }
 		battleManager?.BeginEnemyTurn();
         nextEnemyRuleResolveIndex = 0;
         nextEnemyPresentationIndex = 0;
@@ -4802,6 +4823,7 @@ public bool IsCardDragActive => cardDragActive;
     {
         if (TutorialManager != null && TutorialManager.MainTutorialRunning)
         {
+            if (GameDataDatabase.TryGetMagicData(4, out MagicData fixedItem)) return fixedItem;
             List<MagicData> tutorialChoices = GetTutorialRewardMagicChoices(1);
             return tutorialChoices != null && tutorialChoices.Count > 0 ? tutorialChoices[0] : null;
         }
@@ -4924,6 +4946,8 @@ public bool IsCardDragActive => cardDragActive;
     public void SelectPendingMagicModifier(MagicModifierData modifierData)
     {
         pendingMagicModifier = modifierData;
+        if (modifierData != null && TutorialManager?.CurrentStep == TutorialStep.Upgrade)
+            TutorialManager.RulePolicy.Show(TutorialStep.UpgradeTarget, false);
         RefreshPlayerAnimationState();
     }
 
@@ -4957,6 +4981,8 @@ public bool IsCardDragActive => cardDragActive;
     {
         get
         {
+            if (TutorialManager != null && TutorialManager.IsTutorialRun && !TutorialManager.RulePolicy.Free)
+                return false;
             if (playerState == null || HasPendingRewardMagic || HasPendingMagicModifier || HasPendingMaterialModifier)
                 return false;
             if (!busy)
@@ -4975,6 +5001,7 @@ public bool IsCardDragActive => cardDragActive;
 
     public void ShowMagicSellPopup(MagicItemView view, int slotIndex)
     {
+        if (TutorialManager != null && TutorialManager.IsTutorialRun && (!TutorialManager.RulePolicy.Free || view?.Magic?.NumericId == 2)) return;
         if (view == null || view.Magic == null || playerState == null)
             return;
 
@@ -5029,6 +5056,9 @@ public bool IsCardDragActive => cardDragActive;
 
     public bool TryApplyPendingMagicModifier(int slotIndex)
     {
+        if (TutorialManager?.CurrentStep == TutorialStep.UpgradeTarget &&
+            (pendingMagicModifier == null || playerState.GetMagicAtSlot(slotIndex)?.NumericId != 2))
+            return false;
         if (TrySubmitEventMagicTarget(slotIndex, out bool choiceApplied))
             return choiceApplied;
         if (pendingMagicModifier == null)
@@ -5323,6 +5353,11 @@ public bool IsCardDragActive => cardDragActive;
 
 	public void FinishReward()
 	{
+        if (TutorialManager?.CurrentStep == TutorialStep.RewardClaim)
+        {
+            TutorialManager.RulePolicy.Show(TutorialStep.SortReward, true);
+            return;
+        }
         if (externalSecondFloorBattleHost && (secondFloorEncounterFinished == null ||
             runManager.State != RunFlowState.Reward || BattleRewardSession?.IsComplete != true))
             return;

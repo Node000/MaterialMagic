@@ -755,6 +755,17 @@
       ]
     },
     {
+      "id": "level_tutorial_focus",
+      "titleKey": "level.tutorial_battle.title",
+      "levelType": 0,
+      "numericId": 1004,
+      "enemyIds": [1001, 1001],
+      "enemies": [
+        { "enemyId": 1001, "x": -180, "y": 0 },
+        { "enemyId": 1001, "x": 180, "y": 0 }
+      ]
+    },
+    {
       "id": "level_tutorial_event_signpost",
       "titleKey": "level.tutorial_event.title",
       "levelType": 1,

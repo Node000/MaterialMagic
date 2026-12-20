@@ -8,7 +8,7 @@ using UnityEngine.UI;
 public class TutorialCutoutMaskUI : Graphic
 {
     [Tooltip("高亮洞的目标列表（支持 1–3 个，例如“出牌区 + 出手按钮”）。")]
-    [SerializeField] private List<RectTransform> targets = new List<RectTransform>();
+    [SerializeField] protected List<RectTransform> targets = new List<RectTransform>();
 
     [SerializeField] private Vector2 padding = new Vector2(18f, 18f);
     [SerializeField] private float borderThickness = 4f;
@@ -203,7 +203,24 @@ public class TutorialCutoutMaskUI : Graphic
     {
         vh.Clear();
         Rect full = GetPixelAdjustedRect();
+        if (BorderOnly)
+        {
+            CollectHoleRects();
+            foreach (var hole in holeRects) AddBorderMesh(vh, hole);
+            return;
+        }
         BuildHoleGeometry(vh, full, DrawBorders);
+        if (PlayPreview != null && EmptySlots > 0)
+        {
+            var zone = GetLocalRect(PlayPreview);
+            float gap = PreviewSpacing * zone.width / Mathf.Max(1f, PlayPreview.rect.width);
+            float size = Mathf.Min(gap * 0.76f, zone.height * 0.85f);
+            for (int i = 2 - EmptySlots; i < 2; i++)
+            {
+                float x = zone.center.x + (i - 0.5f) * gap;
+                AddBorderMesh(vh, new Rect(x - size / 2, zone.center.y - size / 2, size, size));
+            }
+        }
     }
 
     /// <summary>是否绘制高亮边框；输入拦截器覆写为 false（只需要可射线检测的阻挡面）。</summary>
@@ -244,11 +261,175 @@ public class TutorialCutoutMaskUI : Graphic
     }
 
     /// <summary>把目标矩形换算到本物体的局部坐标（外扩 padding）。</summary>
+    internal RectTransform PlayPreview { get; set; }
+    internal float PreviewSpacing { get; set; }
+    internal int EmptySlots { get; set; }
+    internal bool BorderOnly { get; set; }
+    internal bool SingleFrame { get; set; }
+    internal bool CompactItemFrame { get; set; }
+    internal bool OffsetStrike { get; set; }
+    internal RectTransform RewardBoard { get; set; }
+    internal RectTransform MobileActionAnchor { get; set; }
+    internal bool MobileLayout { get; set; }
+    internal bool ActionButton { get; set; }
+    internal int MobileOptionCount { get; set; }
+
     protected void CollectHoleRects()
     {
         holeRects.Clear();
-        for (int i = 0; i < targets.Count; i++)
+        // PE shows details on the opposite side. Keep the options together
+        // and open a separate hole for the popup, leaving the story dimmed.
+        int count = MobileOptionCount > 0 ? MobileOptionCount : targets.Count;
+        for (int i = 0; i < count; i++)
             AddHoleRect(targets[i]);
+        if (SingleFrame && holeRects.Count > 0)
+        {
+            Rect area = rectTransform.rect;
+            Rect r = GetHoleBounds(area);
+            if (MobileLayout && ActionButton)
+            {
+                // PE touch rectangles are wider than the visible icons.
+                Vector2 center = r.center;
+                r.size = Vector2.Scale(r.size, new Vector2(0.63f, 0.78f));
+                r.center = center + Vector2.left * (OffsetStrike ? r.width * 0.06f : 0f);
+            }
+            else if (OffsetStrike) r.x -= r.width * 0.08f;
+            // Leave room for the stroke even on cards touching the lower edge.
+            float inset = Mathf.Max(borderThickness, springLineWidth + springWobbleAmplitude);
+            r.xMin = Mathf.Max(area.xMin + inset, r.xMin);
+            r.xMax = Mathf.Min(area.xMax - inset, r.xMax);
+            r.yMin = Mathf.Max(area.yMin + inset, r.yMin);
+            r.yMax = Mathf.Min(area.yMax - inset, r.yMax);
+            holeRects.Clear();
+            if (r.width > 0 && r.height > 0) holeRects.Add(r);
+        }
+        for (int i = count; i < targets.Count; i++)
+            AddHoleRect(targets[i]);
+    }
+
+    // Use the same projected bounds as the spring frame, including padding.
+    internal void PlaceWindow(RectTransform window, Vector2 authoredPosition, float gap, TutorialStep step, RectTransform panel)
+    {
+        CollectHoleRects();
+        bool hasFrame = holeRects.Count > 0;
+        Rect screen = rectTransform.rect;
+        Rect frame = MobileOptionCount > 0 && hasFrame ? holeRects[0] : GetHoleBounds(screen);
+        if (MobileLayout)
+        {
+            Rect safeArea = Screen.safeArea;
+            Camera cam = canvas != null ? canvas.worldCamera : null;
+            if (safeArea.width > 0 && safeArea.height > 0 &&
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, safeArea.min, cam, out var min) &&
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, safeArea.max, cam, out var max))
+                screen = Rect.MinMaxRect(Mathf.Max(screen.xMin, min.x), Mathf.Max(screen.yMin, min.y),
+                    Mathf.Min(screen.xMax, max.x), Mathf.Min(screen.yMax, max.y));
+        }
+        Rect box = GetLocalRect(window);
+        Vector3 authoredDelta = window.parent.TransformVector(authoredPosition - window.anchoredPosition);
+        Vector2 origin = box.center + (Vector2)rectTransform.InverseTransformVector(authoredDelta);
+        Vector2 half = box.size * 0.5f;
+        Vector2 safe = Vector2.Max(Vector2.zero, screen.size * 0.5f - half - Vector2.one * (gap * 0.5f));
+        Vector2 Clamp(Vector2 p) => new Vector2(
+            Mathf.Clamp(p.x, screen.center.x - safe.x, screen.center.x + safe.x),
+            Mathf.Clamp(p.y, screen.center.y - safe.y, screen.center.y + safe.y));
+
+        // Anchor lower HUD explanations over the current control. Clamping keeps
+        // the whole window visible when the action button is close to an edge.
+        bool above = OffsetStrike || CompactItemFrame || step == TutorialStep.BattleMagicBook ||
+                     step == TutorialStep.SortReward || step == TutorialStep.UpgradeTarget ||
+                     step == TutorialStep.BattleRefresh || step == TutorialStep.EventRefresh;
+        bool hand = step == TutorialStep.BattleArrowBase || step == TutorialStep.BattlePlay ||
+                    step == TutorialStep.FocusPlay || step == TutorialStep.RefreshCards ||
+                    step == TutorialStep.FinishCards || step == TutorialStep.EventCards ||
+                    step == TutorialStep.EventLeft;
+        Vector2 top = new Vector2(frame.center.x, frame.yMax + gap + half.y);
+        Vector2 center = Clamp(above ? top : origin);
+        // PE details occupy the left side. Keep instructions above the right
+        // action row while the hand or the event is in use.
+        bool rightSide = MobileLayout && (hand || step == TutorialStep.BattleRefresh || step == TutorialStep.EventOptions ||
+            step == TutorialStep.EventRefresh || step == TutorialStep.EventSubmit ||
+            step == TutorialStep.Enchant || step == TutorialStep.EnchantTarget);
+        if (MobileLayout && step == TutorialStep.Grid)
+        {
+            // Center the explanation beside the board, keeping an inset on narrow displays.
+            float inset = Mathf.Max(gap, screen.width * 0.045f);
+            float boardEdge = RewardBoard != null ? GetLocalRect(RewardBoard).xMax : screen.center.x;
+            float available = screen.xMax - inset - boardEdge - gap;
+            float baseWidth = ((RectTransform)window.parent).rect.width;
+            float width = Mathf.Clamp(available * window.rect.width / Mathf.Max(1f, box.width), baseWidth * 0.72f, baseWidth);
+            if (Mathf.Abs(window.rect.width - width) > 0.1f)
+            {
+                window.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+                box = GetLocalRect(window);
+                half = box.size * 0.5f;
+            }
+            center = new Vector2((boardEdge + gap + screen.xMax - inset) * 0.5f, screen.center.y);
+            center.x = Mathf.Min(center.x, screen.xMax - inset - half.x);
+        }
+        else if (rightSide)
+        {
+            float bottom = MobileActionAnchor != null
+                ? GetLocalRect(MobileActionAnchor).yMax + gap
+                : screen.center.y - half.y;
+            if (step == TutorialStep.EnchantTarget && panel != null)
+                bottom = Mathf.Max(bottom, GetLocalRect(panel).yMax + gap);
+            center = Clamp(new Vector2(screen.xMax - gap - half.x, bottom + half.y));
+        }
+        else if (panel != null)
+            center = Clamp(new Vector2(screen.xMin + gap + half.x, screen.center.y));
+        else if (MobileLayout && (step == TutorialStep.BattleMagicBook || step == TutorialStep.SortReward))
+            center = Clamp(new Vector2(frame.xMin - gap - half.x, frame.center.y));
+        Vector2 best = center;
+        float cost = float.PositiveInfinity;
+        void Consider(Vector2 candidate)
+        {
+            Vector2 pos = Clamp(candidate);
+            // Prefer the closest valid side. On small screens maximize the remaining clearance.
+            float clearance = Mathf.Max(Mathf.Abs(pos.x - frame.center.x) - half.x - frame.width * 0.5f,
+                                        Mathf.Abs(pos.y - frame.center.y) - half.y - frame.height * 0.5f);
+            float score = (pos - center).sqrMagnitude +
+                Mathf.Max(0f, gap - clearance - 0.01f) * screen.size.sqrMagnitude;
+            if (score >= cost) return;
+            cost = score;
+            best = pos;
+        }
+        // Keep hand instructions beside the row so the play area and recipe
+        // remain visible. Leave the authored free-shop layout clear of the stock.
+        if (!hasFrame) best = center;
+        else if (rightSide || panel != null)
+        {
+            Consider(center);
+            Consider(new Vector2(center.x, frame.yMax + gap + half.y));
+            Consider(new Vector2(center.x, frame.yMin - gap - half.y));
+            Consider(new Vector2(frame.xMax + gap + half.x, center.y));
+        }
+        else if (hand)
+        {
+            float sideY = frame.yMax + half.y + gap;
+            float left = frame.xMin - gap - half.x;
+            float right = frame.xMax + gap + half.x;
+            if (PlayPreview != null)
+            {
+                Rect zone = GetLocalRect(PlayPreview);
+                left = Mathf.Min(left, zone.xMin - half.x);
+                right = Mathf.Max(right, zone.xMax + half.x);
+            }
+            Consider(new Vector2(left, sideY));
+            Consider(new Vector2(right, sideY));
+            if (cost >= screen.size.sqrMagnitude) Consider(top);
+        }
+        else
+        {
+            if (step == TutorialStep.ShopBuyHint)
+                Consider(center);
+            Consider(top);
+            Consider(new Vector2(frame.center.x, frame.yMin - gap - half.y));
+            Consider(new Vector2(frame.xMin - gap - half.x, frame.center.y));
+            Consider(new Vector2(frame.xMax + gap + half.x, frame.center.y));
+        }
+        Vector2 delta = best - box.center;
+        if (delta.sqrMagnitude > 0.01f)
+            window.position += rectTransform.TransformVector(delta);
     }
 
     private void AddHoleRect(RectTransform rt)
@@ -257,10 +438,9 @@ public class TutorialCutoutMaskUI : Graphic
             return;
 
         Rect rect = GetLocalRect(rt);
-        rect.xMin -= padding.x;
-        rect.xMax += padding.x;
-        rect.yMin -= padding.y;
-        rect.yMax += padding.y;
+        Vector2 margin = CompactItemFrame ? padding * 0.5f : padding;
+        rect.min -= margin;
+        rect.max += margin;
         holeRects.Add(rect);
     }
 
@@ -364,7 +544,9 @@ public class TutorialCutoutMaskUI : Graphic
         SpringLineGeometry.Settings settings = CreateSpringSettings();
 
         bool animating = Application.isPlaying && springAnimate;
-        float time = animating ? springTime : 0f;
+        // Moving targets can dirty the mesh between spring ticks. Keep the line phase stepped.
+        int fps = Mathf.Max(1, springFps);
+        float time = animating ? Mathf.Floor(springTime * fps) / fps : 0f;
 
         Color line = borderColor;
         line.a = 1f;

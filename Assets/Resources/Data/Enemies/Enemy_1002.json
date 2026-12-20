@@ -2,7 +2,7 @@
   "numericId": 1002,
   "string_id": "tutorial_dummy_xxl",
   "nameKey": "enemy.tutorial_dummy_xxl.name",
-  "maxHealth": 40,
+  "maxHealth": 20,
   "baseAttack": 0,
   "imageScale": 0.8,
   "hoverEffect": true,

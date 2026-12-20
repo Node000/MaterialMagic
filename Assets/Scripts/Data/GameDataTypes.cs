@@ -394,6 +394,7 @@ public class EnemyActionData
 [Serializable]
 public class EnemyData : IDataRecord, INumericDataRecord
 {
+    internal EnemyData CopyForEncounter() => (EnemyData)MemberwiseClone();
     public int numericId;
     public string id;
     public string string_id;
@@ -631,8 +632,22 @@ public class MaterialModel
         this.material = material;
     }
 
+    private RandomArrowModifier RandomDirection
+    {
+        get
+        {
+            for (int i = 0; i < modifiers.Count; i++)
+                if (modifiers[i] is RandomArrowModifier random) return random;
+            return null;
+        }
+    }
+
     public bool CanActAs(MaterialEnum targetMaterial)
     {
+        // 随机附魔替代原方向，未掷出方向时也不预判原牌或副方向。
+        var random = RandomDirection;
+        if (random != null) return random.CanActAs(targetMaterial);
+
         if (targetMaterial == MaterialEnum.None)
             return material == MaterialEnum.None;
 
@@ -699,6 +714,8 @@ public class MaterialModel
 
     public MaterialEnum GetArrowDisplayMaterial()
     {
+        var random = RandomDirection;
+        if (random != null) return random.GetArrowDisplayMaterial(material);
         MaterialEnum displayMaterial = material;
         for (int i = 0; i < modifiers.Count; i++)
         {
@@ -712,6 +729,13 @@ public class MaterialModel
     {
         if (step == null)
             return;
+
+        var random = RandomDirection;
+        if (random != null)
+        {
+            random.FillArrowBaseEffectDirections(step);
+            return;
+        }
 
         bool usesBaseEffect = material != MaterialEnum.None;
         if (HasDefaultWildBehavior() || IsLinkedArrowContainer())

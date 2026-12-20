@@ -493,7 +493,7 @@ public class MagicModifierSelectionPanelUI : MonoBehaviour
         return icon;
     }
 
-    private RectTransform GetOptionRect(int index)
+    internal RectTransform GetOptionRect(int index)
     {
         if (index < 0 || index >= optionButtons.Count || optionButtons[index] == null)
             return null;

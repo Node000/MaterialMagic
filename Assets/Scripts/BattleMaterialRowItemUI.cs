@@ -34,6 +34,7 @@ public class BattleMaterialRowItemUI : MonoBehaviour, IPointerClickHandler, IPoi
 
     public void OnPointerEnter(PointerEventData eventData)
     {
+        HoverHitArea.Track(eventData);
         owner?.SetHover(index);
     }
 

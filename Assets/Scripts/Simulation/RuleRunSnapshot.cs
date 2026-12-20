@@ -280,7 +280,6 @@ public static class RuleRunSnapshot
             playerX = data.playerX,
             playerY = data.playerY,
             residentialDemo = data.residentialDemo,
-            demoBossUnlocked = data.demoBossUnlocked,
             bossMapActive = data.bossMapActive
         };
 
@@ -297,7 +296,7 @@ public static class RuleRunSnapshot
                 level = GetLevel(cellData.levelId),
                 isBoss = cellData.isBoss,
                 demoExits = cellData.demoExits,
-                demoElite = cellData.demoElite,
+                demoDoors = cellData.demoDoors,
                 isEnd = cellData.isEnd,
                 isCompleted = cellData.isCompleted,
                 isAvailable = legacyGridAvailability || cellData.isAvailable || cellData.isBoss || cellData.levelId > 0 || (cellData.x == data.playerX && cellData.y == data.playerY),
@@ -607,7 +606,7 @@ public static class RuleRunSnapshot
                 levelId = cell != null && cell.level != null ? cell.level.numericId : 0,
                 isBoss = cell != null && cell.isBoss,
                 demoExits = cell?.demoExits ?? 0,
-                demoElite = cell != null && cell.demoElite,
+                demoDoors = cell?.demoDoors ?? 0,
                 isEnd = cell != null && cell.isEnd,
                 isCompleted = cell != null && cell.isCompleted,
                 isAvailable = cell != null && cell.isAvailable,
@@ -623,7 +622,6 @@ public static class RuleRunSnapshot
             playerX = grid.playerX,
             playerY = grid.playerY,
             residentialDemo = grid.residentialDemo,
-            demoBossUnlocked = grid.demoBossUnlocked,
             bossMapActive = grid.bossMapActive,
             cells = cells
         };

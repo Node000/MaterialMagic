@@ -50,6 +50,12 @@ public class BattleMaterialRowUI : MonoBehaviour, IPointerUpHandler
         public int OriginalIndex;
     }
 
+    internal void CollectTutorialCards(List<RectTransform> targets)
+    {
+        for (int i = 0; i < itemRects.Count; i++)
+            if (itemSelectable[i]) targets.Add(itemRects[i]);
+    }
+
     public event Action<RectTransform, MaterialModel> MaterialHovered;
     public event Action<MaterialModel> MaterialClicked;
     public event Action MaterialUnhovered;

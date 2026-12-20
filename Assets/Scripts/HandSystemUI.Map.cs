@@ -112,9 +112,10 @@ public partial class HandSystemUI
     private void BuildTutorialChapterMapGrid(List<LevelData> levels, int width, int height)
     {
         SetMapGridLevel(levels, width, 0, 1, GetLevelData(TutorialManagerUI.TutorialBattleLevelId));
-        SetMapGridLevel(levels, width, 0, 2, GetLevelData(TutorialManagerUI.TutorialEventLevelId));
-        SetMapGridLevel(levels, width, 0, 3, GetLevelData(TutorialManagerUI.TutorialRestLevelId));
-        SetMapGridLevel(levels, width, 0, 4, GetLevelData(TutorialManagerUI.TutorialBossLevelId));
+        SetMapGridLevel(levels, width, 0, 2, GetLevelData(TutorialManagerUI.TutorialFocusLevelId));
+        SetMapGridLevel(levels, width, 0, 3, GetLevelData(TutorialManagerUI.TutorialGridLevelId));
+        SetMapGridLevel(levels, width, 0, 4, GetLevelData(TutorialManagerUI.TutorialEventLevelId));
+        SetMapGridLevel(levels, width, 0, 5, GetLevelData(TutorialManagerUI.TutorialBossLevelId));
     }
 
 
@@ -339,6 +340,12 @@ public partial class HandSystemUI
         if (externalSecondFloorBattleHost || runManager == null || chapterMapMoveInProgress || currentLevel != null || runManager.State != RunFlowState.MapSelection || TutorialManager != null && TutorialManager.IsMapTutorialBlockingInput)
             return;
 
+        if (TutorialManager != null && TutorialManager.IsTutorialRun)
+        {
+            if (material != MaterialEnum.Fire || !TutorialManager.RulePolicy.State.IsMapDirectionStep ||
+                runManager.PeekMapDestination(material) == null) return;
+            TutorialManager.RulePolicy.Hide();
+        }
         StartCoroutine(ChapterMapMoveRoutine(material));
     }
 

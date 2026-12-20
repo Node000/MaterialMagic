@@ -183,6 +183,14 @@ public partial class HandSystemUI
     private IEnumerator PresentNodeChoice(EventResolutionSession session, RectTransform source)
     {
         PendingChoice choice = session.PendingChoice;
+        bool guided = TutorialManager?.IsTutorialRun == true && session.Event.Data.numericId == TutorialManagerUI.TutorialEventNumericId;
+        if (guided)
+        {
+            var step = choice.Kind == ChoiceKind.MaterialTarget ? TutorialStep.EnchantTarget :
+                choice.Kind == ChoiceKind.MaterialModifier ? TutorialStep.Enchant :
+                choice.Kind == ChoiceKind.MagicTarget ? TutorialStep.UpgradeTarget : TutorialStep.Upgrade;
+            TutorialManager.RulePolicy.Show(step, false);
+        }
         if (choice.Kind == ChoiceKind.MagicReward)
         {
             RewardPanelUI reward = GetUIManager().RewardPanel;
@@ -236,6 +244,7 @@ public partial class HandSystemUI
         }
         // No panel: remain answerable by SubmitNodeChoice; do not silently cancel/complete the rule.
         while (session.PendingChoice == choice) yield return null;
+        if (guided) TutorialManager.RulePolicy.Hide();
         if (choice.Kind == ChoiceKind.MagicReward)
         {
             RewardPanelUI reward = GetUIManager().RewardPanel;

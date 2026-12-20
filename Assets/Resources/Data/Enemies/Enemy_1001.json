@@ -2,17 +2,12 @@
   "numericId": 1001,
   "string_id": "tutorial_dummy_l",
   "nameKey": "enemy.tutorial_dummy_l.name",
-  "maxHealth": 15,
+  "maxHealth": 8,
   "baseAttack": 0,
   "imageScale": 0.6,
   "hoverEffect": true,
   "isMinion": false,
-  "initialBuffs": [
-    {
-      "buffType": 44,
-      "stack": 2
-    }
-  ],
+  "initialBuffs": [],
   "phases": [
     {
       "phase": 0,
@@ -27,9 +22,23 @@
               "displayType": "defend"
             }
           ]
+        },
+        {
+          "id": 2,
+          "intents": [
+            {
+              "actionType": 1,
+              "value": 4,
+              "displayType": "attack"
+            }
+          ]
         }
       ],
       "intentLoop": [
+        {
+          "groupId": 2,
+          "onlyOnce": true
+        },
         {
           "groupId": 1
         }

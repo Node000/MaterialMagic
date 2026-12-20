@@ -67,6 +67,7 @@ public class MapDirectionCardView : MonoBehaviour, IPointerClickHandler, IPointe
         if (button != null && !button.interactable)
             return;
 
+        HoverHitArea.Track(eventData);
         PlayHoverMotion(true);
     }
 

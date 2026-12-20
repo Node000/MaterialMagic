@@ -607,6 +607,14 @@ public class UnifiedDetailPopupUI : MonoBehaviour, IBeginDragHandler, IEndDragHa
         return anchorRect != null && RectTransformUtility.RectangleContainsScreenPoint(anchorRect, screenPosition, GetEventCamera());
     }
 
+    internal void AppendTutorialDetails(List<RectTransform> options)
+    {
+        if (!isActiveAndEnabled || !options.Contains(GetCurrentAnchorRectTransform())) return;
+        options.Add((RectTransform)transform);
+        foreach (var item in addedDetailItems)
+            if (item != null && item.gameObject.activeInHierarchy) options.Add(item.RectTransform);
+    }
+
     private RectTransform GetCurrentAnchorRectTransform()
     {
         if (currentAnchor is UnityEngine.Object anchorObject && anchorObject == null)

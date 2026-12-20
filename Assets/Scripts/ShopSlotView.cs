@@ -5,12 +5,37 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using TMPro;
 
+[Serializable]
+internal sealed class ShopPriceStyle
+{
+    [SerializeField] private Color unaffordable = Color.red;
+    [SerializeField] private Color outline = Color.white;
+    [SerializeField, Range(0f, 1f)] private float thickness = 0.09f;
+    private TMP_Text bound;
+    private Color normal;
+
+    public void Apply(TMP_Text label, bool affordable, string price)
+    {
+        if (bound != label)
+        {
+            bound = label;
+            normal = label.color;
+            // TMP creates a per-label material for these properties.
+            label.outlineColor = outline;
+            label.outlineWidth = thickness;
+        }
+        label.color = affordable ? normal : unaffordable;
+        label.text = price;
+    }
+}
+
 #if !MATERIALMAGIC_STANDALONE
 [UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "", sourceAssembly: "Assembly-CSharp", sourceClassName: "ShopSlotView")]
 #endif
 public class ShopSlotView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] private TMP_Text priceText;
+    [SerializeField] private ShopPriceStyle priceStyle = new ShopPriceStyle();
     [SerializeField] private RectTransform visualRoot;
     [SerializeField] private Button button;
     [SerializeField] private Image backgroundImage;
@@ -40,7 +65,7 @@ public class ShopSlotView : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
         ClearVisual();
 
         if (priceText != null)
-            priceText.text = offer != null && !offer.purchased ? FormatShopPrice(offer.price) : string.Empty;
+            priceStyle.Apply(priceText, offer == null || canAfford, offer != null && !offer.purchased ? FormatShopPrice(offer.price) : string.Empty);
         if (backgroundImage != null)
             backgroundImage.color = Color.clear;
         ApplyBaseScale(selected);

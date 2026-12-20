@@ -392,6 +392,7 @@ public class MagicItemView : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
 
     public void OnPointerEnter(PointerEventData eventData)
     {
+        HoverHitArea.Track(eventData);
         pointerHovering = true;
         RaiseToFrontOnHover();
 
@@ -475,6 +476,7 @@ public class MagicItemView : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
             return;
 
         UIManager uiManager = GetComponentInParent<UIManager>();
+        if (uiManager?.TutorialManager?.ConsumeBlockingTutorialClick(eventData) == true) return;
         if (uiManager != null)
             uiManager.PinUnifiedDetailPopup(this, magic != null ? UnifiedDetailContentBuilder.Build(magic, magicBookOwner) : UnifiedDetailContentBuilder.BuildEmptyMagicSlot());
 

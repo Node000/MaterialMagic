@@ -3,8 +3,8 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 教程输入拦截器：保证玩家的操作只发生在高亮框内。
-/// - <c>blockWholeScreen = true</c>：整屏阻挡（用于“点击推进”的阅读页，点哪里都只推进教程，不会误操作底层 UI）。
-/// - <c>blockWholeScreen = false</c>：只阻挡高亮框以外的区域（行为页，框内的操作透传给底层 UI）。
+/// - <c>blockWholeScreen = true</c>：阻挡底层操作，阅读页的点击传给父级 TutorialManagerUI。
+/// - <c>blockWholeScreen = false</c>：仅透传目标自身的矩形，忽略高亮框外扩和目标间隙。
 /// 与 <see cref="TutorialCutoutMaskUI"/> 共用同一套洞计算；颜色全透明，只参与射线检测。
 ///
 /// 注意：UGUI 的射线检测按 <c>RectTransform</c> 矩形判定（<c>GraphicRaycaster</c> → <c>RectangleContainsScreenPoint</c>），
@@ -75,20 +75,11 @@ public class TutorialInputBlockerUI : TutorialCutoutMaskUI, ICanvasRaycastFilter
         if (blockWholeScreen || !isActiveAndEnabled)
             return true;
 
-        CollectHoleRects();
-        if (holeRects.Count == 0)
-            return true;
-
-        Vector2 localPoint;
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screenPoint, eventCamera, out localPoint))
-            return true;
-
-        for (int i = 0; i < holeRects.Count; i++)
-        {
-            if (holeRects[i].Contains(localPoint))
+        // Interactive regions stay tight even when the visual opening is expanded for a tooltip.
+        for (int i = 0; i < targets.Count; i++)
+            if (targets[i] != null && targets[i].gameObject.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint(targets[i], screenPoint, eventCamera))
                 return false;
-        }
-
         return true;
     }
 }

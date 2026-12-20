@@ -317,6 +317,14 @@
       "text": "语言"
     },
     {
+      "key": "ui.display.fullscreen",
+      "text": "全屏"
+    },
+    {
+      "key": "ui.display.windowed",
+      "text": "窗口化"
+    },
+    {
       "key": "ui.start_settings.title",
       "text": "C:/设置"
     },

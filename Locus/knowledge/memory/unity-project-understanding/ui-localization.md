@@ -10,6 +10,14 @@ aiEditMode: inherit
 
 ## 结构与职责
 
+SampleScene_PC 的抽牌堆和弃牌堆仍在 BattleActionBar 下。HandSystemUI 在初始化及画布尺寸变化后的 LateUpdate 将两个图标的中心连线中点水平对齐 PlayArea 中心，保留间距和纵向位置。
+
+Windows 主菜单由 StartMenuUI 在初始化、切换语言和恢复主菜单时刷新 ForumButton。保留入口的构建仅在简体中文显示玩家交流群。ForumFix 离线包保留此按钮，英文发行商构建仍在打包时移除。Android 不使用该语言限制。
+
+Windows 默认无边框全屏。仅主菜单 StartScene 的 SettingsPanel 下有 DisplayModeButtons，两个 Button 通过 Inspector 绑定，使用 ui.display.fullscreen 和 ui.display.windowed。窗口化按工作区选择不超过 1280×720 的 16:9 尺寸。局内设置不提供显示模式切换，移动端隐藏此组。
+
+PC 的 JuicyMotion、手牌、箭头行、道具、地图方向和详情触发器使用 HoverHitArea 记录鼠标命中的 Graphic 初始范围，动画期间动态补偿 raycastPadding，离开、禁用或拖动时恢复。PE 场景不启用该补偿。
+
 PC 道具拖拽按圆弧固定槽距和道具中心预览插入位置，跨过中点再多走 5% 槽距才换位。拖动期间暂停槽位悬停动效与提层，松手通过 ReorderMagic 提交。PE 仍按固定槽位命中。
 
 主菜单StartMenuUI、游戏内HandSystemUI/UIManager编排，具体PanelUI与View负责刷新。Scene容器、Prefab内容项是现行协作偏好；旧代码的动态兜底和按名查找属于兼容实现，不作为新面板范式。
@@ -17,6 +25,8 @@ PC 道具拖拽按圆弧固定槽距和道具中心预览插入位置，跨过�
 PC与PE分别保有布局/槽位预制体：`Assets/Scenes/SampleScene_PC.unity`、`Assets/Scenes/SampleScene_PE.unity`，`Assets/Prefabs/UI/MagicSlot_PC.prefab`、MagicSlot_PE.prefab。共享代码变化两端生效，Scene结构/绑定变化须逐端处理；不整场复制覆盖PE美术调参。PvOnly和PC二层亦可能挂共享组件，按实际用途确认范围。
 
 UnifiedDetailContentBuilder生产统一详情，UnifiedDetailPopupUI展示；AddedDetailedUI/UnifiedDetailArrowSequenceUI显示附加框与序列。EnchantIconUI与Enchant_Color资产负责附魔图标。用户美术配色、文字、位置与引用要保留；不能为了点击行为运行时重写“X”等按钮文案。
+
+战斗中，HandSystemUI 在出牌命令成功后用 PreviewMatches 检查包含本次插入箭头的配方。每个符合的道具槽复用 MagicTriggerFeedbackUI 的闪光层一次，方向波纹留给实际施法。商店商品价签由 ShopPriceStyle 使用 TMP 独立材质描边，金币不足使用警示色，可支付后恢复原色。
 
 ## 本地化
 
@@ -26,7 +36,7 @@ UnifiedDetailContentBuilder生产统一详情，UnifiedDetailPopupUI展示；Add
 
 `Assets/Scripts/LocalizedTMPText.cs`有有效key时表值覆盖场景TMP，缺失/空才fallback。改场景中文不等于运行文案已改；删组件前先确认英文是否因此回退中文。LocalizedImageSprite负责语言图片，详情/关键词另有解析。
 
-TutorialManagerUI在PE优先查key_pe；缺失回退共用key。改方位文案时先检查这个入口，不再新建第二套教程管理器。
+TutorialManagerUI 按 SampleScene_PE 或移动平台选择教程布局。第 6 页道具说明和第 20 页事件说明读取 tutorial.v2.6.mobile、tutorial.v2.20.mobile，缺失回退共用正文。标题及其他页面共用 tutorial.v2.*。
 
 事件中文审阅源为 `Assets/Docs/事件本地化文本审阅.md`；改动要回写中英表及相应事件结构。其他文案先确认目标key、场景组件和默认文本的来源，不自动“同步”覆盖美术独立内容。
 

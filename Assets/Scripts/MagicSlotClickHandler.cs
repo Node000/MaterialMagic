@@ -58,7 +58,8 @@ public class MagicSlotClickHandler : MonoBehaviour, IPointerClickHandler, IBegin
 
         if (eventData != null && eventData.button == PointerEventData.InputButton.Right)
         {
-            owner?.ShowDebugMagicReplacementDropdown(slotIndex, eventData.position);
+            if (owner?.GetUIManager().TutorialManager?.IsTutorialRun != true)
+                owner?.ShowDebugMagicReplacementDropdown(slotIndex, eventData.position);
             return;
         }
 

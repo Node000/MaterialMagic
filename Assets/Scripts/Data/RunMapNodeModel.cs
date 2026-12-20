@@ -18,14 +18,17 @@ public class RunMapCellModel
     public LevelData level;
     public bool isBoss;
     public bool isEnd;
-    public bool demoElite;
     public int demoExits;
+    public int demoDoors;
     public bool isCompleted;
     public bool isAvailable = true;
     public bool isRevealed;
     public bool isHidden;
     public bool reachableSearchVisited;
 
+    // A boss marker is always visible but does not explore its surroundings.
+    public bool IsContentVisible => isRevealed || isBoss || previewThroughDoor;
+    internal bool previewThroughDoor;
     public LevelType DisplayType => isBoss ? LevelType.Elite : level != null ? level.levelType : LevelType.Battle;
 }
 
@@ -37,7 +40,6 @@ public class RunMapGridModel
     public int playerY;
     public bool bossMapActive;
     public bool residentialDemo;
-    public bool demoBossUnlocked;
     public readonly List<RunMapCellModel> cells = new List<RunMapCellModel>();
     private readonly Queue<RunMapCellModel> reachableQueue = new Queue<RunMapCellModel>();
 
@@ -66,15 +68,68 @@ public class RunMapGridModel
         }
     }
 
+    public bool IsShapeVisible(RunMapCellModel cell)
+        => cell?.isBoss == true || IsWithinExploredArea(cell);
+
+    private readonly HashSet<RunMapCellModel> outlined = new HashSet<RunMapCellModel>();
+
+    public bool IsWithinExploredArea(RunMapCellModel cell)
+        => cell != null && (!residentialDemo || cell.isRevealed || outlined.Contains(cell));
+
+    // Expand through open floor twice. Only the transition between passes may cross a door.
+    public void RevealDistrictRooms()
+    {
+        var queue = new Queue<RunMapCellModel>();
+        var current = GetCurrentCell();
+        if (current == null) return;
+        current.isRevealed = true;
+        outlined.Clear();
+        foreach (var cell in cells)
+        {
+            // A look through a door is temporary and must never seed room exploration.
+            cell.previewThroughDoor = !cell.isRevealed && cell.isAvailable &&
+                (current.demoDoors & DirectionBit(current, cell)) != 0 && HasPassage(current, cell);
+            if (cell.isRevealed) queue.Enqueue(cell);
+        }
+
+        void Expand(bool preview)
+        {
+            while (queue.Count > 0)
+            {
+                var from = queue.Dequeue();
+                foreach (var next in cells)
+                {
+                    if (next.isRevealed || !next.isAvailable || !HasPassage(from, next)) continue;
+                    if ((from.demoDoors & DirectionBit(from, next)) != 0)
+                    {
+                        if (!preview) outlined.Add(next);
+                        continue;
+                    }
+                    if (preview && !outlined.Add(next)) continue;
+                    if (!preview) next.isRevealed = true;
+                    queue.Enqueue(next);
+                }
+            }
+        }
+        Expand(false);
+        foreach (var cell in outlined)
+            if (!cell.isRevealed) queue.Enqueue(cell);
+        Expand(true);
+    }
+
+    private static int DirectionBit(RunMapCellModel from, RunMapCellModel to)
+    {
+        int dx = to.x - from.x, dy = to.y - from.y;
+        if (System.Math.Abs(dx) + System.Math.Abs(dy) != 1) return 0;
+        return dy == 1 ? 1 : dx == 1 ? 2 : dy == -1 ? 4 : 8;
+    }
+
     // North, east, south and west. A wall may separate two adjacent streets.
     public bool HasPassage(RunMapCellModel from, RunMapCellModel to)
     {
         if (!residentialDemo) return true;
         if (from == null || to == null) return false;
-        int dx = to.x - from.x, dy = to.y - from.y;
-        if (System.Math.Abs(dx) + System.Math.Abs(dy) != 1) return false;
-        int bit = dy == 1 ? 1 : dx == 1 ? 2 : dy == -1 ? 4 : 8;
-        return (from.demoExits & bit) != 0;
+        return (from.demoExits & DirectionBit(from, to)) != 0;
     }
 
     public bool CanEnterCell(RunMapCellModel target)
@@ -83,7 +138,7 @@ public class RunMapGridModel
             return false;
 
         if (residentialDemo)
-            return HasPassage(GetCurrentCell(), target) && (!target.isBoss || demoBossUnlocked);
+            return HasPassage(GetCurrentCell(), target);
 
         if (!HasFixedBossPath || !target.isBoss)
             return true;
@@ -154,7 +209,7 @@ public class RunMapGridModel
     {
         RunMapCellModel cell = GetCell(x, y);
         if (cell == null || !cell.isAvailable || cell.reachableSearchVisited ||
-            !HasPassage(from, cell) || (residentialDemo && cell.isBoss && !demoBossUnlocked))
+            !HasPassage(from, cell))
             return;
 
         cell.reachableSearchVisited = true;

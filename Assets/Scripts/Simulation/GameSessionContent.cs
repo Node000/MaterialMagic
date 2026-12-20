@@ -61,7 +61,8 @@ public sealed class GameSessionContent
         }
         else if (level.enemies != null && level.enemies.Length > 0)
         {
-            for (int i = 0; i < level.enemies.Length; i++) Spawn(battle, level.enemies[i]);
+            for (int i = 0; i < level.enemies.Length; i++)
+                Spawn(battle, level.enemies[i], level.numericId == RunMapGenerationRules.TutorialFocusLevelId);
         }
         else
         {
@@ -73,10 +74,11 @@ public sealed class GameSessionContent
         }
         return battle;
     }
-    private void Spawn(BattleManager battle, LevelEnemyData placement)
+    private void Spawn(BattleManager battle, LevelEnemyData placement, bool focus = false)
     {
         if (placement == null) return;
         EnemyData data = FindEnemy(placement.enemyId);
+        if (focus && data != null) data = TutorialDummyLEnemyModel.FocusVariant(data, placement.x < 0);
         if (data != null) battle.SpawnEnemy(data, placement.x, placement.y);
     }
 }

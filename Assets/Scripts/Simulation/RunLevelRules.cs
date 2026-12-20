@@ -25,7 +25,7 @@ public static class RunLevelRules
 
     public static LevelData ResolveSelectedLevel(RunManager run, LevelData level, bool isBoss)
     {
-        if (run == null || level == null || isBoss) return level;
+        if (run == null || level == null || isBoss || run.ActiveChapter?.numericId == TutorialPolicy.TutorialChapterNumericId) return level;
         ChapterData chapter = run.ActiveChapter;
         if (level.levelType == LevelType.Battle && HasTieredBattlePools(chapter))
             return run.DrawNextBattleLevel(chapter);

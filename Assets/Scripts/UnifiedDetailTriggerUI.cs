@@ -177,6 +177,7 @@ public class UnifiedDetailTriggerUI : MonoBehaviour, IPointerEnterHandler, IPoin
         if (!IsInteractable())
             return;
 
+        HoverHitArea.Track(eventData);
         hoverAction?.Invoke(true);
 
         // PE 下进入不弹详情（触摸按下会立刻触发 enter，那时还分不清长短按）。
@@ -199,6 +200,7 @@ public class UnifiedDetailTriggerUI : MonoBehaviour, IPointerEnterHandler, IPoin
     /// <summary>PC：点一下固定展开详情（沿用各站点原有的“点击钉住”行为）。</summary>
     public void OnPointerClick(PointerEventData eventData)
     {
+        if (GetUIManager()?.TutorialManager?.ConsumeBlockingTutorialClick(eventData) == true) return;
         if (!pinOnClick || !IsInteractable() || ShouldUseMobileInteraction())
             return;
 

@@ -22,7 +22,7 @@ skillSurface: command
 3. 持久字段同时覆盖export/create/restore/默认或版本迁移，ID与随机状态稳定。递归linkedCards/附魔与道具numericId需通过现行工厂还原；不复用已发行ID。
 4. 场景恢复看sceneName调用是否传入，Build Settings与实际场景路径是否可加载；普通保存与EnterSecondFloor边界有已知风险，不以旧“二层已接入”推断可用。
 5. 教程用BeginNewTutorialRun/ConsumeStartingTutorialRun/EndTutorialRun独立临时状态，保存/历史/正常结算早退；教程A0、金币10、固定回合手牌和章节常量由现有代码控制，不读普通档当教程初始状态。
-6. 教程UI复用Scene的Steps/InputBlocker/Cutout，检查读段与行为页的快捷键门控；PE优先_pe文本，缺失回退共用key。
+6. 教程UI复用Scene的Steps/InputBlocker/Cutout，检查读段与行为页的快捷键门控；PE 检查道具、事件页 .mobile 正文和共用键回退。真实射线点按后核对步骤，长按松开须抑制同次点击。
 
 ## 一次集中验证
 

@@ -162,7 +162,11 @@ public sealed class GameSession
                         RunLevelRules.ResetNodeDeck(Player);
                         Tutorial?.EndBattle();
                         RunTransition transition = Run.Session.BattleWon();
-                        if (transition.To == RunFlowState.Reward) OpenBattleReward();
+                        if (transition.To == RunFlowState.Reward)
+                        {
+                            if (Tutorial?.FocusBattle == true) ApplyTransition(Run.Session.CompleteNode());
+                            else OpenBattleReward();
+                        }
                     }
                 }
                 return true;
@@ -236,7 +240,12 @@ public sealed class GameSession
                 Run.AdvanceRunRandomStep(); // Same pre-spawn seed step as StartBattleLevelRoutine.
                 BattleManager manager = content.CreateBattle(this, level);
                 Run.SetBattle(manager);
-                if (content.IsTutorialBattle(level)) Tutorial?.BeginBattle();
+                if (content.IsTutorialBattle(level) || Tutorial?.State.IsTutorialRun == true &&
+                    (level.numericId == RunMapGenerationRules.TutorialBattleLevelId || level.numericId == RunMapGenerationRules.TutorialFocusLevelId))
+                {
+                    bool focus = level.numericId == RunMapGenerationRules.TutorialFocusLevelId;
+                    Tutorial?.BeginBattle(focus, focus ? manager.Enemies[1] : null);
+                }
                 manager.BeginBattleRules();
                 manager.BeginPlayerTurnStartRules(Player.DrawCount, Tutorial != null ? (Func<bool>)(() => Tutorial.TryApplyFixedTurnHand(Player)) : null);
                 Battle = new AIBattleHost(new BattleCommandSession(Player, manager, Tutorial), content.Version);
@@ -253,6 +262,7 @@ public sealed class GameSession
                 BonusLevelData bonus = content.FindBonus(level);
                 if (bonus == null) throw new InvalidOperationException("Missing bonus content for level " + level.numericId);
                 Bonus = new BonusGridSession(bonus, Player.NextRunRandomInt);
+                if (Tutorial?.State.IsTutorialRun == true) Tutorial.Show(TutorialStep.Grid, false);
                 Player.DrawBasicMaterialCards(Bonus.DrawCount);
                 nodeCards = new AIBattleHost(new BattleCommandSession(Player, tutorial: Tutorial), content.Version);
                 break;
@@ -286,9 +296,11 @@ public sealed class GameSession
     private void DrawEventHand()
     {
         int count = Run.State == RunFlowState.Rest ? 2 : Event.Data.drawCount >= 0 ? Event.Data.drawCount : Player.DrawCount;
-        Player.DrawCards(count);
+        if (Tutorial?.State.IsTutorialRun == true && Event.Data.numericId == RunMapGenerationRules.TutorialEventLevelId)
+            Player.DrawSpecificMaterialsToHand(new[] { MaterialEnum.Earth, MaterialEnum.Earth }, true);
+        else Player.DrawCards(count);
         nodeCards = new AIBattleHost(new BattleCommandSession(Player, tutorial: Tutorial), content.Version);
-        Tutorial?.OnEventOptionsShown();
+        if (Event.Data.numericId == RunMapGenerationRules.TutorialEventLevelId) Tutorial?.OnEventOptionsShown();
     }
 
     private void ResolveNodeTurn()

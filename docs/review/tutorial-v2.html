@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第一杯火酒｜有氧地下城教程策划案 V2</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #FBFBF9; --card: #FFFFFF; --ink: #22262C; --muted: #5A6470; --line: #DFE3E1;
+    --accent: #0E7C6F; --accent-soft: #E7F1EF; --nut-bg: #EFF5F3; --nut-line: #C9DAD6;
+    --ok: #2E7D4F; --warn: #9A6B15; --bad: #A8443A;
+    --ok-bg: #E8F3EC; --warn-bg: #F7EFDD; --bad-bg: #F7E7E4;
+    --code-bg: #F3F4F2; --flow-bg: #F6F7F5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #14171A; --card: #1B1F23; --ink: #E6E9EA; --muted: #99A3AC; --line: #2D3337;
+      --accent: #43BFAD; --accent-soft: #1C2B29; --nut-bg: #1D2926; --nut-line: #2E4440;
+      --ok: #57C289; --warn: #DDB25A; --bad: #DF8177;
+      --ok-bg: #1B2B21; --warn-bg: #2C2517; --bad-bg: #2E1D1A;
+      --code-bg: #21262B; --flow-bg: #1E2327;
+    }
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #FBFBF9; --card: #FFFFFF; --ink: #22262C; --muted: #5A6470; --line: #DFE3E1;
+    --accent: #0E7C6F; --accent-soft: #E7F1EF; --nut-bg: #EFF5F3; --nut-line: #C9DAD6;
+    --ok: #2E7D4F; --warn: #9A6B15; --bad: #A8443A;
+    --ok-bg: #E8F3EC; --warn-bg: #F7EFDD; --bad-bg: #F7E7E4;
+    --code-bg: #F3F4F2; --flow-bg: #F6F7F5;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #14171A; --card: #1B1F23; --ink: #E6E9EA; --muted: #99A3AC; --line: #2D3337;
+    --accent: #43BFAD; --accent-soft: #1C2B29; --nut-bg: #1D2926; --nut-line: #2E4440;
+    --ok: #57C289; --warn: #DDB25A; --bad: #DF8177;
+    --ok-bg: #1B2B21; --warn-bg: #2C2517; --bad-bg: #2E1D1A;
+    --code-bg: #21262B; --flow-bg: #1E2327;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    font-size: 16px; line-height: 1.85; }
+  h1, h2, h3 { font-family: "Songti SC", "Noto Serif CJK SC", "SimSun", serif; text-wrap: balance; line-height: 1.4; }
+  .wrap { max-width: 50rem; margin: 0 auto; padding: 0 1.25rem 6rem; }
+  .topbar { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .topbar-inner { max-width: 50rem; margin: 0 auto; padding: 0.6rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .topbar .doc-tag { font-size: 0.8rem; letter-spacing: 0.08em; color: var(--muted); }
+  .copy-btn { font: inherit; font-size: 0.85rem; background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 0.35rem 0.9rem; cursor: pointer; }
+  .copy-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .copy-btn.copied { background: var(--ok); }
+  header.doc-head { padding-top: 3rem; }
+  header.doc-head h1 { font-size: 1.75rem; margin: 0.2rem 0 0.8rem; }
+  .doc-date { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  .howto { background: var(--accent-soft); border-radius: 10px; padding: 0.8rem 1.2rem; font-size: 0.92rem; }
+  nav.toc { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.4rem; margin: 1.6rem 0; font-size: 0.92rem; }
+  nav.toc ol { margin: 0.3rem 0 0; padding-left: 1.4em; columns: 2; column-gap: 2rem; }
+  nav.toc li { margin: 0.15rem 0; break-inside: avoid; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  @media (max-width: 600px) { nav.toc ol { columns: 1; } }
+  section.block { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1.6rem 1.8rem 1.4rem; margin: 2.2rem 0; scroll-margin-top: 4rem; }
+  section.block h2 { font-size: 1.32rem; margin: 0 0 0.6rem; }
+  section.block h3 { font-size: 1.06rem; margin: 1.6rem 0 0.4rem; }
+  section.block p { margin: 0.45rem 0; }
+  section.block ul, section.block ol { margin: 0.45rem 0; padding-left: 1.4em; }
+  section.block li { margin: 0.3rem 0; }
+  .secnum { color: var(--muted); font-weight: 400; margin-right: 0.55em; font-variant-numeric: tabular-nums; }
+  .chip { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; border-radius: 999px; padding: 0.05rem 0.6rem; vertical-align: 0.15em; margin-left: 0.4rem; font-family: -apple-system, "PingFang SC", sans-serif; }
+  .chip.decided { background: var(--ok-bg); color: var(--ok); }
+  .chip.proposed { background: var(--accent-soft); color: var(--accent); }
+  .chip.open { background: var(--warn-bg); color: var(--warn); }
+  table { border-collapse: collapse; margin: 0.8rem 0; width: 100%; font-size: 0.92rem; }
+  th, td { border: 1px solid var(--line); padding: 0.4rem 0.65rem; text-align: left; vertical-align: top; }
+  th { background: var(--accent-soft); font-weight: 600; }
+  td.num, th.num { font-variant-numeric: tabular-nums; }
+  .table-scroll { overflow-x: auto; }
+  pre.flow, pre.ir { background: var(--flow-bg); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1.1rem; overflow-x: auto; font-size: 0.86rem; line-height: 1.7; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  pre.ir { background: var(--code-bg); }
+  .nut { font: inherit; color: var(--accent); background: none; border: none; padding: 0; cursor: pointer; border-bottom: 1.5px dotted var(--accent); }
+  .nut:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nut.open { border-bottom-style: solid; }
+  .nut-body { display: block; background: var(--nut-bg); border-left: 3px solid var(--nut-line); border-radius: 0 6px 6px 0; padding: 0.55rem 0.9rem; margin: 0.5rem 0; font-size: 0.92rem; }
+  .nut-body .nut-body { margin-left: 0.9rem; background: color-mix(in srgb, var(--nut-bg) 60%, var(--card)); }
+  .nut-dead { color: var(--muted); border-bottom: 1.5px dotted var(--muted); }
+  dl#glossary-list { margin: 0.8rem 0 0; }
+  dl#glossary-list dt { font-weight: 600; margin-top: 0.9rem; color: var(--accent); }
+  dl#glossary-list dd { margin: 0.15rem 0 0; font-size: 0.95rem; }
+  section.block .cost { border-top: 1px dashed var(--line); margin-top: 1.4rem; padding-top: 0.7rem; font-size: 0.92rem; }
+  section.block .cost strong { color: var(--warn); }
+  .note-box { margin-top: 1rem; border-top: 1px dashed var(--line); padding-top: 1rem; }
+  .note-box .note-title { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 0.5rem; }
+  .verdicts { display: flex; gap: 0.5rem; margin-bottom: 0.6rem; flex-wrap: wrap; }
+  .v-btn { font: inherit; font-size: 0.85rem; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--muted); padding: 0.25rem 0.95rem; cursor: pointer; }
+  .v-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .v-btn[data-v="accept"].on { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+  .v-btn[data-v="revise"].on { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+  .v-btn[data-v="reject"].on { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+  .note-box textarea { width: 100%; min-height: 3rem; font: inherit; font-size: 0.92rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.7rem; resize: vertical; }
+  .note-box textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  footer.doc-foot { color: var(--muted); font-size: 0.88rem; margin-top: 3rem; }
+  @media (prefers-reduced-motion: no-preference) {
+    .nut-body { animation: nutin 0.15s ease-out; }
+    @keyframes nutin { from { opacity: 0; } to { opacity: 1; } }
+  }
+</style>
+<style>
+.stage{background:repeating-linear-gradient(0deg,transparent 0 26px,#d832620f 26px 27px),radial-gradient(ellipse at 50% 100%,#351027,#08050e 80%);color:white;padding:1rem;text-align:center;border-radius:12px}
+.kicker{color:#d6bcca;letter-spacing:.08em;font-size:.8rem}
+.duo{display:flex;justify-content:space-evenly;margin:1rem auto;max-width:32rem}
+.duo div{width:36%}.duo img{display:block;width:100%;height:138px;object-fit:contain;margin:.5rem auto;image-rendering:pixelated}
+.duo em{display:block;border-top:6px solid #ef3545;font: bold .88rem monospace;padding:.3rem}.blue{color:#83d9ff}.red{color:#ff836c}
+.line{font-size:clamp(16px,3vw,21px);color:#fff3ae;font-weight:bold}.cards{margin:.7rem auto 0;max-width:20rem;background:#06060b;border-block:3px solid #cf225b}.cards img{width:46px;image-rendering:pixelated;margin-inline:5px}
+.shots{margin:1rem 0}.shots article{display:grid;grid-template-columns:7em 1fr;gap:.85em;padding:.9rem 0;border-top:1px solid var(--line);font-size:.94rem}.shots b{color:var(--accent)}.shots strong{font-size:1.06rem}.now{font-size:.91rem;color:var(--muted)}.flow{white-space:pre-wrap}
+@media(max-width:540px){.shots article{grid-template-columns:1fr;gap:.25rem}section.block{padding:1rem}.doc-tag{font-size:.7rem}.duo img{height:102px}}
+</style></head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <span class="doc-tag">有氧地下城　 /　 教程 V2</span>
+    <button class="copy-btn" id="copyJson">复制批注 JSON</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+<header class="doc-head"><div class="doc-date">有氧地下城　 /　 教程策划案　 V2　 /　 评审稿</div><h1>第一杯火酒</h1><p>先学会用两张 ↑ 打倒一个假人。再给玩家同样的两张牌，换成两个敌人。这一次，他得自己找出该先打谁。</p></header>
+<div class="stage"><div class="kicker">第二战　 /　 第 1 回合　　　　　　　　　布局示意</div><div class="duo"><div><b class="blue">防御　2</b><img src="data:image/png;base64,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" alt="左侧训练假人"><em>6 / 6</em></div><div><b class="red">攻击　4</b><img src="data:image/png;base64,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" alt="右侧训练假人"><em>8 / 8</em></div></div><div class="line">谁准备攻击你？点它，集中火力。</div><div class="cards"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAAXNSR0IArs4c6QAAAUhJREFUaIHtljFSwzAQRSUGUgAHSc0NuA4qOUfKcJ3cILUOklCIQjSsIzySvFp9xYHZV3kmsvY/bby2MYqiKIryh7GjNo6HGLMFXy205hCBUvipKFBivMD78+WH3elSGCQBF5jCp8Hn/IggJKACrPAESAIm0BSeAEjcSW9MEYWXrM/Q3QFx+JTdSdyFLgFIeEIoIRaAhicEEiKBeIgRGjylUaJZIL48Vd+yNZwP0/V+uymHOp7ZuZqmUE944uPzy5qZTE8dtsDSps4HY49nWwtGkASC7veA88E4H36F4kqU1nHuJ+45i3KnnxbpOVHng9lvN+L9RB1Ahc89D637LXYgPf15a0vFahNmTu/zsNgBGmnc8NeG9Qyg/jIjYAncWugUyOf0mqjA2qjA2sCny9vjQ/Gjb8Q0u1oHbnkUZ6l1QlEURVGU/8I35+ajZnAXmQ8AAAAASUVORK5CYII=" alt="上"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAAXNSR0IArs4c6QAAAUhJREFUaIHtljFSwzAQRSUGUgAHSc0NuA4qOUfKcJ3cILUOklCIQjSsIzySvFp9xYHZV3kmsvY/bby2MYqiKIryh7GjNo6HGLMFXy205hCBUvipKFBivMD78+WH3elSGCQBF5jCp8Hn/IggJKACrPAESAIm0BSeAEjcSW9MEYWXrM/Q3QFx+JTdSdyFLgFIeEIoIRaAhicEEiKBeIgRGjylUaJZIL48Vd+yNZwP0/V+uymHOp7ZuZqmUE944uPzy5qZTE8dtsDSps4HY49nWwtGkASC7veA88E4H36F4kqU1nHuJ+45i3KnnxbpOVHng9lvN+L9RB1Ahc89D637LXYgPf15a0vFahNmTu/zsNgBGmnc8NeG9Qyg/jIjYAncWugUyOf0mqjA2qjA2sCny9vjQ/Gjb8Q0u1oHbnkUZ6l1QlEURVGU/8I35+ajZnAXmQ8AAAAASUVORK5CYII=" alt="上"></div></div>
+<p class="now">图为玩家选择前的静态分镜。实际画面保留道具栏与完整战斗界面。先让玩家读意图，停顿后才圈出答案。</p>
+<pre class="flow">引入 → 地图 ↑ → 单假人 → 奖励三选一 → 调整顺序 → 商店
+                     ↓ 离店回地图
+双假人 → 四向奖励房 → 路牌 → 道具强化 → 箭头附魔 → Boss</pre>
+<p><span class="chip decided">已定</span> 教程内<button class="nut" data-term="不可撤回" aria-expanded="false">不可撤回</button>。保留道具栏拖动排序。<s>首战换牌、强制讲解共用箭头、第三回合自由练习</s> 从上一版移除。正式局不受影响。</p>
+<p><span class="chip open">待确认</span> 第二战暂按 →→ 换 ↑↑。事件的“两张做”暂按 ←←。把“调整道具内容”理解为先教拖动排序。路牌两侧都能查看，本稿建议教学局只提交左路。</p>
+<p class="howto">阅读方式　点下方目录跳到分镜。虚线词可逐层展开。绿色为已定，青色为提案，黄色待确认。每节都能表态并写批注，自动保存在本机，右上角可复制全部批注 JSON。</p>
+<nav class="toc">分镜与决策索引<ol><li><a href="#entry">从地图迈出第一步</a></li><li><a href="#first">第一战只教一次完整出手</a></li><li><a href="#pick">奖励三选一与道具排序</a></li><li><a href="#shop">商店只提示购买</a></li><li><a href="#second">第二战先选目标，再换箭头</a></li><li><a href="#grid">奖励房走完四个方向</a></li><li><a href="#sign">路牌练习只走左路，先看两边</a></li><li><a href="#upgrade">一次改道具，一次改箭头</a></li><li><a href="#boss">最后一格，完全交给玩家</a></li></ol></nav>
+<h2>界面只跟着当前动作走</h2><p>两次观察直接点假人、点血条。之后由真实操作推进。短句靠近对应控件，金色细框标出当前动作，避免遮住意图、配方、伤害数字和价格。第一次提示后停顿 4 秒再指具体位置。首战结算显示三种奖励，仅允许选择道具。</p>
+<p>所有教学关都阻止点回、拖回、重排已放箭头和撤回快捷键。先限制会卡关的输入，误点不扣牌、不扣次数。<button class="nut" data-term="更换" aria-expanded="false">更换</button>仍然生效。角色移动、攻击和领奖完成后才切下一镜，连续点击不跨步骤。</p>
+<section class="block" id="entry"><h2><span class="secnum">1</span>从地图迈出第一步<span class="chip proposed">路线</span></h2><p class="now">现有教程从出生点往上依次是战斗、路牌、休息和 Boss。移动前先读三页说明。玩家还没走过一格，就要记地图和步数。新路线多一场战斗和一间奖励房，旧地图也放不下。</p><p>保留主菜单直入教程、固定牌组与 10 金币。道具只给火酒。开场一句话随地图出现，点 ↑ 就走，不单独设继续按钮。首战后的商店自动进入，离店后回地图。后面依次向上进入第二战、奖励房、路牌和 Boss。移除休息格，不在两战后重复弹商店。</p><div class="shots"><article><b>地图出现</b><div><strong>沿着路往上走，打倒尽头的 Boss。</strong><br>出生点、相邻的战斗格和远端 Boss 同时可见。其余格暂时压暗。</div></article><article><b>第一次移动</b><div><strong>点下方的 ↑，走进战斗格。</strong><br>箭头和目标格同时描边。只在玩家走到战斗格后切场。</div></article></div><p><b>玩家感受　</b>玩家第一下点击就产生位移，第二次回到地图时可以自己走。</p><p class="cost"><b>实装代价　</b>教程地图扩为一列六格，含出生点。教程独立于住宅区开关。必须确保战后回到当前格，不多走一步。</p><div class="note-box"><div class="note-title">批注</div><div class="verdicts" data-id="v2-entry"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div><textarea aria-label="从地图迈出第一步 批注" placeholder="写下需要调整的镜头或数值"></textarea></div></section><section class="block" id="first"><h2><span class="secnum">2</span>第一战只教一次完整出手<span class="chip proposed">战斗</span></h2><p class="now">现有教程开始回合时已经发了两张 ↑，再依次讲五页信息。教学假人有 15 点生命，循环防御 2，并带两回合后死亡的效果。手牌会抢走注意力，假人定时死亡也让人看不出是哪次出手击败了它。</p><p>首战只有火酒和一个训练假人。假人 8 血、无盾，首回合显示攻击 4，后续只防御 2。前两镜不发牌、不出现手牌预览。两张 ↑ 分别打 3，火酒打 2，合计 8 点直接伤害，燃烧不计入击杀条件。</p><div class="shots"><article><b>认敌人</b><div><strong>这是训练假人。头顶的剑表示它准备攻击你。</strong><br>只亮假人及意图。点假人进入下一镜，这次点击不设置集火。</div></article><article><b>认血条</b><div><strong>它还剩 8 点生命。降到 0 就赢了。</strong><br>只亮血条及 8/8。点血条或数字后开始抽牌。</div></article><article><b>发牌</b><div><strong>每张 ↑ 能打 3 点伤害。</strong><br>两张 ↑ 依次入手。动画结束后，提示跟着第一张箭头。</div></article><article><b>认道具</b><div><strong>火酒需要两张连续的 ↑。</strong><br>点唯一的火酒，亮起配方和两个出牌位置。此时只查看，不打开调整。</div></article><article><b>放入两张</b><div><strong>把两张 ↑ 都放进去。放下就锁定。</strong><br>逐张点入，同一次出手结算。第一张点亮半个配方，第二张点亮火酒。只有两张都到位才开放出手。</div></article><article><b>第一次出手</b><div><strong>火酒亮了，点「出手」。</strong><br>箭头与火酒各自结算时点亮对应来源。以真实死亡结算进入奖励，不能点说明直接获胜。</div></article></div><p><b>玩家感受　</b>玩家看到敌人头上的攻击还没发生，自己就先把它打倒了。</p><p class="cost"><b>实装代价　</b>攻击、防御和血量为建议值。取消假人的死亡倒计时与教学第二回合强制胜利两处逻辑。实装须验证无额外加成时火酒结算后血量正好归零。</p><div class="note-box"><div class="note-title">批注</div><div class="verdicts" data-id="v2-first"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div><textarea aria-label="第一战只教一次完整出手 批注" placeholder="写下需要调整的镜头或数值"></textarea></div></section><section class="block" id="pick"><h2><span class="secnum">3</span>奖励三选一与道具排序<span class="chip proposed">构筑</span></h2><p class="now">战斗结算提供金币、道具和箭头奖励。若选择金币、箭头或跳过，后续无法教学道具排序。</p><p>保留3个奖励选项，仅允许选择道具，不可跳过。道具直接放入道具栏的空位。将“调整道具内容”暂按调整道具栏顺序理解，具体强化放在路牌后。</p><div class="shots"><article><b>领取</b><div><strong>战斗胜利后，你可以从3个额外奖励中选择1个获取。本次请选择道具奖励。</strong><br>高亮道具奖励。金币和箭头仍可查看。获得道具后直接进入排序教学。</div></article><article><b>调整</b><div><strong>把新道具拖到火酒上，互换位置。</strong><br>拖到火酒上预览交换，松手后两件道具确实互换才推进。落在空槽不提交，保留两件原位置。</div></article></div><p><b>玩家感受　</b>玩家了解三种奖励的区别，并通过交换位置学习调整道具顺序。</p><p class="cost"><b>实装代价　</b>需确保道具奖励可领取，且不会改变第二战的预定伤害。</p><div class="note-box"><div class="note-title">批注</div><div class="verdicts" data-id="v2-pick"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div><textarea aria-label="奖励三选一与道具排序 批注" placeholder="写下需要调整的镜头或数值"></textarea></div></section><section class="block" id="shop"><h2><span class="secnum">4</span>商店只提示购买<span class="chip proposed">构筑</span></h2><p class="now">现有教程开局给 10 金币，已有购物提示。必须消费会让购买变成另一道指定答案。随机商品也可能改变下一战的演示。</p><p>首战选完奖励并完成调整后自动开店。展示两件可购买的道具，建议每件 5 金币。只卖道具，不出售改牌、附魔或被动增伤。离店始终可用。</p><div class="shots"><article><b>浏览</b><div><strong>看中哪件，就用金币买下它。</strong><br>金币与价格同时提亮，悬停显示配方和效果。</div></article><article><b>离店</b><div><strong>准备好了就离开商店。</strong><br>直接离开或买后离开都回到首战格。下一格是双假人。</div></article></div><p><b>玩家感受　</b>玩家可以带着自己选的装备出发，也可以把钱留下。</p><p class="cost"><b>实装代价　</b>价格只用于教程。核对可用槽位、余额及购买后的持有状态，离店后不再重复开店。</p><div class="note-box"><div class="note-title">批注</div><div class="verdicts" data-id="v2-shop"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div><textarea aria-label="商店只提示购买 批注" placeholder="写下需要调整的镜头或数值"></textarea></div></section><section class="block" id="second"><h2><span class="secnum">5</span>第二战先选目标，再换箭头<span class="chip proposed">战斗</span></h2><p class="now">当前教学只有一场，第二回合固定发三张 →。集火变化还没有推动教程的效果。单个敌人看不出集火的用处。只有明确的威胁和可用的解法，玩家才有理由换牌。</p><p>左假人建议 6 血，首回合防御 2，之后攻击 4。右假人 8 血，从首回合开始每回合攻击 4。两者开场无盾。先消灭右边，再让玩家面对只剩防御箭头的局面。</p><div class="shots"><article><b>看意图</b><div><strong>谁准备攻击你？点它，集中火力。</strong><br>发 ↑↑。左侧盾，右侧剑。先不画正确答案，点左边提示「它这回合只防御」，不消耗牌。停顿后圈出右侧。</div></article><article><b>锁定右侧</b><div><strong>目标选好了。用火酒打倒它。</strong><br>只在右侧实际成为集火目标后开放手牌。锁定至出手，放入 ↑↑ 并出手。右侧死亡，左侧防御。</div></article><article><b>第二回合</b><div><strong>→ 能给你护盾。这次试试换成攻击。</strong><br>发 →→。放入第一张时，出手和更换都不可用。第二张到位后只开放更换。</div></article><article><b>固定换入</b><div><strong>换到了两张 ↑，再用一次火酒。</strong><br>建议固定换出 ↑↑。玩家自己重新放入并出手。换牌和出手都计入额度。左侧死亡，回到地图，不再弹首战三选一。</div></article></div><p><b>玩家感受　</b>原本要攻击自己的目标消失了。下一回合相同的攻击组合需要玩家主动换出来。</p><p class="cost"><b>实装代价　</b>左侧即使保留 2 盾也能被 8 点伤害击败。需独立设置两只假人的意图，固定换牌只用于这一步。普通局仍然只优先不同方向。</p><div class="note-box"><div class="note-title">批注</div><div class="verdicts" data-id="v2-second"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div><textarea aria-label="第二战先选目标，再换箭头 批注" placeholder="写下需要调整的镜头或数值"></textarea></div></section><section class="block" id="grid"><h2><span class="secnum">6</span>奖励房走完四个方向<span class="chip proposed">探索</span></h2><p class="now">现有奖励格从中心出发，按玩家排好的箭头逐步移动。走过的奖励只领一次。如果沿用随机发牌，玩家可能拿不到四种方向。把格子当成地图直接点击也会理解错操作。</p><p>用 3×3 教学奖励格，发 ↑、→、↓、← 各一张。建议路线 ↑→↓←，从中心经上方、右上、右侧回到中心。前三格各给 1 金币，最后一步回到已知起点。</p><div class="shots"><article><b>看棋盘</b><div><strong>从中间出发，沿路收金币。</strong><br>中心显示角色，三个目标格标金币。只在此房显示路线虚线。</div></article><article><b>排路线</b><div><strong>依次放入 ↑ → ↓ ←。</strong><br>按顺序开放，悬停预览下一格，落牌锁定一段路径。四张齐才允许出手。</div></article><article><b>收取</b><div><strong>点「出手」，走完这条路。</strong><br>按顺序播放移动，前三步各收一次金币，回中心后退出，下一格是路牌。</div></article></div><p><b>玩家感受　</b>玩家先排路线，再看到角色按顺序跑完四步，理解一张箭头对应一步。</p><p class="cost"><b>实装代价　</b>需固定奖励位置并支持落牌前的路线预览。中心不重复发奖，最终金币净增 3。</p><div class="note-box"><div class="note-title">批注</div><div class="verdicts" data-id="v2-grid"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div><textarea aria-label="奖励房走完四个方向 批注" placeholder="写下需要调整的镜头或数值"></textarea></div></section><section class="block" id="sign"><h2><span class="secnum">7</span>路牌练习只走左路，先看两边<span class="chip proposed">事件</span></h2><p class="now">原路牌直接发 ←←，左右各需一张，还能直走。现有匹配要求放入的箭头数量与选项完全一致。直接给左箭头没有换牌动机。若只把发牌改成 →→，两张 ← 一起提交又会匹配失败。</p><p>教学路牌删掉直走和默认离开。发 →→，右路只损失 5 点生命，左路依次获得一次道具强化和一次箭头附魔。保留单箭头配方。先换两张，再只交一张 ←。</p><div class="shots"><article><b>查看路牌</b><div><strong>把鼠标移到路牌选项上，看看会发生什么。</strong><br>两侧都可先看。右边显示「失去 5 点生命」，左边显示「强化一件道具，再附魔一张箭头」。实际展开后记录已读，不提交。触屏可长按。</div></article><article><b>比较结果</b><div><strong>再看看另一边。</strong><br>只高亮还没看过的一侧。两侧都读过后，提示「本次练习走左边」，开放换牌。</div></article><article><b>更换</b><div><strong>把两张 → 都放入，点「更换」。</strong><br>两张入区前禁用更换。此时不允许提交右路。固定换入 ←←，次数减一。</div></article><article><b>选择左路</b><div><strong>只放一张 ← 就够了。</strong><br>一张 ← 入区后锁住另一张，左路亮起，点出手确认。依次打开两个目标选择界面。</div></article></div><p><b>玩家感受　</b>玩家先读懂代价，亲手把一条坏路换成好路。另一张 ← 留在手里，事件结束时正常清理。</p><p class="cost"><b>实装代价　</b>两条路线都能查看。建议教程只允许结算左路，避免走右路后错过强化。右路的负面结果照实显示，明确标注「本次练习走左边」。</p><div class="note-box"><div class="note-title">批注</div><div class="verdicts" data-id="v2-sign"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div><textarea aria-label="路牌练习只走左路，先看两边 批注" placeholder="写下需要调整的镜头或数值"></textarea></div></section><section class="block" id="upgrade"><h2><span class="secnum">8</span>一次改道具，一次改箭头<span class="chip proposed">事件</span></h2><p class="now">现有事件支持道具强化和箭头附魔，旧路牌未串联这两项奖励。两次都是选择目标，玩家容易误以为给一张 ↑ 附魔后，所有 ↑ 都改变。</p><p>先给火酒加「灼热」，再给牌组中一张普通 ↑ 加「坚固」。每次只展示一个效果、一个目标区域和确认后的变化。</p><div class="shots"><article><b>强化火酒</b><div><strong>选中火酒，给它加上「灼热」。</strong><br>强调道具栏。确认后展示「额外施加 1 层燃烧」，高亮火酒上的强化标记。</div></article><article><b>附魔箭头</b><div><strong>挑一张 ↑，给它附上「坚固」。</strong><br>切到牌组选择。仅点亮可附魔的普通 ↑。确认后显示「用这张牌触发道具时，获得 1 点护盾」。</div></article><article><b>离开</b><div><strong>两项效果已生效。</strong><br>短暂并排显示火酒与那一张 ↑，直接回地图，不追加概念说明。</div></article></div><p><b>玩家感受　</b>同样的火酒下次触发会多加燃烧，只有带标记的那张箭头触发道具才会给盾。</p><p class="cost"><b>实装代价　</b>核对道具兼容性和牌组中的永久箭头。两次确认都要实际写入本局，第二次完成前不关闭事件。</p><div class="note-box"><div class="note-title">批注</div><div class="verdicts" data-id="v2-upgrade"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div><textarea aria-label="一次改道具，一次改箭头 批注" placeholder="写下需要调整的镜头或数值"></textarea></div></section><section class="block" id="boss"><h2><span class="secnum">9</span>最后一格，完全交给玩家<span class="chip proposed">收尾</span></h2><p class="now">当前教程有独立 Boss 关，配置为 40 血的高级假人，循环防御 4。若继续沿用教学指引或固定发牌，无法观察玩家能否独立完成战斗。</p><p>踏入 Boss 格前关闭全部强制高亮、教学提示和指定发牌。保留玩家在本局获得的道具、顺序、强化与附魔，按正常规则抽牌和结算。Boss 暂沿用现有配置。</p><div class="shots"><article><b>独立挑战</b><div><strong>无教学文案</strong><br>不弹说明，不指定目标，不强制换牌。维持本次教程不允许撤回的规则，正常胜负后沿用教程结算。</div></article></div><p><b>玩家感受　</b>玩家自由决定如何出牌，屏幕上没有老师再告诉他该做什么。</p><p class="cost"><b>实装代价　</b>检查未买道具和买满两件的情况。若循环防御让新手久攻不下，再单独调数值。</p><div class="note-box"><div class="note-title">批注</div><div class="verdicts" data-id="v2-boss"><button class="v-btn" data-v="accept">采纳</button><button class="v-btn" data-v="revise">要改</button><button class="v-btn" data-v="reject">否决</button></div><textarea aria-label="最后一格，完全交给玩家 批注" placeholder="写下需要调整的镜头或数值"></textarea></div></section>
+<section class="block"><h2>实装前要核对的五件事</h2><ol><li>首战点完血条之前，手牌为空，打开牌堆或按快捷键不能提前出手。</li><li>领取道具后分别测试不购物、买一件、买两件，首回合都能准确击败右侧，左侧留到下一轮。</li><li>从首战奖励到商店只进一次。第二战后只进四向奖励房。四步按序结算且中心不重复奖励。</li><li>先看任意一路都能继续。两张 → 一起换，单张 ← 提交。强化与附魔各生效一次。</li><li>Boss 无引导、无指定发牌、无定时死亡。普通局的换牌、奖励、地图与撤回保持原样。</li></ol></section>
+<section class="block"><h2>术语表</h2><dl id="glossary-list"></dl></section>
+<footer class="doc-foot">现状依据项目中的教程流程、章节地图、教学假人、箭头基础效果、火酒、奖励棋盘和路牌配置。数值为静态推演，尚未实装或试玩。</footer></div><script>
+(function () {
+  // ── 中央词典：所有就地解释集中于此，[[概念]] 为递归引用，[[概念|别名]] 支持别名 ──
+  var NUTS = {
+    '不可撤回':'箭头放入出牌区后不能拿回或重新排序。允许按规则[[更换]]。道具栏里的道具仍可移动。',
+    '更换':'消耗一次换牌机会，用出牌区里的箭头换新手牌。教学步骤会指定结果，正常对局只优先不同方向。'
+  };
+  function nutExpandHtml(def) {
+    return def.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, function (m, t, d) {
+      d = d || t;
+      if (!NUTS[t]) { console.warn('[nut] 未注册术语:', t); return d; }
+      return '<button class="nut" data-term="' + t + '" aria-expanded="false">' + d + '</button>';
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.nut');
+    if (!btn) return;
+    if (btn.classList.contains('open')) {
+      var body = btn.nextElementSibling;
+      if (body && body.classList.contains('nut-body')) body.remove();
+      btn.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    var term = btn.getAttribute('data-term');
+    var def = NUTS[term];
+    if (!def) return;
+    var seen = {};
+    seen[term] = true;
+    var p = btn.parentElement;
+    while (p) {
+      if (p.classList && p.classList.contains('nut-body') && p.getAttribute('data-term')) {
+        seen[p.getAttribute('data-term')] = true;
+      }
+      p = p.parentElement;
+    }
+    var span = document.createElement('span');
+    span.className = 'nut-body';
+    span.setAttribute('data-term', term);
+    span.innerHTML = nutExpandHtml(def);
+    span.querySelectorAll('.nut').forEach(function (b) {
+      if (seen[b.getAttribute('data-term')]) {
+        var s = document.createElement('span');
+        s.className = 'nut-dead';
+        s.textContent = b.textContent;
+        b.replaceWith(s);
+      }
+    });
+    btn.after(span);
+    btn.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+  });
+  // ── 术语表：从中央词典自动生成 ──
+  (function buildGlossary() {
+    var dl = document.getElementById('glossary-list');
+    if (!dl) return;
+    Object.keys(NUTS).forEach(function (term) {
+      var dt = document.createElement('dt');
+      dt.textContent = term;
+      var dd = document.createElement('dd');
+      dd.innerHTML = nutExpandHtml(NUTS[term]);
+      dl.appendChild(dt);
+      dl.appendChild(dd);
+    });
+  })();
+  // ── 批注：按批注位（.note-box）遍历，id 取 .verdicts 的 data-id；即时存 localStorage，刷新不丢 ──
+  var STORE_KEY = location.pathname + '#notes';
+  function loadStore() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } }
+  function saveStore(s) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) {} }
+  var store = loadStore();
+  function noteBoxes() { return Array.prototype.slice.call(document.querySelectorAll('.note-box')); }
+  function boxId(box) {
+    var g = box.querySelector('.verdicts');
+    if (g && g.getAttribute('data-id')) return g.getAttribute('data-id');
+    var sec = box.closest('section');
+    return sec && sec.id ? sec.id : '';
+  }
+  function headingText(h) {
+    var clone = h.cloneNode(true);
+    clone.querySelectorAll('.chip, .secnum').forEach(function (c) { c.remove(); });
+    return clone.textContent.trim();
+  }
+  function boxTitle(box) {
+    var el = box;
+    while (el && !(el.classList && el.classList.contains('wrap'))) {
+      var sib = el.previousElementSibling;
+      while (sib) {
+        if (/^H[234]$/.test(sib.tagName)) return headingText(sib);
+        if (sib.querySelectorAll) {
+          var inner = sib.querySelectorAll('h2, h3, h4');
+          if (inner.length) return headingText(inner[inner.length - 1]);
+        }
+        sib = sib.previousElementSibling;
+      }
+      el = el.parentElement;
+    }
+    return boxId(box);
+  }
+  noteBoxes().forEach(function (box) {
+    var id = boxId(box);
+    var saved = store[id] || {};
+    var ta = box.querySelector('textarea');
+    if (ta) {
+      if (saved.note) ta.value = saved.note;
+      ta.addEventListener('input', function () {
+        store[id] = store[id] || {};
+        store[id].note = ta.value;
+        saveStore(store);
+      });
+    }
+    var group = box.querySelector('.verdicts');
+    if (group) {
+      group.querySelectorAll('.v-btn').forEach(function (btn) {
+        var isSaved = saved.verdict === btn.getAttribute('data-v');
+        btn.setAttribute('aria-pressed', isSaved ? 'true' : 'false');
+        if (isSaved) btn.classList.add('on');
+        btn.addEventListener('click', function () {
+          var wasOn = btn.classList.contains('on');
+          group.querySelectorAll('.v-btn').forEach(function (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); });
+          if (!wasOn) { btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true'); }
+          store[id] = store[id] || {};
+          store[id].verdict = wasOn ? '' : btn.getAttribute('data-v');
+          saveStore(store);
+        });
+      });
+    }
+  });
+  // ── 导出批注 JSON：标题自动取最近的标题元素（去编号与角标），不另外维护映射 ──
+  document.getElementById('copyJson').addEventListener('click', function () {
+    var notes = noteBoxes().map(function (box) {
+      var group = box.querySelector('.verdicts');
+      var on = group ? group.querySelector('.v-btn.on') : null;
+      var ta = box.querySelector('textarea');
+      return { id: boxId(box), title: boxTitle(box), verdict: on ? on.getAttribute('data-v') : '', note: ta ? ta.value.trim() : '' };
+    });
+    var payload = JSON.stringify({ notes: notes }, null, 2);
+    var btn = document.getElementById('copyJson');
+    function done() { btn.classList.add('copied'); btn.textContent = '已复制'; setTimeout(function () { btn.classList.remove('copied'); btn.textContent = '复制批注 JSON'; }, 1600); }
+    function showManual() {
+      var v = document.createElement('textarea');
+      v.value = payload;
+      v.setAttribute('aria-label', '批注 JSON，请手动复制');
+      v.style.cssText = 'position:fixed;left:1rem;right:1rem;bottom:1rem;height:8rem;z-index:99;background:var(--card);color:var(--ink);border:2px solid var(--accent);border-radius:8px;padding:0.6rem;font:inherit;font-size:0.85rem;';
+      document.body.appendChild(v);
+      v.focus(); v.select();
+      btn.textContent = '自动复制失败，请在下方手动复制';
+      v.addEventListener('blur', function () { v.remove(); btn.textContent = '复制批注 JSON'; });
+    }
+    function fallback() {
+      var t = document.createElement('textarea');
+      t.value = payload;
+      t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
+      document.body.appendChild(t);
+      t.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(t);
+      if (ok) { done(); } else { showManual(); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(payload).then(done, function () { fallback(); });
+    } else { fallback(); }
+  });
+})();
+</script>
+
+</body>
+</html>

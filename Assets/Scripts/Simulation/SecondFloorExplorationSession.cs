@@ -62,6 +62,11 @@ public sealed class SecondFloorExplorationSession
 
     public void RevealCurrentNeighbors()
     {
+        if (Grid.residentialDemo)
+        {
+            Grid.RevealDistrictRooms();
+            return;
+        }
         Reveal(X, Y);
         Reveal(X, Y + 1);
         Reveal(X, Y - 1);

@@ -107,6 +107,194 @@
     {
       "key": "tutorial.event.options.body",
       "text": "Play the arrow sequence for the option you want. If no sequence matches, the option with no requirements triggers automatically.\n\nClick arrows in your hand to move them to the play area, then click “Act” to confirm.\n\nYou draw from your deck during events. You can redraw if you need different arrows."
+    },
+    {
+      "key": "tutorial.v2.1.title",
+      "text": "The Dungeon"
+    },
+    {
+      "key": "tutorial.v2.1",
+      "text": "Defeat the boss to win. Use the map to plan your route."
+    },
+    {
+      "key": "tutorial.v2.2.title",
+      "text": "Moving"
+    },
+    {
+      "key": "tutorial.v2.2",
+      "text": "Click a direction arrow to move one tile. Enter a tile to start its encounter."
+    },
+    {
+      "key": "tutorial.v2.3.title",
+      "text": "Enemy Intent"
+    },
+    {
+      "key": "tutorial.v2.3",
+      "text": "The icon and number above an enemy show what it intends to do this turn."
+    },
+    {
+      "key": "tutorial.v2.4.title",
+      "text": "Enemy HP"
+    },
+    {
+      "key": "tutorial.v2.4",
+      "text": "The bar below an enemy shows its current and maximum HP. Enemies die at 0 HP. Defeat all enemies to win."
+    },
+    {
+      "key": "tutorial.v2.5.title",
+      "text": "Arrows"
+    },
+    {
+      "key": "tutorial.v2.5",
+      "text": "Your hand holds the arrows you draw this turn. Each arrow points up, down, left or right. It resolves its base effect before checking item recipes."
+    },
+    {
+      "key": "tutorial.v2.6.title",
+      "text": "Items"
+    },
+    {
+      "key": "tutorial.v2.6.mobile",
+      "text": "You can hold up to 8 items at a time. Press and hold an item to see its details.\n\nItems trigger when arrows in the play area match their recipes. Two consecutive Up arrows trigger Molotov."
+    },
+    {
+      "key": "tutorial.v2.6",
+      "text": "You can hold up to 8 items at a time.\n\nItems trigger when arrows in the play area match their recipes. Two consecutive Up arrows trigger Molotov."
+    },
+    {
+      "key": "tutorial.v2.7.title",
+      "text": "Play Area"
+    },
+    {
+      "key": "tutorial.v2.7",
+      "text": "Click both Up arrows to move them to the play area."
+    },
+    {
+      "key": "tutorial.v2.8.title",
+      "text": "Act"
+    },
+    {
+      "key": "tutorial.v2.8",
+      "text": "Click Act in the lower right to play both arrows and end your turn."
+    },
+    {
+      "key": "tutorial.v2.9.title",
+      "text": "Battle Rewards"
+    },
+    {
+      "key": "tutorial.v2.9",
+      "text": "Choose one of three extra rewards. Select the item to add it to an empty slot."
+    },
+    {
+      "key": "tutorial.v2.10.title",
+      "text": "Item Order"
+    },
+    {
+      "key": "tutorial.v2.10",
+      "text": "Items matching from the same arrow trigger from left to right.\n\nDrag items to change their order."
+    },
+    {
+      "key": "tutorial.v2.11.title",
+      "text": "Shop"
+    },
+    {
+      "key": "tutorial.v2.11",
+      "text": "Buy items or arrows, refresh the shop or remove an arrow.\n\nClick the wide red arrow at the bottom to leave."
+    },
+    {
+      "key": "tutorial.v2.13.title",
+      "text": "Focus"
+    },
+    {
+      "key": "tutorial.v2.13",
+      "text": "By default you target the leftmost enemy. Click the enemy on the right to focus it before it attacks."
+    },
+    {
+      "key": "tutorial.v2.14.title",
+      "text": "Attack"
+    },
+    {
+      "key": "tutorial.v2.14",
+      "text": "Single-target attacks prioritize your focus. Play both Up arrows, then click Act."
+    },
+    {
+      "key": "tutorial.v2.15.title",
+      "text": "Redraw"
+    },
+    {
+      "key": "tutorial.v2.15",
+      "text": "You normally get one redraw each turn. Some effects grant more. Move both Right arrows to the play area, then click Redraw to replace all arrows there."
+    },
+    {
+      "key": "tutorial.v2.16.title",
+      "text": "Play Limit"
+    },
+    {
+      "key": "tutorial.v2.16",
+      "text": "The number between your items and the play area is your play limit. Playing or redrawing arrows counts toward it. Play both Up arrows and click Act."
+    },
+    {
+      "key": "tutorial.v2.17.title",
+      "text": "Rewards"
+    },
+    {
+      "key": "tutorial.v2.17",
+      "text": "Start in the center. Each arrow moves you one tile.\n\nClick arrows in your hand to preview your route.\n\nClick Act to move in order. Collect each tile’s reward once."
+    },
+    {
+      "key": "tutorial.v2.20.title",
+      "text": "Events"
+    },
+    {
+      "key": "tutorial.v2.20",
+      "text": "Play the required arrows to select an option. Hover over an option to see its effects.\n\nChoose Go Left for this event."
+    },
+    {
+      "key": "tutorial.v2.20.mobile",
+      "text": "Play the required arrows to select an option. Press and hold an option to see its effects.\n\nChoose Go Left for this event."
+    },
+    {
+      "key": "tutorial.v2.22.title",
+      "text": "Redraw"
+    },
+    {
+      "key": "tutorial.v2.22",
+      "text": "Events draw from your deck. Move both Right arrows to the play area and click Redraw."
+    },
+    {
+      "key": "tutorial.v2.23.title",
+      "text": "Go Left"
+    },
+    {
+      "key": "tutorial.v2.23",
+      "text": "Move one Left arrow to the play area, then click Act to go left."
+    },
+    {
+      "key": "tutorial.v2.24.title",
+      "text": "Item Upgrade"
+    },
+    {
+      "key": "tutorial.v2.24",
+      "text": "Upgrades add an effect to an item.\n\nHover over an upgrade to view its effect.\n\nSelect Searing."
+    },
+    {
+      "key": "tutorial.v2.24.mobile",
+      "text": "Upgrades add an effect to an item.\n\nPress and hold an upgrade to view its effect.\n\nSelect Searing."
+    },
+    {
+      "key": "tutorial.v2.24.target.title",
+      "text": "Upgrade Molotov"
+    },
+    {
+      "key": "tutorial.v2.24.target",
+      "text": "Select Molotov in the item bar to apply Searing."
+    },
+    {
+      "key": "tutorial.v2.25.title",
+      "text": "Arrow Enchantment"
+    },
+    {
+      "key": "tutorial.v2.25",
+      "text": "Enchantments add an effect to one arrow. Select Sturdy, then choose an Up arrow from your deck."
     }
   ]
 }

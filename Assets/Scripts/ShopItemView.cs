@@ -11,6 +11,7 @@ public class ShopItemView : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
 {
     [SerializeField] private TMP_Text titleText;
     [SerializeField] private TMP_Text priceText;
+    [SerializeField] private ShopPriceStyle priceStyle = new ShopPriceStyle();
     [SerializeField] private TMP_Text stateText;
     [SerializeField] private RectTransform visualRoot;
     [SerializeField] private Button button;
@@ -42,7 +43,7 @@ public class ShopItemView : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
         if (titleText != null)
             titleText.text = GetTitle(offer);
         if (priceText != null)
-            priceText.text = ShopSlotView.FormatShopPrice(offer != null ? offer.price : 0);
+            priceStyle.Apply(priceText, offer == null || canAfford, ShopSlotView.FormatShopPrice(offer != null ? offer.price : 0));
         if (stateText != null)
             stateText.text = GetStateText(offer, canAfford, canUse, selected);
         if (backgroundImage != null)

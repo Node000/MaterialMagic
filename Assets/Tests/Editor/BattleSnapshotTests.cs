@@ -319,7 +319,7 @@ public class BattleSnapshotTests
         Enemy(manager, 100);
         var tutorial = new TutorialPolicy();
         tutorial.Initialize(true);
-        tutorial.BeginBattle();
+        tutorial.BeginBattle(true);
         Assert.That(tutorial.TryApplyFixedTurnHand(player), Is.True);
         tutorial.Show(TutorialStep.BattlePlay, false);
         int changes = 0;
@@ -329,8 +329,8 @@ public class BattleSnapshotTests
 
         Assert.That(result.Outcome, Is.EqualTo(BattleTurnOutcome.NextPlayerTurn));
         Assert.That(tutorial.State.BattleTurnIndex, Is.EqualTo(2));
-        Assert.That(tutorial.State.CurrentStep, Is.EqualTo(TutorialStep.BattleRefresh));
-        Assert.That(player.Hand.Select(card => card.material), Is.EqualTo(new[] { MaterialEnum.Earth, MaterialEnum.Earth, MaterialEnum.Earth }));
+        Assert.That(tutorial.State.CurrentStep, Is.EqualTo(TutorialStep.RefreshCards));
+        Assert.That(player.Hand.Select(card => card.material), Is.EqualTo(new[] { MaterialEnum.Earth, MaterialEnum.Earth }));
         Assert.That(result.InitialState.Hand.Select(card => card.material), Is.EqualTo(new[] { MaterialEnum.Fire, MaterialEnum.Fire }));
         Assert.That(changes, Is.Zero, "Changed is a presentation notification, not an early rule-phase popup.");
         BattleResolutionStep nextTurn = result.Steps.Single(step => step.Kind == BattleResolutionStepKind.PlayerTurnStarted);
@@ -341,7 +341,7 @@ public class BattleSnapshotTests
         PlayCues(nextTurn.FeedbackCues);
         Assert.That(changes, Is.EqualTo(1));
         Assert.That(tutorial.State.BattleTurnIndex, Is.EqualTo(2));
-        Assert.That(player.Hand.Count, Is.EqualTo(3));
+        Assert.That(player.Hand.Count, Is.EqualTo(2));
     }
 
     [Test]

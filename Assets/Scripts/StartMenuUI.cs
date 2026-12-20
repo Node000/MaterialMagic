@@ -51,6 +51,11 @@ public class StartMenuUI : MonoBehaviour
         RuleHostBootstrap.EnsureConfigured();
         ResolveReferences();
         CacheMenuPresentation();
+#if UNITY_STANDALONE_WIN
+        LocalizationSystem.Initialize();
+        LocalizationSystem.LanguageChanged += RefreshForumVisibility;
+        RefreshForumVisibility();
+#endif
         startConfigSelectionUI.Prewarm();
         codexPanelUI?.Prewarm();
         buttonGroupUI.StartClicked += HandleStartClicked;
@@ -79,6 +84,9 @@ public class StartMenuUI : MonoBehaviour
 
     private void OnDestroy()
     {
+#if UNITY_STANDALONE_WIN
+        LocalizationSystem.LanguageChanged -= RefreshForumVisibility;
+#endif
         if (buttonGroupUI != null)
         {
             buttonGroupUI.StartClicked -= HandleStartClicked;
@@ -155,6 +163,17 @@ public class StartMenuUI : MonoBehaviour
             initialMenuObjects.Add(menuObject);
     }
 
+#if UNITY_STANDALONE_WIN
+    private void RefreshForumVisibility()
+    {
+        bool chinese = LocalizationSystem.CurrentLanguage == "zh-CN";
+        if (forumButton != null)
+            forumButton.gameObject.SetActive(chinese && (initialButtonsRoot == null || initialButtonsRoot.gameObject.activeSelf));
+        if (!chinese)
+            HideForum();
+    }
+#endif
+
     private void SetInitialMenuVisible(bool visible)
     {
         for (int i = 0; i < initialMenuObjects.Count; i++)
@@ -165,7 +184,12 @@ public class StartMenuUI : MonoBehaviour
         }
 
         if (visible)
+        {
+#if UNITY_STANDALONE_WIN
+            RefreshForumVisibility();
+#endif
             ConfigureTutorialButton();
+        }
     }
 
     private void SetActionButtonsVisible(bool visible)

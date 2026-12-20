@@ -26,6 +26,24 @@ public class RandomArrowModifierTests
         return status;
     }
 
+    [Test]
+    public void Rainbow_PreviewDoesNotRollAndResolutionOnlyMatchesLockedDirection()
+    {
+        var status = CreateStatus();
+        var card = new MaterialModel("rainbow", MaterialEnum.Fire) { alternateMaterial = MaterialEnum.Water };
+        var buff = new RandomNextDrawBuffModel(1);
+        buff.OnTurnStart(null, null);
+        buff.AfterDraw(null, card);
+        var preview = ArrowReadSystem.PreviewMatches(new[] { card });
+        Assert.That(preview.Tokens[0].CanActAs(MaterialEnum.Fire), Is.False);
+        Assert.That(preview.Tokens[0].CanActAs(MaterialEnum.Water), Is.False);
+        var read = ArrowReadSystem.BuildSequence(new[] { card }, status, null);
+        var rolled = ExpectedRoll(FixedSeed, 0);
+        for (int i = RollMin; i < RollMaxExclusive; i++)
+            Assert.That(read.Tokens[0].CanActAs((MaterialEnum)i), Is.EqualTo((MaterialEnum)i == rolled));
+        Assert.That(read.Steps[0].BaseEffectDirections, Is.EqualTo(new[] { rolled }));
+    }
+
     private static MaterialEnum ExpectedRoll(int seed, int step)
     {
         return (MaterialEnum)RunRandom.Range(seed, step, RollMin, RollMaxExclusive);

@@ -14,7 +14,10 @@ public enum TutorialStep
     RewardClaim,
     ShopBuyHint,
     EventOptions,
-    Completed
+    Completed,
+    Focus, FocusPlay, RefreshCards, FinishCards, Strike,
+    SortReward, Grid, EventCards, EventRefresh, EventLeft, EventSubmit,
+    Upgrade, UpgradeTarget, Enchant, EnchantTarget, MapAdvance
 }
 
 /// <summary>Authoritative tutorial progress. No scene objects or input devices are required.</summary>
@@ -36,6 +39,7 @@ public sealed class TutorialState
     public bool ContinueAfterLastParagraph { get; internal set; }
     public bool WaitingForContinue => CurrentStep != TutorialStep.None &&
         (ParagraphIndex + 1 < ParagraphCount || ContinueAfterLastParagraph);
+    public bool IsMapDirectionStep => CurrentStep == TutorialStep.MapMovement || CurrentStep == TutorialStep.MapAdvance;
     public bool IsMapTutorialBlockingInput => CurrentStep == TutorialStep.MapPanel ||
-        CurrentStep == TutorialStep.MapMovement || CurrentStep == TutorialStep.MapStepLimit;
+        CurrentStep == TutorialStep.MapStepLimit;
 }

@@ -34,10 +34,8 @@ HandSystemUI.SaveRunProgress按Map/Node检查点去重；Force仅绕去重，不
 
 主菜单 StartTutorial 直接以 balanced 进入教程，跳过牌组选择。RunSaveSystem.BeginNewTutorialRun/ConsumeStartingTutorialRun/EndTutorialRun 控制临时上下文；SaveCurrentRun 与 RecordRunEndAndClearCurrentRun 在教程中跳过，不清普通运行档。DifficultyUpgradeSystem.InitializeNewRun 对教程用A0，教程开局固定配置和金币10。
 
-`Assets/Scripts/Simulation/TutorialPolicy.cs`/TutorialState是真共享门控与固定序列，TutorialManagerUI负责窗口/段落与输入适配；BattleCommandSession、BattleTurnDriver及GameSession使用同一policy。chapter100、battle1001、event level1002、rest201、boss1005、event numeric1001；1×5教学地图无独立商店格。第1回合两火、第2回合三土，刷新固定火火水；动作页不能用Continue跳过。GameSession发地图提示，WaitingForContinue时仅接受TutorialContinue，不能靠直接命令绕过。
+新版教程分镜见 `docs/review/tutorial-v2.md`。章节 100 是 1×6 地图，出生后依次为 1001 首战、1004 集火战、301 奖励棋盘、1002 路牌和 1005 Boss。首战结算选择道具，排序页点击继续，保留原顺序并按普通规则生成商店货架。第二战结束直接返回地图。奖励棋盘自由操作，高级假人（1002）生命为 20，Boss 使用普通战斗规则。教程出牌阶段允许点击取回和拖动重排手牌、出牌区箭头；取回后回到对应选牌步骤，不回退集火或已完成的换牌。
 
-13页由 CacheSteps 映射场景命名：Map_Panel、Map_Movement、Map_StepLimit、Battle_Info、Battle_EnemyInfo、Battle_ArrowBase、Battle_MagicBook、Battle_PlayLimit、Battle_Play、Battle_Refresh、Reward_Claim、Shop_BuyHint、Event_Options。流程由代码触发，不仅由Hierarchy顺序决定。
+`TutorialPolicy` 与 `BattleCommandSession` 负责出牌、集火、换牌和出手条件。首战等待两页说明结束再开始回合，首战及第二战首回合固定两张上箭头。第二战第二回合两张右箭头换两张上箭头，事件两张右箭头换两张左箭头，只打一张。教学假人的外观沿用配置资产，GameDataReader 使用 Enemy_1001.json 的生命、初始状态和意图，第二战通过 FocusVariant 区分左右。路牌事件 1001 的灼热、坚固由 EventResolutionSession 执行，分别限定火酒和普通上箭头。
 
-正文空行拆段，StepSplitsParagraphs 指定哪些页使用；Cutout/Cutout2/Cutout3 按段切换。TutorialInputBlockerUI 和快捷键门控共同拦输入，不能只挡鼠标。PE ResolveStepKey 优先 key+_pe，缺失回退共用key；旧“PE永远只有PC方位文案”已失效。
-
-文字表在中英Tutorial JSON，Scene已有窗口/遮罩/高亮，勿运行时重建。文案入口 `Assets/Docs/教程文本与顺序审阅.md`。GameSessionTests全节点/PendingReward checkpoint及地图Continue→两回合教程Play/Refresh→PendingReward checkpoint→商店链，纳入268/268通过批次。另补PC/PE隔离战斗、奖励/商店真实射线交互及奖励期保存guard；正式档槽/教程画面与真机仍未验，证据见 `Assets/Docs/逻辑表现分离运行验收.md`。
+`TutorialManagerUI` 复用 PC/PE 的场景窗口与中英 Tutorial 表中 tutorial.v2.* 文本。地图引入直接框住地图面板，首次移动显示说明，后续回图进入 MapAdvance，只框住 ↑。PC 的事件、强化和附魔教学位于屏幕左侧，按同级顺序保持在对应面板上层，仅避让高亮目标。所有说明页均可全屏点击继续，无定时翻页。PC 道具高亮使用半量边距。悬停和长按均保留高亮框与遮罩，仅路牌选项额外高亮详情，PC 合并为一框，PE 将左侧详情与右侧选项分框，关闭后恢复，不改变步骤和输入限制。强制操作页须完成指定动作。道具强化先选灼热（Upgrade），再点击火酒（UpgradeTarget），通过事件选择流程立即生效，直接进入箭头附魔。标题居中，正文段落用双换行分隔。说明窗口靠近目标并留出阴影间距，道具栏、出手和更换优先向上排，手牌说明在侧边避让出牌区。PE 说明窗口按安全区域排布，手牌、事件与箭头附魔说明优先放在右侧更换按钮上方，选取附魔目标时还要避开选牌面板。换牌过渡期间无手牌目标时继续定位。奖励棋盘说明临时加高，按棋盘右侧可用空间排布，不增加输入限制。道具强化说明在左侧垂直居中，道具介绍与排序在固定栏左侧，右侧相邻按钮仅收紧视觉框。HandSystemUI.GetTutorialTargets 提供实时控件，TutorialCutoutMaskUI 绘制合并线框，TutorialInputBlockerUI 只放行目标矩形。商店和奖励棋盘不拦截操作。实际游玩和无场景命令共用战斗门控，场景内排序说明、商店和说明时序须在 Player 单独检查。

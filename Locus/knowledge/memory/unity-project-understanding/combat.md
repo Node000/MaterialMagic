@@ -37,7 +37,11 @@ BattleManager.BeginPlayerTurnStartRules/EndPlayerTurnRules、BeginEnemyAction/Re
 
 正常收益随机经RunManager/PlayerStatus/RunRandom seed+step保存；死亡碎片等纯表现用Unity.Random。已证缺口：EnemyFactory在enemy.Battle绑定前初始化首意图，敌人19/22/24有效SO首loop随机，实际走全局Random；鹿男显示getter会抽玩法元素且缓存未持久。当前未修，意图预览保持只读仍是应达契约，详见防SL审查。
 
+漩涡的 OnTokenInvoke 抽牌后，BattlePlayZoneResolutionSession 增量读取出牌区末尾新增的牌。原来已检查过的起点只补查跨旧末尾的新配方，后续起点按正常顺序处理。句号截断主读取后不再向该序列追加。每次结算最多处理 256 张动态追加牌，防止循环。
+
 ## 牌堆与退出
+
+PlayerState 换牌按原箭头顺序逐张补回，GetRefreshIndex 在当前可抽候选中优先选择主方向不同的牌。没有不同方向时照常抽取，不为方向偏好提前回洗。教程强制换牌序列及普通抽牌不走此偏好。
 
 PlayerState当前有Deck、DrawPile、DiscardPile、ConsumedPile、Hand、PlayZone；旧“没有弃牌堆”说法失效。通常弃牌入DiscardPile，抽牌不够再洗回；消耗与临时牌有独立去向。
 

@@ -3,59 +3,140 @@ using NUnit.Framework;
 
 public sealed class TutorialPolicyTests
 {
-    [Test] public void NoSceneTutorial_ContinuesOldReadingSequenceThenPermitsPlay()
+    [Test]
+    public void FirstBattleAllowsEditingButRequiresBothArrowsBeforeStrike()
     {
         var policy = new TutorialPolicy();
         policy.Initialize(true);
         policy.BeginBattle();
-        var player = new PlayerStatus(50, 0, PlayerStateServices.Simulation, new RunDifficultySaveData(),
-            content: new RuleContentSnapshot().Freeze(), profilePolicy: RuleProfilePolicy.AllUnlocked);
-        player.SetRunRandomState(1234, 0);
-        Assert.That(policy.TryApplyFixedTurnHand(player), Is.True);
-        Assert.That(player.Hand.Count, Is.EqualTo(2));
-        Assert.That(player.Hand[0].material, Is.EqualTo(MaterialEnum.Fire));
-        Assert.That(policy.CanMoveCardToPlay(player.Hand[0], player.PlayZone), Is.False);
-        var expected = new[] { TutorialStep.BattleEnemyInfo, TutorialStep.BattleArrowBase,
-            TutorialStep.BattleMagicBook, TutorialStep.BattlePlayLimit, TutorialStep.BattlePlay };
-        foreach (TutorialStep step in expected)
+        var up = new MaterialModel("up", MaterialEnum.Fire);
+        var zone = new List<MaterialModel>();
+        foreach (var step in new[] { TutorialStep.BattleInfo, TutorialStep.BattleEnemyInfo,
+            TutorialStep.BattleArrowBase, TutorialStep.BattleMagicBook })
         {
-            Assert.That(policy.Continue(), Is.True);
             Assert.That(policy.State.CurrentStep, Is.EqualTo(step));
+            Assert.That(policy.CanMoveCardToPlay(up, zone), Is.False);
+            Assert.That(policy.CanReorderCards, Is.False);
+            Assert.That(policy.CanMovePlayCardToHand(up), Is.False);
+            Assert.That(policy.Continue(), Is.True);
         }
-        Assert.That(policy.Continue(), Is.False, "An action page is not skipped by Continue.");
-        Assert.That(policy.CanMoveCardToPlay(player.Hand[0], player.PlayZone), Is.True);
-        Assert.That(policy.AllowsEndTurn, Is.True);
+        Assert.That(policy.CanMoveCardToPlay(up, zone), Is.True);
+        zone.Add(up);
+        policy.Played(1);
+        Assert.That(policy.CanEndTurn(zone), Is.False);
+        Assert.That(policy.CanMovePlayCardToHand(up), Is.True);
+        zone.Add(new MaterialModel("up2", MaterialEnum.Fire));
+        policy.Played(2);
+        Assert.That(policy.CanEndTurn(zone), Is.True);
         Assert.That(policy.AllowsRefresh, Is.False);
-        Assert.That(player.RunRandomStep, Is.Zero);
+        Assert.That(policy.CanReorderCards, Is.True);
+        zone.Remove(up);
+        policy.Withdrawn();
+        Assert.That(policy.AllowsEndTurn, Is.False);
+        Assert.That(policy.CanMoveCardToPlay(up, zone), Is.True);
+        policy.EndBattle();
+        Assert.That(policy.CanMovePlayCardToHand(up), Is.True);
+        Assert.That(policy.CanReorderCards, Is.True);
+        Assert.That(policy.AllowsUndo, Is.False);
+        policy.Initialize(false);
+        Assert.That(policy.CanMovePlayCardToHand(up), Is.True);
     }
 
-    [Test] public void SharedCommands_SecondTurnRefreshUsesScriptedSequenceAndUnlocksImmediately()
+    [TestCase(TutorialStep.RefreshCards, TutorialStep.BattleRefresh, 2)]
+    [TestCase(TutorialStep.EventCards, TutorialStep.EventRefresh, 2)]
+    [TestCase(TutorialStep.EventLeft, TutorialStep.EventSubmit, 1)]
+    public void EditingPendingActionRequiresRefilling(TutorialStep start, TutorialStep action, int count)
     {
         var policy = new TutorialPolicy();
         policy.Initialize(true);
+        policy.Show(start, false);
+        policy.Played(count);
+        Assert.That(policy.State.CurrentStep, Is.EqualTo(action));
+        Assert.That(policy.CanReorderCards, Is.True);
+        policy.Withdrawn();
+        Assert.That(policy.State.CurrentStep, Is.EqualTo(start));
+        Assert.That(policy.AllowsRefresh || policy.AllowsEndTurn, Is.False);
+        policy.Played(count);
+        Assert.That(policy.State.CurrentStep, Is.EqualTo(action));
+    }
+
+    [Test]
+    public void FocusBattleAndEventRequireDifferentRedraws()
+    {
+        var policy = new TutorialPolicy();
+        policy.Initialize(true);
+        var right = new EnemyModel(new EnemyData { maxHealth = 8 });
+        var player = new PlayerStatus(50, 0, PlayerStateServices.Simulation, new RunDifficultySaveData(),
+            content: new RuleContentSnapshot().Freeze(), profilePolicy: RuleProfilePolicy.AllUnlocked);
+        policy.BeginBattle(true, right);
+        policy.TryApplyFixedTurnHand(player);
+        Assert.That(policy.CanToggleFocus(new EnemyModel(new EnemyData { maxHealth = 6 })), Is.False);
+        Assert.That(policy.CanToggleFocus(right), Is.True);
+        policy.FocusChanged(right);
+        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.FocusPlay));
+        policy.TryApplyFixedTurnHand(player);
+        Assert.That(player.Hand.Count, Is.EqualTo(2));
+        Assert.That(player.Hand.TrueForAll(c => c.material == MaterialEnum.Earth), Is.True);
+        var redraw = new List<MaterialEnum>();
+        Assert.That(policy.AllowsRefresh, Is.False);
+        policy.Played(2);
+        Assert.That(policy.TryGetForcedRefreshMaterialsForPlayZone(2, redraw), Is.True);
+        Assert.That(redraw, Is.EqualTo(new[] { MaterialEnum.Fire, MaterialEnum.Fire }));
+        policy.OnRefreshCompleted();
+        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.FinishCards));
+        policy.EndBattle();
+        policy.OnEventOptionsShown();
+        policy.Continue();
+        policy.Played(2);
+        Assert.That(policy.TryGetForcedRefreshMaterialsForPlayZone(2, redraw), Is.True);
+        Assert.That(redraw, Is.EqualTo(new[] { MaterialEnum.Wind, MaterialEnum.Wind }));
+        policy.OnRefreshCompleted();
+        policy.Played(1);
+        Assert.That(policy.CanMoveCardToPlay(new MaterialModel("left", MaterialEnum.Wind), null), Is.False);
+        policy.OnEventOptionResolved();
+        Assert.That(policy.State.EventTutorialShown, Is.True);
+    }
+
+    [Test]
+    public void ReturningToMapOnlyPromptsForDirection()
+    {
+        var policy = new TutorialPolicy();
+        policy.Initialize(true);
+        policy.OnLevelSelectShown(0);
+        policy.OnLevelSelectShown(0);
+        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.MapPanel));
+        policy.Continue();
+        policy.OnLevelSelectShown(0);
+        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.MapMovement));
+        for (int i = 1; i <= 4; i++)
+        {
+            policy.Hide();
+            policy.OnLevelSelectShown(i);
+            Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.MapAdvance));
+            Assert.That(policy.State.IsMapDirectionStep, Is.True);
+            Assert.That(policy.State.WaitingForContinue, Is.False);
+        }
+    }
+
+    [Test]
+    public void ReadingPagesAcceptImmediateClicksAndDelayedDrawCannotRewindThem()
+    {
+        var policy = new TutorialPolicy();
+        policy.Initialize(true);
+        policy.OnLevelSelectShown(0);
+        Assert.That(policy.Continue(), Is.True);
+        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.MapMovement));
+        Assert.That(policy.Continue(), Is.False);
         policy.BeginBattle();
-        var player = new PlayerState(50, 0, PlayerStateServices.Simulation, new RunDifficultySaveData(),
+        policy.Continue();
+        policy.Continue();
+        policy.Continue();
+        var player = new PlayerStatus(50, 0, PlayerStateServices.Simulation, new RunDifficultySaveData(),
             content: new RuleContentSnapshot().Freeze(), profilePolicy: RuleProfilePolicy.AllUnlocked);
         policy.TryApplyFixedTurnHand(player);
-        for (int i = 0; i < 5; i++) Assert.That(policy.Continue(), Is.True);
-        Assert.That(policy.State.WaitingForContinue, Is.False);
-        policy.OnBattleEndTurnStarted();
-        Assert.That(policy.TryApplyFixedTurnHand(player), Is.True);
-        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.BattleRefresh));
-        Assert.That(player.Hand.Count, Is.EqualTo(3));
-        var commands = new BattleCommandSession(player, tutorial: policy);
-        Assert.That(commands.Query(BattleCommand.EndTurn()), Is.EqualTo(BattleCommandRejection.TutorialBlocked));
-        for (int i = 0; i < 3; i++) Assert.That(commands.Execute(BattleCommand.Play(player.Hand[0], player.PlayZone.Count)).Accepted, Is.True);
-        Assert.That(player.Hand, Is.Empty);
-        BattleCommandResult result = commands.Execute(BattleCommand.Refresh());
-        Assert.That(result.Accepted, Is.True);
-        Assert.That(player.Hand.Count, Is.EqualTo(3));
-        Assert.That(player.Hand[0].material, Is.EqualTo(MaterialEnum.Fire));
-        Assert.That(player.Hand[1].material, Is.EqualTo(MaterialEnum.Fire));
-        Assert.That(player.Hand[2].material, Is.EqualTo(MaterialEnum.Water));
-        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.None));
-        Assert.That(policy.AllowsEndTurn, Is.True);
-        Assert.That(policy.ShouldKillTutorialEnemyAfterPlayerTurn, Is.True);
+        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.BattleMagicBook));
+        Assert.That(policy.Continue(), Is.True);
+        Assert.That(policy.Continue(), Is.False);
     }
 
     [Test] public void ParagraphsGateActions_WithoutOwningNextStepRules()
@@ -74,41 +155,4 @@ public sealed class TutorialPolicyTests
         Assert.That(policy.Continue(), Is.False);
     }
 
-    [Test] public void ForcedRefreshCyclesAndNonTutorialDoesNotOverride()
-    {
-        var policy = new TutorialPolicy();
-        var result = new List<MaterialEnum> { MaterialEnum.Earth };
-        Assert.That(policy.TryGetForcedRefreshMaterialsForPlayZone(4, result), Is.False);
-        Assert.That(result, Is.Empty);
-        policy.Initialize(true);
-        policy.BeginBattle();
-        policy.Show(TutorialStep.BattleRefresh, false);
-        Assert.That(policy.TryGetForcedRefreshMaterialsForPlayZone(4, result), Is.True);
-        Assert.That(result, Is.EqualTo(new[] { MaterialEnum.Fire, MaterialEnum.Fire, MaterialEnum.Water, MaterialEnum.Fire }));
-    }
-
-    [Test] public void MapShopRewardAndEventCanContinueWithoutMouseOrGameObjects()
-    {
-        var policy = new TutorialPolicy();
-        policy.Initialize(true);
-        policy.OnLevelSelectShown(0);
-        Assert.That(policy.State.IsMapTutorialBlockingInput, Is.True);
-        for (int i = 0; i < 3; i++) Assert.That(policy.Continue(), Is.True);
-        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.None));
-        policy.OnLevelSelectShown(0);
-        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.None));
-        policy.OnShopPanelShown();
-        Assert.That(policy.Continue(), Is.True);
-        policy.OnShopPanelShown();
-        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.None));
-        policy.OnEventOptionsShown();
-        policy.OnEventOptionResolved();
-        Assert.That(policy.State.EventTutorialShown, Is.True);
-        policy.OnRewardPanelShown();
-        Assert.That(policy.State.CurrentStep, Is.EqualTo(TutorialStep.RewardClaim));
-        policy.Continue();
-        policy.Complete();
-        Assert.That(policy.State.IsCompleted, Is.True);
-        Assert.That(policy.State.MainTutorialRunning, Is.False);
-    }
 }

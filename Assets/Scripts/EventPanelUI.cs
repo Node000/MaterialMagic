@@ -78,6 +78,8 @@ public class EventPanelUI : MonoBehaviour
     private Action optionsShown;
     private readonly Vector3[] tooltipAnchorCorners = new Vector3[4];
 
+    internal RectTransform TutorialPanel => panel;
+    internal IReadOnlyList<RectTransform> TutorialOptions => optionRects;
     public bool ShowingOptions => showingOptions;
     public bool WaitingForFinalClick => waitingForFinalNodeClick && waitingForClick && !typing && !showingOptions && eventModel != null && eventModel.CurrentOptions.Length == 0;
     public EventOptionData[] CurrentOptions => eventModel != null ? eventModel.CurrentOptions : System.Array.Empty<EventOptionData>();
@@ -335,6 +337,12 @@ public class EventPanelUI : MonoBehaviour
     private IEnumerator TypeText(string text)
     {
         fullText = text;
+        if (eventModel?.Data?.numericId == TutorialManagerUI.TutorialEventNumericId)
+        {
+            typing = false;
+            if (bodyText != null) bodyText.text = text;
+            yield break;
+        }
         if (bodyText != null)
             bodyText.text = string.Empty;
         typing = true;

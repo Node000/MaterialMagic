@@ -10,6 +10,10 @@ aiEditMode: inherit
 
 ## 正式章节共享规则
 
+战斗中从顶栏打开章节地图时隐藏方向牌，点击面板外关闭。ChapterGridPanelUI.BuildGrid 决定拖动方向，普通章节纵向，住宅区双轴。按下指针时只判断面板边界，避免调用 CacheReferences 重置滚动方向和布局。
+
+住宅区以 open 连通区为房间。出生和移动后 RevealDistrictRooms 沿开放地板永久揭示整房内容，再跨一道门显示邻房完整暗色地板和墙体。站在门口时临时显示门对面一格的内容，离开门口后隐藏，读档按当前位置重算。预览不触发事件、不扩展探索范围。Boss 图标始终显示，标记本身不揭雾。沿通路即可进入 Boss 格，精英战可选。ChapterGridPanelUI 将地板拼合，共用边界只绘一次，房间内可通行的相邻格用半透明细线分隔，墙体和隔板用实线封闭，门在中央留空。逐格移动和触发规则不变。
+
 `Assets/Scripts/Data/RunManager.cs` 持地图/池/RNG，`Assets/Scripts/Data/RunMapNodeModel.cs` 持格子数据；`Assets/Scripts/Simulation/RunSession.cs` 持节点状态、战胜→奖励→自动商店→节点完成与Boss激活判定。HandSystemUI通过 `HandSystemUI.RunSession.cs` 消费转移，自动商店仍归属原节点，离店才提交一次完成，不再各入口重复推进。
 
 `Assets/Scripts/Simulation/RunMapGenerationRules.cs` 是真实一层生成入口：HandSystemUI.BuildDebugMap/BuildChapterMapGrid分别委托 Generate/GenerateGrid；保留教程、设计图、固定关、隐藏、Boss缓存和原RNG顺序，不以未调用的DungeonMapGenerator替换正式拓扑。`RunLevelRules` 共享选关池、敌组、休息模型、格子关卡解析及ResetNodeDeck；重置清临时牌堆并以Deck恢复DrawPile，不触发弃牌或随机。
@@ -20,9 +24,9 @@ Boss建图时 ResolveChapterBoss 确定关卡和敌组，chapterBossLevelId/chap
 
 ## 主菜单试玩地图
 
-StartSettingsPanelUI 的本机开关 Map.ResidentialDemo 默认关闭，只在 HandSystemUI.BuildDebugMap 的普通新局生效。教程、直接打开主体场景的调试局和读档不按开关换图。先沿用正式章节初始化节点、敌池与 Boss 缓存，再由 ResidentialDemoMap 读取 SecondFloor.region-recipes 的 region_1 及其图案库，调用 SecondFloorPatternGenerator 生成单区六条带。只取地形、出生点与可通行边，普通节点使用章节规则，未使用二层场景、传送或房间预算。
+StartSettingsPanelUI 的本机开关 Map.ResidentialDemo 默认关闭，只在 HandSystemUI.BuildDebugMap 的普通新局生效。教程、直接打开主体场景的调试局和读档不按开关换图。先沿用正式章节初始化节点、敌池与 Boss 缓存，再由 ResidentialDemoMap 按局种子循环选取 Resources/Data/Maps/ResidentialDemo.json 的 24 张出生区地图，种子 1～24 与 PlotWeave 直接对应。地图来自住宅区 1·v12 的 generateRegionPreview 和 makeFloorFile，保留格子、开口、门与房间类型，敌组及交互沿用一层。配方或模板更新后须审查版本，在工程根目录运行 node ExternalTool/PlotWeave/tools/export-residential-demo.mjs 重新导出。旧存档仍读原网格。
 
-RunMapGridModel.residentialDemo 标记试玩局，demoExits 的 1、2、4、8 表示北东南西，移动、揭示、寻路和 ChapterGridPanelUI 的双轴拖动地图共用这份连接数据。最远格为 isBoss + isEnd，初始锁定，解锁前后均显示 Boss。连接线读取手牌区前景 SpringLineHighlightUI 的线色。任意 demoElite 格战胜后 RunSession.BattleWon 置 demoBossUnlocked。格子内容进房即消费，精英标记与通路、解锁状态由 RuleRunSnapshot 独立保存。首领胜利复用 RunResultPanelUI 的试玩文案。试玩仍占本槽当前局，结束清当前局，跳过正式历史、通关计数和局终解锁。图鉴与普通局中行为仍沿用原逻辑。
+RunMapGridModel.residentialDemo 标记试玩局，demoExits 的 1、2、4、8 表示北东南西，移动、揭示、寻路和 ChapterGridPanelUI 的双轴拖动地图共用这份连接数据。距离出生点最远的空白死路格为 isBoss + isEnd。demoDoors 用相同方向位记录门，随 RuleRunSnapshot 保存。旧局由 ResidentialDemoMap.RestoreRooms 按完整坐标和通路匹配原图补门；无法匹配时按每条通路有门保留移动。旧局已亮格所在房间整间点亮。格子内容踩到该格才消费。首领胜利复用 RunResultPanelUI 的试玩文案。试玩仍占本槽当前局，结束清当前局，跳过正式历史、通关计数和局终解锁。图鉴与普通局中行为仍沿用原逻辑。
 
 ## 整局脚本入口
 

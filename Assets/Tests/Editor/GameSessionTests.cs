@@ -191,20 +191,20 @@ public class GameSessionTests
         options.Tutorial = new TutorialPolicy();
         options.Tutorial.Initialize(true);
         options.Content.IsTutorialBattle = level => true;
-        options.Content.FindEnemy = id => new EnemyData { numericId = id, id = "tutorial_target", maxHealth = 100, baseAttack = 0 };
+        options.Content.FindEnemy = id => new EnemyData { numericId = id, id = "tutorial_target", maxHealth = 6, baseAttack = 0 };
         return options;
     }
 
     [Test]
-    public void TutorialWholeRunCommandsReachRefreshAndCheckpointPendingReward()
+    public void TutorialWholeRunCommandsReachCheckpointPendingReward()
     {
         var session = new GameSession(TutorialOptions(776));
         Assert.That(session.Tutorial.State.CurrentStep, Is.EqualTo(TutorialStep.MapPanel));
         Assert.That(session.Execute(new GameCommand { kind = GameCommandKind.EnterNode, nodeChoiceIndex = 0 }).rejection, Is.EqualTo("TutorialBlocked"));
-        for (int i = 0; i < 3; i++) Execute(session, new GameCommand { kind = GameCommandKind.TutorialContinue });
+        Execute(session, new GameCommand { kind = GameCommandKind.TutorialContinue });
         Execute(session, new GameCommand { kind = GameCommandKind.EnterNode, nodeChoiceIndex = 0 });
         Assert.That(session.Tutorial.State.CurrentStep, Is.EqualTo(TutorialStep.BattleInfo));
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 4; i++)
         {
             IReadOnlyList<GameCommand> legal = session.GetLegalCommands();
             Assert.That(legal.Count, Is.EqualTo(1));
@@ -213,13 +213,8 @@ public class GameSessionTests
         }
         Assert.That(session.Tutorial.State.CurrentStep, Is.EqualTo(TutorialStep.BattlePlay));
         Execute(session, Card(session, BattleCommandKind.Play));
-        Execute(session, Card(session, BattleCommandKind.EndTurn));
-        Assert.That(session.Tutorial.State.CurrentStep, Is.EqualTo(TutorialStep.BattleRefresh));
-        Assert.That(session.Player.Hand.Count, Is.EqualTo(3));
-        for (int i = 0; i < 3; i++) Execute(session, Card(session, BattleCommandKind.Play));
         Assert.That(session.Battle.Commands.Query(BattleCommand.EndTurn()), Is.EqualTo(BattleCommandRejection.TutorialBlocked));
-        Execute(session, Card(session, BattleCommandKind.Refresh));
-        Assert.That(session.Tutorial.State.BattleInputUnlocked, Is.True);
+        Execute(session, Card(session, BattleCommandKind.Play));
         Execute(session, Card(session, BattleCommandKind.EndTurn));
         Assert.That(session.Run.State, Is.EqualTo(RunFlowState.Reward));
         GameSessionCheckpoint checkpoint = GameSessionCheckpoint.FromJson(GameSessionCheckpoint.Capture(session).ToJson());
@@ -227,7 +222,6 @@ public class GameSessionTests
         Assert.That(restored.Choice.PendingChoice.Kind, Is.EqualTo(ChoiceKind.BattleReward));
         Assert.That(restored.DiagnosticFingerprint(), Is.EqualTo(session.DiagnosticFingerprint()));
         Assert.That(restored.Tutorial.State.CurrentStep, Is.EqualTo(TutorialStep.RewardClaim));
-        Execute(restored, new GameCommand { kind = GameCommandKind.TutorialContinue });
         Execute(restored, new GameCommand { kind = GameCommandKind.SubmitChoice,
             choiceId = restored.Choice.PendingChoice.Id, candidateIndexes = new[] { 0 } });
         Assert.That(restored.Run.State, Is.EqualTo(RunFlowState.Shop));

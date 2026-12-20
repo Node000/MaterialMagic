@@ -198,7 +198,18 @@ public static class GameDataDatabase
 
         Dictionary<int, EnemyData> contentData = database.CreateEnemyDataDictionary();
         foreach (KeyValuePair<int, EnemyData> pair in contentData)
-            dictionary[pair.Key] = pair.Value;
+        {
+            // Keep the authored dummy graphics and use the tutorial encounter rules from Enemy_1001.json.
+            if (pair.Key == RunMapGenerationRules.TutorialBattleLevelId && dictionary.TryGetValue(pair.Key, out var lesson))
+            {
+                var dummy = pair.Value.CopyForEncounter();
+                dummy.maxHealth = lesson.maxHealth;
+                dummy.initialBuffs = lesson.initialBuffs;
+                dummy.phases = lesson.phases;
+                dictionary[pair.Key] = dummy;
+            }
+            else dictionary[pair.Key] = pair.Value;
+        }
 
         return dictionary;
     }

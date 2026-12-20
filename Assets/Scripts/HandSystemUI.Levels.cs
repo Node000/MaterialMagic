@@ -398,10 +398,6 @@ public partial class HandSystemUI
         runManager?.AdvanceRunRandomStep();
 
 				bool tutorialBattle = TutorialManager != null && TutorialManager.ShouldUseTutorialBattle(level);
-			if (tutorialBattle)
-			{
-				TutorialManager.BeginTutorialBattle();
-			}
         yield return SpawnBattleLevelEnemiesRoutine(level);
         deferEnemyViewCreation = false;
 	        yield return PrewarmBattleEnemyAssetsRoutine();
@@ -414,6 +410,13 @@ public partial class HandSystemUI
 	            battleManager.BeginBattleRules();
 					yield return null;
 					SetPlayLimitDisplayShown(true);
+                    if (tutorialBattle)
+                    {
+                        bool focus = level.numericId == TutorialManagerUI.TutorialFocusLevelId;
+                        TutorialManager.RulePolicy.BeginBattle(focus, focus ? battleManager.Enemies[1] : null);
+                        while (TutorialManager.CurrentStep == TutorialStep.BattleInfo ||
+                               TutorialManager.CurrentStep == TutorialStep.BattleEnemyInfo) yield return null;
+                    }
 					BeginPlayerTurn(playerState.DrawCount);
 			        SaveRunProgress();
 					ResetMagicHighlights();
@@ -444,7 +447,11 @@ public partial class HandSystemUI
 			{
 				for (int i = 0; i < level.enemies.Length; i++)
 				{
-					battleManager.SpawnEnemy(level.enemies[i]);
+                    var placement = level.enemies[i];
+                    if (level.numericId == TutorialManagerUI.TutorialFocusLevelId &&
+                        GameDataDatabase.TryGetEnemyData(placement.enemyId, out EnemyData dummy))
+                        battleManager.SpawnEnemy(TutorialDummyLEnemyModel.FocusVariant(dummy, i == 0), placement.x, placement.y);
+                    else battleManager.SpawnEnemy(placement);
 					yield return null;
 				}
 			}
@@ -623,6 +630,7 @@ public partial class HandSystemUI
 
 		BonusLevelData bonusData = GetBonusLevelData(level);
 		GetUIManager().RewardGridPanel?.ShowNewGrid(bonusData, playerState);
+        if (TutorialManager != null && TutorialManager.IsTutorialRun) TutorialManager.RulePolicy.Show(TutorialStep.Grid, false);
 		refreshUsedThisTurn = false;
 		playerState.DrawBasicMaterialCards(bonusData != null && bonusData.drawCount > 0 ? bonusData.drawCount : 5);
 		RefreshStaticUI();
@@ -728,7 +736,7 @@ public partial class HandSystemUI
             List<MaterialModel> removedTemporaryCards = new List<MaterialModel>();
             playerState.ReturnHandCardsToDiscardPile(new List<MaterialModel>(playerState.Hand), removedTemporaryCards);
             playerState.ReturnPlayZoneCardsToDiscardPile(removedTemporaryCards);
-            playerState.DrawSpecificMaterialsToHand(new[] { MaterialEnum.Wind, MaterialEnum.Wind }, true);
+            playerState.DrawSpecificMaterialsToHand(new[] { MaterialEnum.Earth, MaterialEnum.Earth }, true);
             TutorialManager.OnEventOptionsShown();
         }
         else

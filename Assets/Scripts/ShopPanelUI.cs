@@ -22,6 +22,7 @@ public class ShopPanelUI : MonoBehaviour
     [SerializeField] private TMP_Text hintText;
     [SerializeField] private TMP_Text goldText;
     [SerializeField] private Button leaveButton;
+    internal RectTransform TutorialExit => leaveButton?.transform as RectTransform;
     [SerializeField] private Button refreshButton;
     [SerializeField] private Button removeArrowButton;
     [SerializeField] private RectTransform revealMask;

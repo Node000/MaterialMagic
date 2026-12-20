@@ -49,6 +49,14 @@
       "text": "Language"
     },
     {
+      "key": "ui.display.fullscreen",
+      "text": "Fullscreen"
+    },
+    {
+      "key": "ui.display.windowed",
+      "text": "Windowed"
+    },
+    {
       "key": "ui.start_settings.title",
       "text": "C:/Settings"
     },
