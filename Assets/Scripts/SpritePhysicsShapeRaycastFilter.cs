@@ -14,6 +14,42 @@ public class SpritePhysicsShapeRaycastFilter : MonoBehaviour, ICanvasRaycastFilt
     private Image image;
     private RectTransform rectTransform;
 
+    private Transform configuredRoot;
+    private Transform hoverRoot;
+    internal void SetHoverRoot(Transform root) => configuredRoot = root;
+    internal bool IsHovering(Transform target) => HasHoverOrigin && hoverRoot == target;
+
+    private Transform row;
+    private Matrix4x4 spaceToRestIcon;
+    private Sprite hoverSprite;
+
+    internal bool HasHoverOrigin => row != null && hoverRoot != null && hoverRoot.parent == row &&
+        image != null && image.sprite == hoverSprite;
+
+    internal bool BeginShapeHover()
+    {
+        CacheReferences();
+        hoverRoot = configuredRoot;
+        if (hoverRoot == null)
+        {
+            var hand = GetComponentInParent<HandCardView>();
+            hoverRoot = hand != null ? hand.transform : GetComponentInParent<MaterialCardView>()?.transform;
+        }
+        if (hoverRoot == null || hoverRoot.parent == null || image.sprite == null) return false;
+        row = hoverRoot.parent;
+        hoverSprite = image.sprite;
+        // Anchor the footprint to the row, so scrolling a list moves both ends together.
+        spaceToRestIcon = rectTransform.worldToLocalMatrix;
+        if (configuredRoot == null) spaceToRestIcon *= row.localToWorldMatrix;
+        return true;
+    }
+
+    internal void EndShapeHover()
+    {
+        row = hoverRoot = null;
+        hoverSprite = null;
+    }
+
     private void Awake()
     {
         CacheReferences();
@@ -37,7 +73,46 @@ public class SpritePhysicsShapeRaycastFilter : MonoBehaviour, ICanvasRaycastFilt
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screenPoint, eventCamera, out Vector2 localPoint))
             return false;
 
-        return ContainsLocalPoint(localPoint);
+        if (ContainsLocalPoint(localPoint)) return true;
+        if (!HasHoverOrigin) return false;
+
+        // Sweep the sprite outline between the resting and animated poses.
+        // The transparent corners of the enlarged uGUI rectangle stay non-interactive.
+        Vector2 restPoint;
+        if (configuredRoot != null)
+        {
+            // The action panel also moves. Intersect the pointer with the original
+            // icon plane, independent of the panel's current position and tilt.
+            Ray ray = RectTransformUtility.ScreenPointToRay(eventCamera, screenPoint);
+            Vector3 origin = spaceToRestIcon.MultiplyPoint3x4(ray.origin);
+            Vector3 direction = spaceToRestIcon.MultiplyVector(ray.direction);
+            if (Mathf.Abs(direction.z) < 1e-6f) return false;
+            restPoint = origin - direction * (origin.z / direction.z);
+        }
+        else
+        {
+            Vector3 rowPoint = row.InverseTransformPoint(rectTransform.TransformPoint(localPoint));
+            restPoint = spaceToRestIcon.MultiplyPoint3x4(rowPoint);
+        }
+        if (ContainsLocalPoint(restPoint)) return true;
+        Rect draw = GetDrawRect(rectTransform.rect, image.sprite);
+        if (draw.width <= 0 || draw.height <= 0) return false;
+        if (!draw.Overlaps(Rect.MinMaxRect(Mathf.Min(localPoint.x, restPoint.x),
+            Mathf.Min(localPoint.y, restPoint.y), Mathf.Max(localPoint.x, restPoint.x),
+            Mathf.Max(localPoint.y, restPoint.y)))) return false;
+        Sprite sprite = image.sprite;
+        int count = sprite.GetPhysicsShapeCount();
+        if (count == 0) return true;
+        Vector2 from = ToSpritePoint(localPoint, draw, sprite);
+        Vector2 to = ToSpritePoint(restPoint, draw, sprite);
+        for (int i = 0; i < count; i++)
+        {
+            points.Clear();
+            sprite.GetPhysicsShape(i, points);
+            for (int a = 0, b = points.Count - 1; a < points.Count; b = a++)
+                if (Intersects(from, to, points[b], points[a])) return true;
+        }
+        return false;
     }
 
     public bool ContainsLocalPoint(Vector2 localPoint)
@@ -99,9 +174,20 @@ public class SpritePhysicsShapeRaycastFilter : MonoBehaviour, ICanvasRaycastFilt
         Rect spriteRect = sprite.rect;
         Vector2 pivot = sprite.pivot;
         float pixelsPerUnit = sprite.pixelsPerUnit;
-        float pixelX = Mathf.Lerp(0f, spriteRect.width, Mathf.InverseLerp(drawRect.xMin, drawRect.xMax, localPoint.x));
-        float pixelY = Mathf.Lerp(0f, spriteRect.height, Mathf.InverseLerp(drawRect.yMin, drawRect.yMax, localPoint.y));
+        // Keep points outside the icon unclamped for the swept hit test.
+        float pixelX = spriteRect.width * (localPoint.x - drawRect.xMin) / drawRect.width;
+        float pixelY = spriteRect.height * (localPoint.y - drawRect.yMin) / drawRect.height;
         return new Vector2((pixelX - pivot.x) / pixelsPerUnit, (pixelY - pivot.y) / pixelsPerUnit);
+    }
+
+    private static bool Intersects(Vector2 start, Vector2 end, Vector2 a, Vector2 b)
+    {
+        Vector2 segment = end - start, edge = b - a, delta = a - start;
+        float cross = segment.x * edge.y - segment.y * edge.x;
+        if (Mathf.Abs(cross) < 0.000001f) return false;
+        float t = (delta.x * edge.y - delta.y * edge.x) / cross;
+        float u = (delta.x * segment.y - delta.y * segment.x) / cross;
+        return t >= 0f && t <= 1f && u >= 0f && u <= 1f;
     }
 
     private static bool ContainsPoint(List<Vector2> polygon, Vector2 point)

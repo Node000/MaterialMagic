@@ -8,9 +8,13 @@ aiEditMode: inherit
 
 # 平台启动、TapTap与埋点
 
+## 平台打包约定
+
+Windows EXE 关闭 Tap 后端、自动登录及数据采集。普通 Windows 分发版使用 `Tools/BuildWindows.py` 隔离 SDK 和本地配置。Android APK 保留 Tap SDK 和隐私同意流程。打包命令见 `Assets/Docs/Workflow/PROJECT.md`。
+
 ## 启动配置
 
-`Assets/Scripts/GameInitializer.cs` 仍负责SDK/统计生命周期与Unity适配。`Assets/Scenes/StartScene.unity`配置为TapTap backend、enableAnalytics=true、requirePrivacyConsent=true、autoLoginOnStartup=true、runTapTapInEditor=false、channel=default；Editor通常EffectiveBackend=None，不等于真机关闭SDK。
+`Assets/Scripts/GameInitializer.cs` 仍负责SDK/统计生命周期与Unity适配。`Assets/Scenes/StartScene.unity`配置为TapTap backend、enableAnalytics=true、requirePrivacyConsent=true、autoLoginOnStartup=true、runTapTapInEditor=false、channel=default；Editor通常EffectiveBackend=None，Android 仍按场景配置启用 SDK。
 
 TapSDK core/login当前4.10.9，Steam为条件编译分支。凭据来自GameBackendLocalCredentials和本地配置；`Assets/Resources/LocalSettings/`、`LocalSafe/`始终忽略，知识不复制密钥/完整设备账号标识。
 

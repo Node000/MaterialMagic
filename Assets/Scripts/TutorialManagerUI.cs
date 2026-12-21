@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DG.Tweening;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -38,6 +39,9 @@ public class TutorialManagerUI : MonoBehaviour, IPointerClickHandler
     private RectTransform rewardWindow;
     private Vector2 rewardWindowSize;
     private RectTransform windowRect;
+    private GameObject pendingWindow;
+    private bool sampledPosition;
+    private Vector2 lastWindowPosition;
     private const float FrameGap = 32f;
     private readonly List<Graphic> ignoredDecorations = new List<Graphic>();
     private readonly List<RaycastResult> buttonHits = new List<RaycastResult>();
@@ -200,6 +204,7 @@ public class TutorialManagerUI : MonoBehaviour, IPointerClickHandler
     {
         if (WasTutorialClickConsumedThisFrame()) return true;
         if (!waitingForStepClick) return false;
+        if (pendingWindow != null) return true;
         if (eventData == null || eventData.button != PointerEventData.InputButton.Left || eventData.dragging)
             return true;
 
@@ -222,6 +227,56 @@ public class TutorialManagerUI : MonoBehaviour, IPointerClickHandler
     private void LateUpdate()
     {
         if (currentStep != TutorialStep.None) TrackTargets();
+    }
+
+    // Ignore looping highlights and idle animations. Only the entrance of the
+    // panel or cards that determine this step's position can delay its text.
+    private bool WaitingForLayout(int targetCount)
+    {
+        var ui = owner.GetUIManager();
+        if (currentStep == TutorialStep.Grid)
+            return ui.RewardGridPanel == null || !ui.RewardGridPanel.gameObject.activeInHierarchy ||
+                   ui.RewardGridPanel.IsTransitioning;
+        if (targetCount == 0) return true;
+        switch (currentStep)
+        {
+            case TutorialStep.MapPanel:
+            case TutorialStep.MapMovement:
+                return ui.ChapterGridPanel.IsTransitioning;
+            case TutorialStep.ShopBuyHint:
+                return DOTween.IsTweening(ui.ShopPanel, true);
+            case TutorialStep.EventOptions:
+                return owner.IsTutorialEventTransitioning;
+            case TutorialStep.BattleArrowBase:
+            case TutorialStep.BattlePlay:
+            case TutorialStep.FocusPlay:
+            case TutorialStep.RefreshCards:
+            case TutorialStep.FinishCards:
+            case TutorialStep.EventCards:
+            case TutorialStep.EventLeft:
+                for (int i = 0; i < targetCount; i++)
+                    if (DOTween.IsTweening(cutoutTargets[i], true)) return true;
+                break;
+        }
+        return false;
+    }
+
+    private void RevealWhenReady(int targetCount)
+    {
+        if (pendingWindow == null) return;
+        if (WaitingForLayout(targetCount))
+        {
+            sampledPosition = false;
+            return;
+        }
+
+        Vector2 position = windowRect.anchoredPosition;
+        bool stable = sampledPosition && (position - lastWindowPosition).sqrMagnitude < 1f;
+        lastWindowPosition = position;
+        sampledPosition = true;
+        if (!stable) return;
+        pendingWindow.SetActive(true);
+        pendingWindow = null;
     }
 
     private void TrackTargets()
@@ -247,9 +302,9 @@ public class TutorialManagerUI : MonoBehaviour, IPointerClickHandler
             owner.SetTutorialSlots(cutoutMask, currentStep);
             cutoutMask.MobileLayout = IsMobileTutorialContext();
             // The free grid and the frames between discarding and drawing have no input target.
-            bool layoutOnly = cutoutMask.MobileLayout && (currentStep == TutorialStep.Grid ||
+            bool layoutOnly = currentStep == TutorialStep.Grid || (cutoutMask.MobileLayout && (
                 currentStep == TutorialStep.FinishCards || currentStep == TutorialStep.EventLeft ||
-                currentStep == TutorialStep.BattleRefresh || currentStep == TutorialStep.EventRefresh);
+                currentStep == TutorialStep.BattleRefresh || currentStep == TutorialStep.EventRefresh));
             cutoutMask.RewardBoard = currentStep == TutorialStep.Grid ? owner.GetUIManager().RewardGridPanel?.transform as RectTransform : null;
             cutoutMask.BorderOnly = passive || cutoutTargets.Count == 0;
             cutoutMask.gameObject.SetActive(cutoutTargets.Count > 0 || layoutOnly);
@@ -265,6 +320,7 @@ public class TutorialManagerUI : MonoBehaviour, IPointerClickHandler
             if ((cutoutTargets.Count > 0 || layoutOnly) && windowRect != null)
                 cutoutMask.PlaceWindow(windowRect, authoredPosition, FrameGap, currentStep, panel);
         }
+        RevealWhenReady(highlighted);
         if (!redrawReady && (currentStep == TutorialStep.BattleRefresh || currentStep == TutorialStep.EventRefresh) && cutoutTargets.Count > 0)
             ClearButtonObstruction(cutoutTargets[0]);
     }
@@ -356,6 +412,8 @@ public class TutorialManagerUI : MonoBehaviour, IPointerClickHandler
             rewardWindow = null;
         }
         windowRect = null;
+        pendingWindow = null;
+        sampledPosition = false;
         RestoreDecorations();
         foreach (var obj in stepObjects.Values) obj.SetActive(false);
         if (cutoutMask != null) cutoutMask.gameObject.SetActive(false);
@@ -379,17 +437,17 @@ public class TutorialManagerUI : MonoBehaviour, IPointerClickHandler
         }
         int page = Page();
         var window = stepObjects[Layout(page)];
-        window.SetActive(true);
+        pendingWindow = window;
         windowRect = (RectTransform)window.transform;
         authoredPosition = windowRect.anchoredPosition;
         var title = FindStepText(window.transform, "Title");
         var body = FindStepText(window.transform, "Body");
-        if (currentStep == TutorialStep.Grid && IsMobileTutorialContext() && body != null)
+        if (currentStep == TutorialStep.Grid && body != null)
         {
             // The visible frame inside Battle_Info has fixed anchors. Resize only this instance.
             rewardWindow = (RectTransform)body.transform.parent;
             rewardWindowSize = rewardWindow.sizeDelta;
-            rewardWindow.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, windowRect.rect.height * 2f);
+            rewardWindow.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, windowRect.rect.height * 2.25f);
             windowRect = rewardWindow;
             authoredPosition = windowRect.anchoredPosition;
         }

@@ -57,6 +57,7 @@ public class EventPanelUI : MonoBehaviour
     private Vector2 fullPanelSize;
     private bool hasPanelDefaultTransform;
     private Tween panelTween;
+    internal bool IsTransitioning => panelTween != null && panelTween.IsActive() && panelTween.IsPlaying();
     private TMP_Text titleText;
     private TMP_Text bodyText;
     private TMP_Text hintText;

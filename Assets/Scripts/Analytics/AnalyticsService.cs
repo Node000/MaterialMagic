@@ -1,3 +1,6 @@
+#if OXY_NO_TAP || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+#define OXY_WINDOWS_OFFLINE
+#endif
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -175,8 +178,10 @@ public static class AnalyticsService
             return;
 
         sinks.Add(sink);
+#if !OXY_WINDOWS_OFFLINE
         if (sink is TapAnalyticsSink)
             tapSinkAttached = true;
+#endif
 
         // 新后端挂上时：先补设备属性，再补发 SDK 就绪之前产生的事件。
         PushDevicePropertiesTo(sink);

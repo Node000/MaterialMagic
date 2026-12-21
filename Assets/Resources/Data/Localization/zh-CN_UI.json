@@ -441,6 +441,10 @@
       "text": "更好的一切"
     },
     {
+      "key": "ui.save_slot.panel_title",
+      "text": "C:/存档"
+    },
+    {
       "key": "ui.save_slot.title",
       "text": "存档 {0}"
     },
@@ -454,7 +458,7 @@
     },
     {
       "key": "ui.save_slot.delete",
-      "text": "删除"
+      "text": "X"
     },
     {
       "key": "ui.run_history.title",

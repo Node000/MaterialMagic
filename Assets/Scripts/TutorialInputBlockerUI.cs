@@ -77,9 +77,17 @@ public class TutorialInputBlockerUI : TutorialCutoutMaskUI, ICanvasRaycastFilter
 
         // Interactive regions stay tight even when the visual opening is expanded for a tooltip.
         for (int i = 0; i < targets.Count; i++)
-            if (targets[i] != null && targets[i].gameObject.activeInHierarchy &&
-                RectTransformUtility.RectangleContainsScreenPoint(targets[i], screenPoint, eventCamera))
+        {
+            var target = targets[i];
+            if (target == null || !target.gameObject.activeInHierarchy) continue;
+            if (RectTransformUtility.RectangleContainsScreenPoint(target, screenPoint, eventCamera)) return false;
+            // Keep only the active target's swept sprite accessible during hover.
+            if (!target.TryGetComponent<HandCardView>(out _) && !target.TryGetComponent<MaterialCardView>(out _) &&
+                !target.TryGetComponent<Button>(out _)) continue;
+            var filter = target.GetComponentInChildren<SpritePhysicsShapeRaycastFilter>();
+            if (filter != null && filter.IsHovering(target) && filter.ContainsScreenPoint(screenPoint, eventCamera))
                 return false;
+        }
         return true;
     }
 }

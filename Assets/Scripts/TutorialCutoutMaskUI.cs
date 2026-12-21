@@ -349,12 +349,12 @@ public class TutorialCutoutMaskUI : Graphic
         bool rightSide = MobileLayout && (hand || step == TutorialStep.BattleRefresh || step == TutorialStep.EventOptions ||
             step == TutorialStep.EventRefresh || step == TutorialStep.EventSubmit ||
             step == TutorialStep.Enchant || step == TutorialStep.EnchantTarget);
-        if (MobileLayout && step == TutorialStep.Grid)
+        if (step == TutorialStep.Grid)
         {
             // Center the explanation beside the board, keeping an inset on narrow displays.
             float inset = Mathf.Max(gap, screen.width * 0.045f);
-            float boardEdge = RewardBoard != null ? GetLocalRect(RewardBoard).xMax : screen.center.x;
-            float available = screen.xMax - inset - boardEdge - gap;
+            Rect board = RewardBoard != null ? GetLocalRect(RewardBoard) : new Rect(screen.center, Vector2.zero);
+            float available = (MobileLayout ? screen.xMax - board.xMax : board.xMin - screen.xMin) - inset - gap;
             float baseWidth = ((RectTransform)window.parent).rect.width;
             float width = Mathf.Clamp(available * window.rect.width / Mathf.Max(1f, box.width), baseWidth * 0.72f, baseWidth);
             if (Mathf.Abs(window.rect.width - width) > 0.1f)
@@ -363,8 +363,9 @@ public class TutorialCutoutMaskUI : Graphic
                 box = GetLocalRect(window);
                 half = box.size * 0.5f;
             }
-            center = new Vector2((boardEdge + gap + screen.xMax - inset) * 0.5f, screen.center.y);
-            center.x = Mathf.Min(center.x, screen.xMax - inset - half.x);
+            float x = MobileLayout ? screen.xMax - inset - half.x : screen.xMin + inset + half.x;
+            center = new Vector2(x, Mathf.Clamp(board.center.y,
+                screen.yMin + gap + half.y, screen.yMax - gap - half.y));
         }
         else if (rightSide)
         {

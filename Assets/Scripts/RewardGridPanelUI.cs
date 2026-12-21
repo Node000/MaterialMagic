@@ -47,6 +47,7 @@ public class RewardGridPanelUI : MonoBehaviour
     private HandSystemUI owner;
     private Tween markerMoveTween;
     private Sequence panelTransitionSequence;
+    internal bool IsTransitioning => panelTransitionSequence != null && panelTransitionSequence.IsActive() && panelTransitionSequence.IsPlaying();
     private RectMask2D panelMask;
     private RectTransform panelContentRoot;
     private Image panelContentBackground;

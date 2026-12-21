@@ -39,11 +39,22 @@
 - `Assets/Scenes/SampleScene_PC_SecondFloor.unity` 有代码加载入口但没有普通流程调用者，也未列入构建列表。
 - 独立演示/实验：`Assets/Scenes/Demos/PvOnlyScene.unity`、`Assets/Scenes/ShaderExperiments/ShaderArtLab.unity`、两个 SecondFloorStripDungeon 测试场景。不要将原型规则或实验 Renderer 当正式玩法。
 
+## Windows EXE 与 Android APK 的后端规则
+
+- Windows EXE 禁用 Tap 后端、自动登录和采集。普通 Windows 包在项目根目录执行下列命令，最后一个参数须为 Builds 下的新目录。
+- Android APK 保留 Tap 后端、授权提示和同意后的登录。使用 Android 构建配置和 StartScene、SampleScene_PE，保留 Tap SDK 依赖，勿使用 Windows 隔离副本或 OXY_NO_TAP。
+
+```powershell
+python Tools/BuildWindows.py "D:/Unity/Unity Editor/2022.3.62f2c1/Editor/Unity.exe" Builds/OxyDungeon-1.4.7-NoTap
+```
+
+脚本在 Library/Locus/tmp 下创建独立工程，排除本地配置和 Tap SDK，使用 StartScene、SampleScene_PC，保留普通版语言、存档及社群入口。输出 Windows-x64 和可分发 ZIP。非开发构建在场景处理阶段关闭 DebugBattlePanelUI 所在对象，编辑器 Play 保留调试面板。Windows 脚本使用 CleanBuildCache，避免复用旧场景。脚本检查 SDK 文件、程序集引用和 ZIP 完整性。原工程直接 Build 虽然禁用 Windows Tap 运行逻辑，仍可能打入平台资源，分发使用隔离脚本。
+
 ## Windows 英文发行商包
 
 在项目根目录用 PowerShell 运行 `./Tools/BuildPublisher.ps1 -Unity 'D:\Unity\Unity Editor\2022.3.62f2c1\Editor\Unity.exe'`。脚本在 `Library/Locus/tmp/` 创建独立工程，排除 LocalSettings 和文档，将 `Tools/PublisherBuild.cs` 放入副本 Editor 目录。Windows x64 非开发版和 ZIP 输出到 `Builds/`，两个目录均由 Git 忽略。
 
-此构建只打入 StartScene 与 SampleScene_PC，使用 Oxy Dungeon 产品名隔离存档。仅对构建中的场景关闭平台后端、自动登录和数据收集，移除采集设置、社群和反馈入口，隐藏战斗调试面板。独立副本的 Standalone 符号 `OXY_PUBLISHER` 让未保存语言的玩家以英文启动，同时在主菜单设置中保留 Unlock All（一键全解）。确认后写入当前发行商存档槽。直接在原工程点 Build 沿用原场景和平台配置。
+此构建只打入 StartScene 与 SampleScene_PC，使用 Oxy Dungeon 产品名隔离存档。仅对构建中的场景关闭平台后端、自动登录和数据收集，移除采集设置、社群和反馈入口，隐藏战斗调试面板。独立副本的 Standalone 符号 `OXY_PUBLISHER` 让未保存语言的玩家以英文启动，同时在主菜单设置中保留 Unlock All（一键全解）。确认后写入当前发行商存档槽。
 
 ## 数据权威来源
 
@@ -62,7 +73,7 @@
 
 ## 平台服务当前配置
 
-StartScene 的 GameInitializer：backend=TapTap、enableAnalytics=true、requirePrivacyConsent=true、autoLoginOnStartup=true、runTapTapInEditor=false。编辑器默认跳过 TapSDK；真机按同意状态启动。
+StartScene 的 GameInitializer：backend=TapTap、enableAnalytics=true、requirePrivacyConsent=true、autoLoginOnStartup=true、runTapTapInEditor=false。编辑器默认跳过 TapSDK。Android 按同意状态启动，Windows Player 始终关闭 Tap 后端。
 
 首启先询问数据收集，同意后初始化 SDK，再自动登录；拒绝不初始化整个 TapSDK，也不登录，正常游玩。设置关闭停止自有上报、丢弃待发数据，不立即结束当前登录态；下次启动不再初始化，原生预置事件不能假定立即关闭。完整入口见 [平台模块](../../../Locus/knowledge/memory/unity-project-understanding/platform.md)。
 

@@ -1,3 +1,7 @@
+#if OXY_NO_TAP || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+#define OXY_WINDOWS_OFFLINE
+#endif
+#if !OXY_WINDOWS_OFFLINE
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -194,3 +198,5 @@ public static class TapTapAuthService
         return !string.IsNullOrEmpty(account.unionId) ? account.unionId : account.openId;
     }
 }
+
+#endif

@@ -13,6 +13,7 @@ internal sealed class HoverHitArea : MonoBehaviour, IPointerExitHandler
     private Vector4 initial;
     private readonly Vector3[] corners = new Vector3[4];
     private PointerEventData pointer;
+    private SpritePhysicsShapeRaycastFilter shapeFilter;
 
     internal static void Track(PointerEventData data)
     {
@@ -25,6 +26,15 @@ internal sealed class HoverHitArea : MonoBehaviour, IPointerExitHandler
         area.graphic = g;
         area.initial = g.raycastPadding;
         g.rectTransform.GetWorldCorners(area.corners);
+        // GraphicRaycaster runs before the sprite shape filter. Expand its broad
+        // phase immediately, even if the tween updates before the next LateUpdate.
+        if (hit.TryGetComponent<SpritePhysicsShapeRaycastFilter>(out var filter) &&
+            filter.BeginShapeHover())
+        {
+            area.shapeFilter = filter;
+            Vector2 size = g.rectTransform.rect.size;
+            g.raycastPadding = area.initial - new Vector4(size.x, size.y * 2f, size.x, size.y);
+        }
         area.pointer = data;
         area.enabled = true;
     }
@@ -37,6 +47,11 @@ internal sealed class HoverHitArea : MonoBehaviour, IPointerExitHandler
             return;
         }
 
+        if (shapeFilter != null)
+        {
+            if (!shapeFilter.HasHoverOrigin) enabled = false;
+            return;
+        }
         var rt = graphic.rectTransform;
         Rect r = rt.rect;
         Vector2 min = r.min, max = r.max;
@@ -57,6 +72,8 @@ internal sealed class HoverHitArea : MonoBehaviour, IPointerExitHandler
 
     private void OnDisable()
     {
+        if (shapeFilter != null) shapeFilter.EndShapeHover();
+        shapeFilter = null;
         if (graphic != null) graphic.raycastPadding = initial;
         pointer = null;
         graphic = null;

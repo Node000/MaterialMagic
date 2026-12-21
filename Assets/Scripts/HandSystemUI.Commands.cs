@@ -5,6 +5,8 @@ using UnityEngine;
 public partial class HandSystemUI
 {
 
+    internal bool IsTutorialEventTransitioning => eventPanel != null && eventPanel.IsTransitioning;
+
     internal RectTransform TutorialChoicePanel(TutorialStep step)
     {
         var ui = GetUIManager();

@@ -22391,8 +22391,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bb59097b2bb302346aff1a522ac8042a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  key: ui.forum.title
-  fallback: "C:/\u73A9\u5BB6\u4EA4\u6D41\u7FA4"
+  key: ui.save_slot.panel_title
+  fallback: "C:/\u5B58\u6863"
 --- !u!114 &1915367298
 MonoBehaviour:
   m_ObjectHideFlags: 0

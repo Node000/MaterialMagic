@@ -213,6 +213,10 @@
       "text": "Better Everything"
     },
     {
+      "key": "ui.save_slot.panel_title",
+      "text": "C:/Saves"
+    },
+    {
       "key": "ui.save_slot.title",
       "text": "Save {0}"
     },
@@ -226,7 +230,7 @@
     },
     {
       "key": "ui.save_slot.delete",
-      "text": "Delete"
+      "text": "X"
     },
     {
       "key": "ui.run_history.title",

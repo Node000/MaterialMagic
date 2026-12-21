@@ -4126,7 +4126,11 @@ public bool IsCardDragActive => cardDragActive;
         if ((Object)refreshButton != (Object)null)
             AddJuicyMotion(((Component)refreshButton).transform);
         if ((Object)endTurnButton != (Object)null)
-            AddJuicyMotion(((Component)endTurnButton).transform);
+        {
+            AddJuicyMotion(endTurnButton.transform);
+            if (endTurnButtonImage != null && endTurnButtonImage.TryGetComponent<SpritePhysicsShapeRaycastFilter>(out var filter))
+                filter.SetHoverRoot(endTurnButton.transform);
+        }
     }
 
 		private void EnsurePileButtons()

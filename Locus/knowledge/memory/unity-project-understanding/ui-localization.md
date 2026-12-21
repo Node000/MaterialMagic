@@ -16,7 +16,9 @@ Windows 主菜单由 StartMenuUI 在初始化、切换语言和恢复主菜单�
 
 Windows 默认无边框全屏。仅主菜单 StartScene 的 SettingsPanel 下有 DisplayModeButtons，两个 Button 通过 Inspector 绑定，使用 ui.display.fullscreen 和 ui.display.windowed。窗口化按工作区选择不超过 1280×720 的 16:9 尺寸。局内设置不提供显示模式切换，移动端隐藏此组。
 
-PC 的 JuicyMotion、手牌、箭头行、道具、地图方向和详情触发器使用 HoverHitArea 记录鼠标命中的 Graphic 初始范围，动画期间动态补偿 raycastPadding，离开、禁用或拖动时恢复。PE 场景不启用该补偿。
+PC 的 JuicyMotion、手牌、箭头行、道具、地图方向和详情触发器使用 HoverHitArea 记录鼠标命中的 Graphic 初始范围，动画期间动态补偿 raycastPadding，离开、禁用或拖动时恢复。PE 场景不启用该补偿。手牌、出牌、附魔、删除、牌堆和历史箭头还由 SpritePhysicsShapeRaycastFilter 检测起始位置与抬起位置之间的轮廓，原位置随行滚动。出手按钮的拳头图标也保留旋转、缩放前的命中轮廓。教程遮罩同步放行当前可操作箭头或出手按钮的悬停区域。
+
+PC 主菜单隐藏反馈，底部按钮由 IconButtonGroup 等距布局。中文显示社群，非中文沿用隐藏社群的规则。PE 保留反馈。存档删除键使用 ui.save_slot.delete，显示 X，通用删除文案独立。
 
 PC 道具拖拽按圆弧固定槽距和道具中心预览插入位置，跨过中点再多走 5% 槽距才换位。拖动期间暂停槽位悬停动效与提层，松手通过 ReorderMagic 提交。PE 仍按固定槽位命中。
 
@@ -26,7 +28,7 @@ PC与PE分别保有布局/槽位预制体：`Assets/Scenes/SampleScene_PC.unity`
 
 UnifiedDetailContentBuilder生产统一详情，UnifiedDetailPopupUI展示；AddedDetailedUI/UnifiedDetailArrowSequenceUI显示附加框与序列。EnchantIconUI与Enchant_Color资产负责附魔图标。用户美术配色、文字、位置与引用要保留；不能为了点击行为运行时重写“X”等按钮文案。
 
-战斗中，HandSystemUI 在出牌命令成功后用 PreviewMatches 检查包含本次插入箭头的配方。每个符合的道具槽复用 MagicTriggerFeedbackUI 的闪光层一次，方向波纹留给实际施法。商店商品价签由 ShopPriceStyle 使用 TMP 独立材质描边，金币不足使用警示色，可支付后恢复原色。
+战斗中，HandSystemUI 在出牌命令成功后用 PreviewMatches 检查包含本次插入箭头的配方。每个符合的道具槽复用 MagicTriggerFeedbackUI 的闪光层一次，方向波纹留给实际施法。商店商品价签由 ShopPriceStyle 控制文字颜色，不添加描边。金币不足使用警示色，可支付后恢复原色。
 
 ## 本地化
 

@@ -1,7 +1,12 @@
+#if OXY_NO_TAP || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+#define OXY_WINDOWS_OFFLINE
+#endif
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+#if !OXY_WINDOWS_OFFLINE
 using TapSDK.Core;
+#endif
 using UnityEngine;
 
 public enum GameBackend
@@ -17,8 +22,6 @@ public enum GameBackend
 #endif
 public class GameInitializer : MonoBehaviour
 {
-    private const string CredentialsResourcePath = "LocalSettings/GameBackendLocalCredentials";
-
     public static GameInitializer Instance { get; private set; }
 
     [Header("后端")]
@@ -44,6 +47,35 @@ public class GameInitializer : MonoBehaviour
     [SerializeField] private bool analyticsLogToConsole = false;
     [Tooltip("开发期把事件写入 persistentDataPath/Save/analytics_events.jsonl。")]
     [SerializeField] private bool analyticsWriteLocalFile = false;
+
+#if OXY_WINDOWS_OFFLINE
+    public GameBackend Backend => GameBackend.None;
+    public bool IsInitialized => true;
+    public bool IsAnalyticsEnabled => false;
+
+    private void Awake()
+    {
+        RuleHostBootstrap.EnsureConfigured();
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        Instance = this;
+        DontDestroyOnLoad(gameObject);
+        AnalyticsService.SetEnabled(false);
+        if (privacyConsentPanel != null) privacyConsentPanel.Hide();
+        Debug.Log("[GameInitializer] Windows offline, backend=None, analytics=off");
+    }
+
+    public void ApplyConsentChange(bool consented) => AnalyticsService.SetEnabled(false);
+    public void StartBackendWithCurrentConsent() { }
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+    }
+#else
+    private const string CredentialsResourcePath = "LocalSettings/GameBackendLocalCredentials";
 
     public GameBackend Backend => backend;
 
@@ -477,4 +509,5 @@ public class GameInitializer : MonoBehaviour
         Debug.LogError("Steam backend is selected, but Steamworks.NET is not installed. Install it and add the STEAMWORKS_NET scripting define symbol.");
 #endif
     }
+#endif
 }

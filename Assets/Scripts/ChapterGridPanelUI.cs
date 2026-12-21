@@ -90,6 +90,7 @@ public class ChapterGridPanelUI : MonoBehaviour
     private ScrollRect scrollRect;
     private Tween scrollTween;
     private Tween panelTween;
+    internal bool IsTransitioning => panelTween != null && panelTween.IsActive() && panelTween.IsPlaying();
     private Tween markerTween;
     private Sequence bossSequence;
     private Vector2 shownAnchoredPosition;

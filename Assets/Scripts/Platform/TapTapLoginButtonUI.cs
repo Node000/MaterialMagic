@@ -1,3 +1,6 @@
+#if OXY_NO_TAP || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+#define OXY_WINDOWS_OFFLINE
+#endif
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -20,6 +23,9 @@ public class TapTapLoginButtonUI : MonoBehaviour
     [SerializeField] private GameObject loggedOutState;
     [SerializeField] private GameObject loggedInState;
 
+#if OXY_WINDOWS_OFFLINE
+    private void Awake() => gameObject.SetActive(false);
+#else
     private bool busy;
 
     private void Awake()
@@ -79,4 +85,5 @@ public class TapTapLoginButtonUI : MonoBehaviour
         if (loggedInState != null)
             loggedInState.SetActive(loggedIn);
     }
+#endif
 }

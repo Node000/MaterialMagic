@@ -19,6 +19,7 @@ public class RunHistoryArrowItemUI : MonoBehaviour, IPointerEnterHandler, IPoint
 
     public void OnPointerEnter(PointerEventData eventData)
     {
+        HoverHitArea.Track(eventData);
         owner?.SetHover(index, material);
     }
 

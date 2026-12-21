@@ -1,3 +1,6 @@
+#if OXY_NO_TAP || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+#define OXY_WINDOWS_OFFLINE
+#endif
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -101,6 +104,7 @@ public class FileAnalyticsSink : IAnalyticsSink
     public void ClearUser() { }
 }
 
+#if !OXY_WINDOWS_OFFLINE
 /// <summary>TapDB 上报：真机（Android/iOS）与 TapTap 后端可用时使用。</summary>
 public class TapAnalyticsSink : IAnalyticsSink
 {
@@ -164,3 +168,5 @@ public class TapAnalyticsSink : IAnalyticsSink
         }
     }
 }
+
+#endif

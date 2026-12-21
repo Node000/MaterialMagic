@@ -9,8 +9,6 @@ using TMPro;
 internal sealed class ShopPriceStyle
 {
     [SerializeField] private Color unaffordable = Color.red;
-    [SerializeField] private Color outline = Color.white;
-    [SerializeField, Range(0f, 1f)] private float thickness = 0.09f;
     private TMP_Text bound;
     private Color normal;
 
@@ -20,9 +18,6 @@ internal sealed class ShopPriceStyle
         {
             bound = label;
             normal = label.color;
-            // TMP creates a per-label material for these properties.
-            label.outlineColor = outline;
-            label.outlineWidth = thickness;
         }
         label.color = affordable ? normal : unaffordable;
         label.text = price;

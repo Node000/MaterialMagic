@@ -18,6 +18,16 @@ internal sealed class DeveloperUnlockBuildStripper : IProcessSceneWithReport
         if (report == null)
             return;
 
+        if ((report.summary.options & BuildOptions.Development) == 0)
+        {
+            foreach (var root in scene.GetRootGameObjects())
+                foreach (var panel in root.GetComponentsInChildren<DebugBattlePanelUI>(true))
+                {
+                    panel.gameObject.SetActive(false);
+                    Debug.Log($"[Build] {scene.name}/{panel.name} active={panel.gameObject.activeSelf}");
+                }
+        }
+
         string defines = PlayerSettings.GetScriptingDefineSymbolsForGroup(report.summary.platformGroup);
         StripForBuild(scene, report.summary.options, defines);
     }

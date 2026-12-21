@@ -131,7 +131,24 @@ public class StartMenuUI : MonoBehaviour
         CacheInitialMenuObject(historyButton != null ? historyButton.gameObject : null);
         CacheInitialMenuObject(codexButton != null ? codexButton.gameObject : null);
         CacheInitialMenuObject(changeSaveButton != null ? changeSaveButton.gameObject : null);
-        CacheInitialMenuObject(feedbackButton != null ? feedbackButton.gameObject : null);
+        // Only include feedback in the objects restored when returning from deck selection on PE.
+        if (feedbackButton != null)
+        {
+            bool mobile = SceneTransitionManager.Instance != null
+                ? SceneTransitionManager.Instance.ShouldUseMobileScene() : Application.isMobilePlatform;
+            if (mobile) CacheInitialMenuObject(feedbackButton.gameObject);
+            else
+            {
+                feedbackButton.gameObject.SetActive(false);
+                if (feedbackButton.transform.parent.TryGetComponent<HorizontalLayoutGroup>(out var group))
+                {
+                    group.padding = new RectOffset(0, 0, group.padding.top, group.padding.bottom);
+                    group.childAlignment = TextAnchor.UpperCenter;
+                    group.childForceExpandWidth = true;
+                    LayoutRebuilder.MarkLayoutForRebuild((RectTransform)group.transform);
+                }
+            }
+        }
 
         if (initialButtonsRoot != null)
         {
